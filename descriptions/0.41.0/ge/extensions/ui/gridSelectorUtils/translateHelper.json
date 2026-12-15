@@ -1,0 +1,30 @@
+{
+  "path": "lua/ge/extensions/ui/gridSelectorUtils/translateHelper.lua",
+  "module": "Lua-side translation helper for the grid selectors. Translates a key with `_tr`, resolves nested Angular-style expressions (`{{ 'key' | translate }}`, `{{ key | translate }}`, `{{key}}`) up to 10 passes, and caches the result per key.",
+  "notes": [
+    "The cache (translateCache) is never cleared: a language change during the session is not taken into account for keys already translated.",
+    "The cache only considers the key, not the `fallback`: the first fallback used stays.",
+    "The internal flag debugTranslations (false by default) would randomize the first letter of each word; it cannot be changed from outside."
+  ],
+  "functions": {
+    "translate": {
+      "desc": "Returns the translation of the key (via _tr, with the key as the default fallback), after resolving nested translations. If the key is not a string, returns it as is, or \"Missing Translation Key!\" if nil.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Translation key."
+        },
+        "fallback": {
+          "type": "string|nil",
+          "desc": "Fallback text passed to _tr (default: the key)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Translated text."
+        }
+      ]
+    }
+  }
+}

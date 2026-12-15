@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/util/photomode.lua",
+  "module": "Small photo mode module: lists the PNG overlay images available in ui/modules/photomode/ui-overlays (frames, watermarks) that the UI offers to the user. A modder can drop their own PNGs there to make them available.",
+  "usage": "dump(extensions.util_photomode.getPhotomodeOverlays())",
+  "functions": {
+    "getPhotomodeOverlays": {
+      "desc": "Lists the *.png files in ui/modules/photomode/ui-overlays (non-recursive).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of tables {filename = PNG path}"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

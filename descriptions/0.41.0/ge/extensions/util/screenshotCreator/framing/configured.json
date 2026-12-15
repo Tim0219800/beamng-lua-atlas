@@ -1,0 +1,82 @@
+{
+  "path": "lua/ge/extensions/util/screenshotCreator/framing/configured.lua",
+  "module": "\"Configured camera\" framing mode of screenshotCreator: uses a custom camera saved in the vehicle's thumbnail configuration (per config, otherwise per model) and converts it to a world position/rotation from the stored offsets (rewindCameraOffsets). If no configured camera is usable, falls back to procedural framing. It registers itself in the mode list via the onScreenshotCreatorCollectFramingModes hook (id \"configured\", order 200).",
+  "notes": [
+    "Priority: config camera (configCamEnabled), then model camera (modelCamEnabled), then procedural framing.",
+    "resolveOverride returns nil without error when no configured camera applies, and (nil, message) if context.vehicle is missing.",
+    "frame is an alias of resolve."
+  ],
+  "functions": {
+    "resolve": {
+      "desc": "Resolves the camera for the context: tries the configured camera, otherwise delegates to util_screenshotCreator_framing_procedural.resolve.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Framing context: vehicle (required), configName, and the fields read by procedural framing"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{pos, rot, name, debugData} or nil on error"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message"
+        }
+      ],
+      "internal": false
+    },
+    "resolveOverride": {
+      "desc": "Resolves only the user-configured camera (config then model) without procedural fallback.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Framing context with vehicle and configName"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{pos, rot, name = 'config camera' or 'model camera', debugData} or nil if no configured camera"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message if the context is invalid"
+        }
+      ],
+      "internal": false
+    },
+    "frame": {
+      "desc": "Alias of resolve.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "See resolve"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "See resolve"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message"
+        }
+      ],
+      "internal": false
+    },
+    "onScreenshotCreatorCollectFramingModes": {
+      "desc": "Framing mode collection hook: adds the mode {id = 'configured', label = 'Configured camera', order = 200, resolve} to the list.",
+      "params": {
+        "modes": {
+          "type": "table[]",
+          "desc": "List of modes to complete"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

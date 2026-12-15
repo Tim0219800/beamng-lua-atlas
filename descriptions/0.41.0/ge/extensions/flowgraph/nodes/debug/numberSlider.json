@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/debug/numberSlider.lua",
+  "module": "Flowgraph node \"Number Slider\" (category provider, tag util). Provides up to five numbers adjustable with the mouse, with different ranges: a [-1, 1], b [0, 1], c [0, 10], d [0, 100], e [0, 1000] (modifiable via data.aMin/aMax, bMin/bMax...). Only output a is visible by default; b to e are hidden. The sliders are in the node (for visible pins) and in the properties panel. Values are saved with the graph.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Sets the default ranges and the initial values to 0.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the five sliders in the properties panel.",
+          "returns": [
+            {
+              "type": "nil",
+              "desc": "no change reason"
+            }
+          ],
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Editor: draws the sliders of the non-hidden pins.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "node constructor"
+            },
+            "style": {
+              "type": "table",
+              "desc": "style"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Copies the slider values to pins a to e."
+        },
+        "_onSerialize": {
+          "desc": "Saves the values a to e.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "serialization table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores the values a to e (0 by default).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "loaded data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

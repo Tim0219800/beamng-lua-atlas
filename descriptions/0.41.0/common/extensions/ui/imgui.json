@@ -1,0 +1,34 @@
+{
+  "path": "lua/common/extensions/ui/imgui.lua",
+  "module": "Extension ui_imgui: ImGui entry point for Lua modders. In the game VM (GE) it simply becomes the module ui/imgui_api (no wrapper); the hundreds of ImGui functions (Begin, Text, Button...) and their enums therefore come from imgui_luaintf.lua and imgui_custom_luaintf.lua. It gets the main ImGui context on load and enables the BeamNG style.",
+  "usage": "local im = ui_imgui\nif im.Begin('My window') then\n  im.Text('Hello')\nend\nim.End()",
+  "notes": [
+    "setEnabled is only defined in the 'game' VM and just logs an error \"imgui cannot be switched on or off in GE lua\". In another VM, M.setEnabled is nil (the local variable is never assigned).",
+    "M.flags is simply bit.bor: used to combine ImGui flags.",
+    "The ImGui fields and functions are only added if vmType == 'game' (M = require imgui_api); otherwise M is an empty module with flags/hooks."
+  ],
+  "fields": {
+    "flags": {
+      "type": "function",
+      "desc": "Alias of bit.bor, to combine flags (im.flags(im.WindowFlags_NoMove, im.WindowFlags_NoResize))."
+    },
+    "setEnabled": {
+      "type": "function|nil",
+      "desc": "In GE: function that logs an error (imgui cannot be enabled/disabled on the GE side). nil outside the game VM."
+    }
+  },
+  "functions": {
+    "onImGuiReady": {
+      "desc": "Hook called when ImGui is ready for the first time: gets the main context (M.ctx = Engine.imgui.GetMainContext()) and calls Engine.imgui.enableBeamNGStyle().",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load (including dynamic reload): gets the main ImGui context again.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

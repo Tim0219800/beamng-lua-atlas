@@ -1,0 +1,188 @@
+{
+  "path": "lua/vehicle/powertrain/rangeBox.lua",
+  "module": "Powertrain component `rangeBox`: range box (reducer with two ranges \"high\" / \"low\", e.g. 4x4 low-range transfer case or truck range). The ratio only changes via setMode: 'high' selects the smallest ratio, 'low' the largest. The transmission always stays engaged (no neutral or synchro). A modder uses it to switch between high and low range; the user control goes through powertrain.toggleDeviceMode(name) or the simple interface button.",
+  "usage": "local rb = powertrain.getDevice(\"rangebox\")\nrb:setMode(\"low\")  -- low range (largest ratio)\nprint(rb.mode, rb.gearRatio)",
+  "notes": [
+    "Jbeam keys read: name, type, inputName, inputIndex, gearRatio (initial value, replaced), friction (N·m), dynamicFriction (N·m per rad/s), torqueLossCoef (0..1), gearRatios (required list of ratios; values >= 0 take the indices 0, 1, 2…, values < 0 the indices -1, -2… in the order of the list).",
+    "Main fields: inputAV (rad/s parent side = outputAV1 * gearRatio), outputAV1 (rad/s, set by the child), outputTorque1 (N·m), gearRatio, gearIndex, gearRatios (indexed table), lowGearIndex, highGearIndex, minGearIndex, maxGearIndex, minGearRatio, maxGearRatio, gearCount, mode ('low' or 'high'), availableModes ({'high','low'}), defaultMode, cumulativeInertia, cumulativeGearRatio, maxCumulativeGearRatio, isBroken.",
+    "At construction, the initial mode is 'low' if the low range index is 0, otherwise 'high'. The gear index is set to 0 (setGearIndex(0, true), without inertia recomputation).",
+    "Indexing particularity compared to manualGearbox: here gearRatios[0] is the first element of the list (there is no neutral with ratio 0); negative reverse gears are numbered -1, -2… in the order of the list.",
+    "Bugs / pitfalls: lowGearIndex/highGearIndex are determined during the iteration (comparison with maxGearRatio/minGearRatio updated afterwards), which gives the right result for increasing ratios but not necessarily for an unordered list. reset does not reset gearIndex, gearRatio or the mode to their initial values. new defines neither onBreak nor validate although setPartCondition can call onBreak. setMode silently ignores any value other than 'high' or 'low' and does not take availableModes into account."
+  ],
+  "fields": {
+    "outputPorts": {
+      "type": "table<integer, boolean>",
+      "desc": "{[1]=true}."
+    },
+    "deviceCategories": {
+      "type": "table<string, boolean>",
+      "desc": "{gearbox=true}."
+    },
+    "requiredExternalInertiaOutputs": {
+      "type": "table<integer, integer>",
+      "desc": "{1}."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Builds the range box: ratio table (forward and reverse), high and low range indices, initial mode and saveable state.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data of the component (gearRatios required)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The device (class `device`)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "device": {
+      "desc": "Object returned by new(jbeamData).",
+      "functions": {
+        "velocityUpdate": {
+          "desc": "Called at each physics step: inputAV = outputAV1 * gearRatio, written to the parent.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "torqueUpdate": {
+          "desc": "Called at each physics step: outputTorque1 = (parent torque - friction) * gearRatio.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "setGearIndex": {
+          "desc": "Chooses the gear by its index (clamped to [minGearIndex, maxGearIndex]) and recomputes the powertrain inertia, unless omitInertiaCaculation is true.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "Desired gear index."
+            },
+            "omitInertiaCaculation": {
+              "type": "boolean|nil",
+              "desc": "true to not call powertrain.calculateTreeInertia()."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "updateSimpleControlButtons": {
+          "desc": "If several modes and uiSimpleModeControl: updates the simple interface button (icons powertrain_rangebox_high / low) for powertrain.toggleDeviceMode(name).",
+          "params": {},
+          "returns": [],
+          "internal": false
+        },
+        "setMode": {
+          "desc": "Switches to 'high' range (smallest ratio) or 'low' range (largest ratio). Any other value is ignored. Updates the UI button.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'high' or 'low'."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "getState": {
+          "desc": "Returns stateData with the key '<name>Mode' = current mode (for saving).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "stateData."
+            }
+          ],
+          "internal": false
+        },
+        "setState": {
+          "desc": "Restores the mode from data['<name>Mode'] if it is a string different from the current mode.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "State table produced by getState."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "applyDeformGroupDamage": {
+          "desc": "Increases the damage friction coefficient (0.01 of damage = +0.1).",
+          "params": {
+            "damageAmount": {
+              "type": "number",
+              "desc": "Amount of damage of the deformation group."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setPartCondition": {
+          "desc": "Applies wear (odometer, coefficient from 1 to 2) and damage (integrity number 0..1 or table); calls onBreak if isBroken, which is not defined on this device.",
+          "params": {
+            "subSystem": {
+              "type": "any",
+              "desc": "Not used."
+            },
+            "odometer": {
+              "type": "number",
+              "desc": "Distance traveled in meters."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Number 0..1 or table {damageFrictionCoef, isBroken}."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "getPartCondition": {
+          "desc": "Returns the integrity 0..1 (0 if broken) and {damageFrictionCoef, isBroken}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Integrity 0..1."
+            },
+            {
+              "type": "table",
+              "desc": "Saveable state."
+            }
+          ],
+          "internal": true
+        },
+        "calculateInertia": {
+          "desc": "Takes the inertia and cumulative ratios of the first child; cumulativeInertia = inertia / gearRatio² (maxGearRatio if the ratio is 0).",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets speeds, torque, cumulative inertia, wear/damage coefficients and isBroken; rereads friction. Does not reset the gear.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

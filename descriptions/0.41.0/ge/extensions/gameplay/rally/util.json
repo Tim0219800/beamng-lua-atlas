@@ -1,0 +1,919 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/util.lua",
+  "module": "Common toolbox of rally mode (GE): constants (folder names, active states, flowgraph colors, co-driver default values), file paths of a mission (notebooks, recce, driveline, cuts, transcriptions), loading of notebooks and race paths, detection of the current mission id, naming of pacenote audio files, computation of a corner call from the steering angle, vehicle debug drawing helpers and time formatting. Almost all the other gameplay/rally files use it via require.",
+  "usage": "local rallyUtil = require('/lua/ge/extensions/gameplay/rally/util')\nlocal missionId, missionDir, err = rallyUtil.detectMissionIdHelper()\nlocal nb = rallyUtil.loadNotebookForMissionDir(missionDir, rallyUtil.defaultNotebookFname)",
+  "notes": [
+    "Mission folder structure: <missionDir>/rally/notebooks/*.notebook.json; <missionDir>/rally/recce/primary/{driveline,cuts,transcripts}.json; <missionDir>/rally/finalDriveline.json and drivelineSpline.json.",
+    "formatTimeFromSeconds is broken: formatTime24Hour and formatTime12Hour return {time=...} tables, yet the function concatenates them with `..`; the call raises an error as soon as timeSecs is not nil.",
+    "determineCornerCall returns nil (no value) if the absolute value of the steering falls in no range [fromAngleDegrees, toAngleDegrees[.",
+    "detectRallyEditorMissionId is local and not exported, but detectMissionIdHelper uses it (order: missionManager, rallyEditor, missionEditor).",
+    "detectMissionEditorMissionId calls editor_missionEditor.getSelectedMissionId() then reads `.id` on the result: the function name suggests it is already an id, which could give nil (inferred from code).",
+    "missionRecceDir is local and not exported; the drawVehBB comment talks about green but the color is blue (0.2, 0.2, 1.0).",
+    "getAppropriateTextColor tests clr[1] < 0.1 and clr[2] < 0.5 and clr[3] > 0.7 (blue backgrounds): white in that case, black otherwise.",
+    "The audio names: `pacenote_<hash>.ogg`, variants `pacenote_<hash>_<n>.ogg`, system `pacenote_system_<key>_<n>.ogg`."
+  ],
+  "fields": {
+    "rallySettingsRoot": {
+      "type": "string",
+      "desc": "'/settings/rally'."
+    },
+    "missionRallyDir": {
+      "type": "string",
+      "desc": "'rally': rally subfolder of a mission."
+    },
+    "notebooksDir": {
+      "type": "string",
+      "desc": "'notebooks'."
+    },
+    "notebooksPath": {
+      "type": "string",
+      "desc": "'rally/notebooks' (relative to the mission folder)."
+    },
+    "recceDir": {
+      "type": "string",
+      "desc": "'recce'."
+    },
+    "recceRecordSubdir": {
+      "type": "string",
+      "desc": "'primary': subfolder of the main recce recording."
+    },
+    "generatedPacenotesDir": {
+      "type": "string",
+      "desc": "'gen'."
+    },
+    "freeformDir": {
+      "type": "string",
+      "desc": "'freeform'."
+    },
+    "structuredDir": {
+      "type": "string",
+      "desc": "'structured'."
+    },
+    "systemDir": {
+      "type": "string",
+      "desc": "'system'."
+    },
+    "pacenotesMetadataBasename": {
+      "type": "string",
+      "desc": "'metadata.json'."
+    },
+    "pacenotesTranscriptionsBasename": {
+      "type": "string",
+      "desc": "'transcriptions.json'."
+    },
+    "transcriptsExt": {
+      "type": "string",
+      "desc": "'transcripts.json'."
+    },
+    "defaultNotebookFname": {
+      "type": "string",
+      "desc": "'primary.notebook.json'."
+    },
+    "defaultCodriverName": {
+      "type": "string",
+      "desc": "'Sophia'."
+    },
+    "default_codriver_voice": {
+      "type": "string",
+      "desc": "'british_female'."
+    },
+    "default_codriver_language": {
+      "type": "string",
+      "desc": "'english'."
+    },
+    "default_waypoint_intersect_radius": {
+      "type": "number",
+      "desc": "40 (default intersection radius of a waypoint, in meters, unit inferred from the name)."
+    },
+    "autofill_blocker": {
+      "type": "string",
+      "desc": "'#': note text that blocks automatic filling."
+    },
+    "autodist_internal_level1": {
+      "type": "string",
+      "desc": "'<none>': internal value of automatic distance level 1."
+    },
+    "unknown_transcript_str": {
+      "type": "string",
+      "desc": "'[unknown]'."
+    },
+    "validPunctuation": {
+      "type": "string[]",
+      "desc": "{'?', '.', '!'}."
+    },
+    "var_db": {
+      "type": "string",
+      "desc": "'{db}': note template variable."
+    },
+    "var_da": {
+      "type": "string",
+      "desc": "'{da}': note template variable."
+    },
+    "rally_flowgraph_color": {
+      "type": "ImVec4",
+      "desc": "Rally flowgraph node color (0, 1, 0.87, 0.75)."
+    },
+    "rallyLoop_flowgraph_color": {
+      "type": "ImVec4",
+      "desc": "Rally loop flowgraph node color (0, 0.97, 1, 0.75)."
+    },
+    "extRally": {
+      "type": "string",
+      "desc": "'gameplay_rally': name of the rally extension."
+    },
+    "extRallyLoop": {
+      "type": "string",
+      "desc": "'gameplay_rallyLoop': name of the rally loop extension."
+    },
+    "activeState_inactive": {
+      "type": "string",
+      "desc": "'inactive'."
+    },
+    "activeState_vehicleProximity": {
+      "type": "string",
+      "desc": "'vehicleProximity'."
+    },
+    "activeState_stageActive": {
+      "type": "string",
+      "desc": "'stageActive'."
+    },
+    "activeState_countdown": {
+      "type": "string",
+      "desc": "'countdown'."
+    }
+  },
+  "functions": {
+    "pacenoteHashSha1": {
+      "desc": "SHA-1 hash of a text, truncated to the first 16 characters.",
+      "params": {
+        "s": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "16 hexadecimal characters."
+        }
+      ]
+    },
+    "getTime": {
+      "desc": "High-precision time (os.clockhp). The original comment says \"seconds since epoch\" but it is a process clock.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds."
+        }
+      ]
+    },
+    "normalizeName": {
+      "desc": "Replaces every non-alphanumeric character with `_` then collapses repeated `_`.",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "Name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Normalized name, nil if nil."
+        }
+      ]
+    },
+    "hasPunctuation": {
+      "desc": "Tests whether a character is one of `?`, `.`, `!`.",
+      "params": {
+        "last_char": {
+          "type": "string",
+          "desc": "Character."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if end-of-sentence punctuation."
+        }
+      ]
+    },
+    "detectMissionManagerMissionId": {
+      "desc": "Id of the foreground mission according to gameplay_missions_missionManager.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Mission id."
+        }
+      ]
+    },
+    "detectMissionEditorMissionId": {
+      "desc": "Id of the mission selected in the mission editor (see notes).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Mission id."
+        }
+      ]
+    },
+    "missionDirHelper": {
+      "desc": "Folder of a mission: '/gameplay/missions/<id>'.",
+      "params": {
+        "missionId": {
+          "type": "string|nil",
+          "desc": "Mission id."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Path, nil if id is nil."
+        }
+      ]
+    },
+    "detectMissionIdHelper": {
+      "desc": "Detects the current mission id in the order: missionManager, rallyEditor, missionEditor, and computes its folder.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Mission id."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Mission folder."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message 'missionId could not be detected' on failure."
+        }
+      ]
+    },
+    "getNotebookFullPath": {
+      "desc": "Full path of a notebook: <missionDir>/rally/notebooks/<basename>.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "basename": {
+          "type": "string",
+          "desc": "Notebook file name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "listNotebooks": {
+      "desc": "Lists, sorted, the *.notebook.json file names of the mission's notebooks folder.",
+      "params": {
+        "missionDir": {
+          "type": "string|nil",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File names; empty if missionDir is nil."
+        }
+      ]
+    },
+    "createNotebook": {
+      "desc": "Creates an empty notebook (rally/notebook/path) at this path and saves it.",
+      "params": {
+        "fname": {
+          "type": "string",
+          "desc": "File path."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Notebook object, nil if the save fails."
+        }
+      ]
+    },
+    "loadNotebook": {
+      "desc": "Loads a notebook from a file. If the file is empty or blank, initializes it and saves it. Then computes the adjacent notes (setAllAdjacentNotes).",
+      "params": {
+        "notebookFname": {
+          "type": "string",
+          "desc": "File path."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Notebook, nil on error (logged)."
+        }
+      ]
+    },
+    "loadNotebookForMissionDir": {
+      "desc": "Loads a mission's notebook from its file name.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "basename": {
+          "type": "string",
+          "desc": "Notebook file name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Notebook."
+        }
+      ]
+    },
+    "loadRacePath": {
+      "desc": "Loads <missionDir>/race.race.json into a gameplay/race/path object.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Race path."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message if the file is absent."
+        }
+      ]
+    },
+    "missionRecceRecordDir": {
+      "desc": "Recce recording folder: <missionDir>/rally/recce/primary.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "missionReccePath": {
+      "desc": "Path of a file in the recce recording folder.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "basename": {
+          "type": "string",
+          "desc": "File name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "drivelineFile": {
+      "desc": "Path of the recce's driveline.json.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "finalDrivelineFile": {
+      "desc": "Path of <missionDir>/rally/finalDriveline.json.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "drivelineSplineFile": {
+      "desc": "Path of <missionDir>/rally/drivelineSpline.json.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "cutsFile": {
+      "desc": "Path of the recce's cuts.json.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "transcriptsFile": {
+      "desc": "Path of the recce's transcripts.json.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ]
+    },
+    "calculateForwardNormal": {
+      "desc": "Unit vector going from snap_pos to next_pos. Raises an error if the two positions are identical.",
+      "params": {
+        "snap_pos": {
+          "type": "vec3",
+          "desc": "Start position."
+        },
+        "next_pos": {
+          "type": "vec3",
+          "desc": "Next position."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Normalized direction."
+        }
+      ]
+    },
+    "loadCornerAnglesFile": {
+      "desc": "Reads lua/ge/extensions/gameplay/rally/corner_angles.json (corner angle styles).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "JSON content."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message."
+        }
+      ]
+    },
+    "determineCornerCall": {
+      "desc": "Finds the angle range matching the absolute value of the steering and builds the corner call in uppercase with direction (L if steering >= 0, R otherwise); a '_deadzone' range gives 'C'.",
+      "params": {
+        "angles": {
+          "type": "table[]",
+          "desc": "List of {fromAngleDegrees, toAngleDegrees, cornerCall}."
+        },
+        "steering": {
+          "type": "number",
+          "desc": "Steering in degrees (signed)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Range found."
+        },
+        {
+          "type": "string",
+          "desc": "Corner call (e.g. '3L')."
+        },
+        {
+          "type": "number",
+          "desc": "Position within the range between 0 and 1."
+        }
+      ]
+    },
+    "trimString": {
+      "desc": "Removes leading and trailing whitespace.",
+      "params": {
+        "txt": {
+          "type": "string|nil",
+          "desc": "Text."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Cleaned text."
+        }
+      ]
+    },
+    "stripBasename": {
+      "desc": "Returns the folder of a path (removes the file name or the last folder, and the trailing `/`).",
+      "params": {
+        "thepath": {
+          "type": "string|nil",
+          "desc": "Path."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Parent folder."
+        }
+      ]
+    },
+    "matchSearchPattern": {
+      "desc": "Tests a string with a simple pattern: Lua special characters are escaped and `*` becomes `.*`. The match is not anchored.",
+      "params": {
+        "searchPattern": {
+          "type": "string",
+          "desc": "Pattern with * wildcards."
+        },
+        "stringToMatch": {
+          "type": "string",
+          "desc": "String tested."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if found."
+        }
+      ]
+    },
+    "useNote": {
+      "desc": "Indicates whether a note text should be used: non-empty, different from '#' and '<none>'.",
+      "params": {
+        "text": {
+          "type": "string|nil",
+          "desc": "Note text."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Truthy if usable."
+        }
+      ]
+    },
+    "customRound": {
+      "desc": "Rounds a value to the nearest multiple.",
+      "params": {
+        "dist": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "round_to": {
+          "type": "number",
+          "desc": "Rounding step."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Rounded value."
+        }
+      ]
+    },
+    "makePacenoteAudioFilename": {
+      "desc": "Audio file name of a note: 'pacenote_<hash>.ogg'.",
+      "params": {
+        "pacenoteHash": {
+          "type": "string",
+          "desc": "Note hash."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "File name."
+        }
+      ]
+    },
+    "makePacenoteVariantAudioFilename": {
+      "desc": "Audio file name of a variant: 'pacenote_<hash>_<n>.ogg' (n integer >= 1).",
+      "params": {
+        "pacenoteHash": {
+          "type": "string",
+          "desc": "Note hash."
+        },
+        "variant": {
+          "type": "number|string",
+          "desc": "Variant number; default 1, minimum 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "File name."
+        }
+      ]
+    },
+    "pacenoteAudioBasenameVariantIndex": {
+      "desc": "Extracts the variant number from an audio file name (suffix _<n>.ogg), 1 by default.",
+      "params": {
+        "basename": {
+          "type": "string",
+          "desc": "File name."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Variant, nil if basename is not a string."
+        }
+      ]
+    },
+    "customPacenoteAudioBasenameParts": {
+      "desc": "Decomposes a name of the form 'pacenote_<number><letter>_<variant>.ogg'.",
+      "params": {
+        "basename": {
+          "type": "string",
+          "desc": "File name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{number, letter, variant, basename} or nil if the format does not match."
+        }
+      ]
+    },
+    "compareCustomPacenoteAudioBasenames": {
+      "desc": "Sort comparator: by number, letter then variant; recognized names come before the others, which are sorted alphabetically.",
+      "params": {
+        "a": {
+          "type": "string",
+          "desc": "First name."
+        },
+        "b": {
+          "type": "string",
+          "desc": "Second name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a must come before b."
+        }
+      ]
+    },
+    "makeSystemPacenoteAudioFilename": {
+      "desc": "Audio file name of a system note: 'pacenote_system_<key>_<n>.ogg'.",
+      "params": {
+        "systemKey": {
+          "type": "string",
+          "desc": "System note key."
+        },
+        "variantIndex": {
+          "type": "number|nil",
+          "desc": "Variant; default 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "File name."
+        }
+      ]
+    },
+    "getMissionName": {
+      "desc": "Name (translation key) of a mission; returns the id if the mission is not found.",
+      "params": {
+        "missionId": {
+          "type": "string",
+          "desc": "Mission id."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Name or id."
+        }
+      ]
+    },
+    "translatedMissionName": {
+      "desc": "Translates a mission name with _tr.",
+      "params": {
+        "missionName": {
+          "type": "string|nil",
+          "desc": "Name or key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Translated text."
+        }
+      ]
+    },
+    "translatedMissionNameFromId": {
+      "desc": "Translated name of a mission from its id.",
+      "params": {
+        "missionId": {
+          "type": "string",
+          "desc": "Mission id."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Translated name, or id."
+        }
+      ]
+    },
+    "randomId": {
+      "desc": "Random 8-character identifier (SHA-1 of a random integer). Low entropy: 1 million possible values.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "8 hexadecimal characters."
+        }
+      ]
+    },
+    "getAppropriateTextColor": {
+      "desc": "Chooses a readable text color on a background: white for a dark blue background, black otherwise.",
+      "params": {
+        "clr": {
+          "type": "number[]",
+          "desc": "Background color {r, g, b} between 0 and 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "ColorF",
+          "desc": "Opaque white or black."
+        }
+      ]
+    },
+    "arePointsEqualWithinThreshold": {
+      "desc": "Tests whether two points are at a distance less than or equal to the threshold.",
+      "params": {
+        "point1": {
+          "type": "vec3",
+          "desc": "First point."
+        },
+        "point2": {
+          "type": "vec3",
+          "desc": "Second point."
+        },
+        "threshold": {
+          "type": "number",
+          "desc": "Maximum distance in meters."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if close."
+        }
+      ]
+    },
+    "getVehFrontCenter": {
+      "desc": "Center of the front face of the vehicle's oriented bounding box (OOBB) at spawn (average of points 0 to 3).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "World position, nil if the vehicle is not found."
+        }
+      ]
+    },
+    "getVehFrontBottom": {
+      "desc": "Midpoint of the bottom front edge of the vehicle's OOBB (points 0 and 3).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "World position."
+        }
+      ]
+    },
+    "drawVehLeadingPoint": {
+      "desc": "Draws a small sphere (radius 0.1) at the center of the vehicle's front face: green if inside, red otherwise.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Color choice."
+        }
+      }
+    },
+    "drawVehBB": {
+      "desc": "Draws in blue the 12 edges of the vehicle's OOBB with debugDrawer:drawLineInstance.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      }
+    },
+    "formatTime24Hour": {
+      "desc": "Formats a number of seconds since midnight as HH:MM[:SS[.d]] (modulo 24 h).",
+      "params": {
+        "timeSecs": {
+          "type": "number|nil",
+          "desc": "Seconds."
+        },
+        "includeSeconds": {
+          "type": "boolean|nil",
+          "desc": "Adds the seconds."
+        },
+        "includeTenths": {
+          "type": "boolean|nil",
+          "desc": "Adds the tenths (with includeSeconds)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{time = string}; 'N/A' if timeSecs is nil."
+        }
+      ]
+    },
+    "formatTime12Hour": {
+      "desc": "Same in 12 h format.",
+      "params": {
+        "timeSecs": {
+          "type": "number|nil",
+          "desc": "Seconds."
+        },
+        "includeSeconds": {
+          "type": "boolean|nil",
+          "desc": "Adds the seconds."
+        },
+        "includeTenths": {
+          "type": "boolean|nil",
+          "desc": "Adds the tenths."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{time = string, ampm = 'AM'|'PM'}."
+        }
+      ]
+    },
+    "formatTimeFromSeconds": {
+      "desc": "Supposed to return \"24h / 12h\"; bug: concatenates two tables (see notes).",
+      "params": {
+        "timeSecs": {
+          "type": "number|nil",
+          "desc": "Seconds."
+        },
+        "includeSeconds": {
+          "type": "boolean|nil",
+          "desc": "Adds the seconds."
+        },
+        "includeTenths": {
+          "type": "boolean|nil",
+          "desc": "Adds the tenths."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'N/A' if timeSecs is nil; otherwise error."
+        }
+      ]
+    }
+  }
+}

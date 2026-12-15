@@ -1,0 +1,120 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/steadycam.lua",
+  "module": "Steadycam: first-person on-foot camera of the \"world\" group (order 30, after free and smoothFree, hidden). Walks with the movement keys, looks with the mouse, runs with the fast modifier, jumps with the space bar (\"Steadycam\" action map). Gravity and a downward ray keep the operator on the ground (steps up to 0.4 m are climbed, higher = wall, lower drop = falls). With groundWalk = false, it is free vertical flight. Walking sway via the bobbing filter. Returns a constructor.",
+  "notes": [
+    "Constants: walking speed 2.45 m/s (adjustable 1 to 12), run x2, gravity 14 m/s2, jump 5.5 m/s (about 1.1 m), body radius 0.35 m, eye height 1.7 m (setting cameraSteadycamEyeHeight, 1.0 to 2.5), FOV setting cameraSteadycamFov (60).",
+    "With no ground under the camera (void), it floats instead of falling indefinitely.",
+    "data.res.collisionCompatible = false."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Steadycam mode. Fields: pos (vec3 eyes), yaw, pitch (radians), vel, vz, grounded, walkSpeed, groundWalk, eyeHeight, manualzoom, bobbing.",
+      "functions": {
+        "init": {
+          "desc": "Sets group, feel constants and creates zoom and bobbing.",
+          "internal": true
+        },
+        "onSettingsChanged": {
+          "desc": "Hook: re-reads eye height, FOV and bobbing settings.",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Cancels velocities, jump and grounded state, resets bobbing and zoom."
+        },
+        "setPosition": {
+          "desc": "Places the camera (fed on entering the camera group so it does not jump) and cancels the velocity.",
+          "params": {
+            "p": {
+              "type": "vec3",
+              "desc": "world eye position"
+            }
+          }
+        },
+        "setRotation": {
+          "desc": "Orients the look from a quaternion (the camera looks toward +Y).",
+          "params": {
+            "q": {
+              "type": "quat",
+              "desc": "world orientation"
+            }
+          }
+        },
+        "setFOV": {
+          "desc": "Sets the configured FOV (10 to 140).",
+          "params": {
+            "fov": {
+              "type": "number|nil",
+              "desc": "degrees"
+            }
+          }
+        },
+        "onCameraChanged": {
+          "desc": "Hook: pushes the \"Steadycam\" action map on focus gain and removes it on loss.",
+          "params": {
+            "focused": {
+              "type": "boolean",
+              "desc": "true if the mode takes focus"
+            }
+          },
+          "internal": true
+        },
+        "listParams": {
+          "desc": "UI settings: height, walkSpeed, walkBob, standingBob, groundWalk, fov.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "descriptors"
+            }
+          ]
+        },
+        "setParam": {
+          "desc": "Changes a listParams setting.",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "height, walkSpeed, walkBob, standingBob, groundWalk, fov"
+            },
+            "value": {
+              "type": "any",
+              "desc": "new value"
+            }
+          }
+        },
+        "serialize": {
+          "desc": "State for video stream views.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{fov, height, walkSpeed, walkBob, standingBob, groundWalk}"
+            }
+          ]
+        },
+        "deserialize": {
+          "desc": "Restores the state (accepts the old key bob).",
+          "params": {
+            "s": {
+              "type": "table",
+              "desc": "serialize table"
+            }
+          }
+        },
+        "update": {
+          "desc": "Integrates look, walking, gravity, jump and writes data.res (pos, rot, fov, targetPos 10 m ahead).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/compositors/helpers/colors.lua",
+  "module": "Color palette shared by the visual rally note styles. Values are either CSS references (var(--bng-...)) consumed by the visual notes UI app, or hexadecimal codes. No functions: only color strings, grouped by usage (general, corner intensity heatmap, high-contrast neon spectrum, cut badges, cautions, modifiers).",
+  "notes": [
+    "These values are CSS strings, not engine Color objects.",
+    "Aliases: iconAndTextDefault = offWhite; mainPaletteFg = offBlack; cutBg = neonGreen; cutStroke = deepGreen; dontCutBg = neonCrimson; dontCutStroke = deepCrimson; careBg/cautionBg/doubleCautionBg = offBlack; careIcon = careStroke ('#ffff00'); cautionIcon/doubleCautionIcon = '#ff0000'.",
+    "Fields of type 'any' in the auto page are aliases to other string-typed fields."
+  ],
+  "fields": {
+    "offBlack": {
+      "type": "string",
+      "desc": "var(--bng-off-black), softened black."
+    },
+    "offWhite": {
+      "type": "string",
+      "desc": "var(--bng-off-white), softened white."
+    },
+    "iconAndTextDefault": {
+      "type": "string",
+      "desc": "Default color for icons and text (= offWhite)."
+    },
+    "black": {
+      "type": "string",
+      "desc": "'#000000'."
+    },
+    "white": {
+      "type": "string",
+      "desc": "'#ffffff'."
+    },
+    "red550": {
+      "type": "string",
+      "desc": "Red 550 (corner heatmap)."
+    },
+    "red650": {
+      "type": "string",
+      "desc": "Red 650."
+    },
+    "red750": {
+      "type": "string",
+      "desc": "Red 750."
+    },
+    "orange": {
+      "type": "string",
+      "desc": "BeamNG brand orange."
+    },
+    "orange500": {
+      "type": "string",
+      "desc": "Orange 500."
+    },
+    "yellow400": {
+      "type": "string",
+      "desc": "Yellow 400 (tertiary)."
+    },
+    "yellow500": {
+      "type": "string",
+      "desc": "Yellow 500."
+    },
+    "peach300": {
+      "type": "string",
+      "desc": "Peach 300."
+    },
+    "peach400": {
+      "type": "string",
+      "desc": "Peach 400."
+    },
+    "blue500": {
+      "type": "string",
+      "desc": "Blue 500."
+    },
+    "blue600": {
+      "type": "string",
+      "desc": "Blue 600."
+    },
+    "indigoblue650": {
+      "type": "string",
+      "desc": "Indigo blue 650."
+    },
+    "indigoblue750": {
+      "type": "string",
+      "desc": "Indigo blue 750."
+    },
+    "green500": {
+      "type": "string",
+      "desc": "Green 500."
+    },
+    "green600": {
+      "type": "string",
+      "desc": "Green 600."
+    },
+    "neonCrimson": {
+      "type": "string",
+      "desc": "'#ff1744'."
+    },
+    "deepCrimson": {
+      "type": "string",
+      "desc": "'#c4002f'."
+    },
+    "neonOrange": {
+      "type": "string",
+      "desc": "'#ff8a00'."
+    },
+    "deepOrange": {
+      "type": "string",
+      "desc": "'#c96500'."
+    },
+    "neonGold": {
+      "type": "string",
+      "desc": "'#ffd600'."
+    },
+    "deepGold": {
+      "type": "string",
+      "desc": "'#c7a500'."
+    },
+    "neonCyan": {
+      "type": "string",
+      "desc": "'#00d5ff'."
+    },
+    "deepCyan": {
+      "type": "string",
+      "desc": "'#008fb3'."
+    },
+    "neonBlue": {
+      "type": "string",
+      "desc": "'#33a6ff'."
+    },
+    "deepBlue": {
+      "type": "string",
+      "desc": "'#005ecb'."
+    },
+    "neonGreen": {
+      "type": "string",
+      "desc": "'#00e676'."
+    },
+    "deepGreen": {
+      "type": "string",
+      "desc": "'#00a152'."
+    },
+    "mainPaletteFg": {
+      "type": "string",
+      "desc": "Foreground color of the main palette (= offBlack)."
+    },
+    "cutBg": {
+      "type": "string",
+      "desc": "Background of the allowed 'cut' badge (= neonGreen)."
+    },
+    "cutStroke": {
+      "type": "string",
+      "desc": "Outline of the 'cut' badge (= deepGreen)."
+    },
+    "dontCutBg": {
+      "type": "string",
+      "desc": "Background of the 'don't cut' badge (= neonCrimson)."
+    },
+    "dontCutStroke": {
+      "type": "string",
+      "desc": "Outline of the 'don't cut' badge (= deepCrimson)."
+    },
+    "careBg": {
+      "type": "string",
+      "desc": "Background of the 'care' note (= offBlack)."
+    },
+    "careStroke": {
+      "type": "string",
+      "desc": "Outline of the 'care' note ('#ffff00')."
+    },
+    "careIcon": {
+      "type": "string",
+      "desc": "Icon of the 'care' note (= careStroke)."
+    },
+    "cautionBg": {
+      "type": "string",
+      "desc": "Background of the 'caution' note (= offBlack)."
+    },
+    "cautionStroke": {
+      "type": "string",
+      "desc": "Outline of the 'caution' note ('#ff0000')."
+    },
+    "cautionIcon": {
+      "type": "string",
+      "desc": "'caution' icon (= cautionStroke)."
+    },
+    "doubleCautionBg": {
+      "type": "string",
+      "desc": "Background of the 'double caution' note (= offBlack)."
+    },
+    "doubleCautionStroke": {
+      "type": "string",
+      "desc": "Outline of 'double caution' ('#ff0000')."
+    },
+    "doubleCautionIcon": {
+      "type": "string",
+      "desc": "'double caution' icon (= doubleCautionStroke)."
+    },
+    "modifierBg": {
+      "type": "string",
+      "desc": "Background of modifiers ('#a855f7')."
+    },
+    "modifierStroke": {
+      "type": "string",
+      "desc": "Outline of modifiers ('#7e22ce')."
+    }
+  }
+}

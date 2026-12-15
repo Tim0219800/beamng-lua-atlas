@@ -1,0 +1,282 @@
+{
+  "path": "lua/ge/extensions/flowgraph/pin.lua",
+  "module": "Flowgraph `pin` class: represents an input or output pin of a node (name, type, direction, value, links). The module returns a constructor: `require('flowgraph_pin')(graph, node, direction, type, name, default, description)`. Node modders manipulate it through `self.pinIn.<name>` / `self.pinOut.<name>` (`.value` field, `:isUsed()`, `:valueSetVec3/Quat`). The rest (drawing, tooltip, menu) serves the ImGui editor.",
+  "notes": [
+    "Usage tracking (`enableUsageTracking = true`) replaces the `__index`/`__newindex` of the class table: reading or writing `pin.value` actually accesses `_value` and updates `_frameLastUsed` with the manager's frame counter.",
+    "Since the modified metatables are those of the shared class (`getmetatable(self)`), this behavior applies to all pins.",
+    "`valueSetVec3` and `valueSetQuat` reuse the same `valueHelperTable` table (no allocation): do not keep the returned table between frames; vec3 sets `[4] = nil`.",
+    "For a non-flow `in` pin, only one link is kept (`links[1]`); for flows or outputs, several links stack up.",
+    "`pinMode` is 'normal' by default; 'hardcoded' means the value is fixed in the editor (the pin then counts as used).",
+    "In `_draw_in`, `constValue` is checked with `~= nil` to display a padlock."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph pin. Notable fields: graph, id, name, type (string or list of types), direction ('in'/'out'), node, default, defaultValue, description, hidden, links, hardTemplates, impulse, chainFlow, tableType, pinMode, quickAccess.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: records the graph, gets a unique id from the manager (`getNextFreePinLinkId`), stores name/type/direction/default value and enables usage tracking of `value`. An output pin of type `delegate` gets `hasOutputDelegates = true`.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph that contains the pin."
+            },
+            "node": {
+              "type": "table",
+              "desc": "Owning node."
+            },
+            "direction": {
+              "type": "string",
+              "desc": "'in' or 'out'."
+            },
+            "type": {
+              "type": "string|table",
+              "desc": "Pin type (flow, number, string, bool, vec3, quat, color, table, any...) or list of types."
+            },
+            "name": {
+              "type": "string",
+              "desc": "Pin name."
+            },
+            "default": {
+              "type": "any",
+              "desc": "Default value."
+            },
+            "description": {
+              "type": "string",
+              "desc": "Help text shown in the tooltip."
+            }
+          },
+          "internal": true
+        },
+        "getFirstConnectedLink": {
+          "desc": "Returns the pin's first link (`links[1]`), or nil.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "First link."
+            }
+          ]
+        },
+        "_draw_in": {
+          "desc": "Draws an input pin in the editor (type icon, name, optional constant value with a padlock).",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "ImGui style."
+            },
+            "alpha": {
+              "type": "number",
+              "desc": "Opacity."
+            },
+            "simpleDraw": {
+              "type": "string",
+              "desc": "Display mode ('simple' hides the name)."
+            },
+            "constValue": {
+              "type": "any",
+              "desc": "Constant value to display, or nil."
+            },
+            "outWidth": {
+              "type": "number",
+              "desc": "Column width."
+            }
+          },
+          "internal": true
+        },
+        "_draw_out": {
+          "desc": "Draws an output pin in the editor (right-aligned name then icon).",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "ImGui style."
+            },
+            "alpha": {
+              "type": "number",
+              "desc": "Opacity."
+            },
+            "simpleDraw": {
+              "type": "string",
+              "desc": "Display mode."
+            },
+            "const": {
+              "type": "any",
+              "desc": "Not used for an output."
+            },
+            "outWidth": {
+              "type": "number",
+              "desc": "Column width."
+            }
+          },
+          "internal": true
+        },
+        "getTypeWithImpulseAndChain": {
+          "desc": "Returns 'impulse' if the pin is an impulse, 'chainFlow' if it is a chained flow, otherwise its type (used to choose the icon).",
+          "returns": [
+            {
+              "type": "string|table",
+              "desc": "Display type."
+            }
+          ]
+        },
+        "getTableType": {
+          "desc": "If the pin is of type table (or includes table), returns `tableType` (or 'generic'); otherwise an empty string.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Table subtype."
+            }
+          ]
+        },
+        "_getCalculatedWidth": {
+          "desc": "Computes the pin's display width (icon + text + margin).",
+          "params": {
+            "simpleDraw": {
+              "type": "any",
+              "desc": "Not used (the mode is read from the preferences)."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Width."
+            }
+          ],
+          "internal": true
+        },
+        "isActive": {
+          "desc": "While a link is being created, tells whether this pin can be a target (active) or should be grayed out.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if usable."
+            }
+          ]
+        },
+        "drawTooltip": {
+          "desc": "Displays the pin's ImGui tooltip: name, valid or connected type, table type and description.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "highlightLinks": {
+          "desc": "Marks all of the pin's links as highlighted (`_highlight = true`).",
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the pin (according to `direction`) with the right opacity, handles the click (node selection) and remembers the hover.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "ImGui style."
+            },
+            "isHeader": {
+              "type": "boolean",
+              "desc": "Not used in the code."
+            },
+            "constValue": {
+              "type": "any",
+              "desc": "Constant value to display."
+            },
+            "outWidth": {
+              "type": "number",
+              "desc": "Width."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result of `isActive()`."
+            }
+          ],
+          "internal": true
+        },
+        "hoverDraw": {
+          "desc": "If the pin is hovered, highlights its links and displays its tooltip.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Manager."
+            }
+          },
+          "internal": true
+        },
+        "showContextMenu": {
+          "desc": "Pin context menu in the editor: quick access, hide the pin (if it has no links), show/hide its links, debug.",
+          "params": {
+            "menuPos": {
+              "type": "any",
+              "desc": "Menu position."
+            },
+            "main": {
+              "type": "table",
+              "desc": "Main editor."
+            }
+          },
+          "internal": true
+        },
+        "_onLink": {
+          "desc": "Called when a link is created: replaces `links[1]` (non-flow input) or adds the link; makes the pin visible.",
+          "params": {
+            "link": {
+              "type": "table",
+              "desc": "Added link."
+            }
+          },
+          "internal": true
+        },
+        "_onUnlink": {
+          "desc": "Called when a link is deleted: removes it from the list.",
+          "params": {
+            "link": {
+              "type": "table",
+              "desc": "Removed link."
+            }
+          },
+          "internal": true
+        },
+        "isUsed": {
+          "desc": "Returns true if the pin has at least one link or if its value is hardcoded (`pinMode == 'hardcoded'`). Used by some nodes to skip unnecessary computations.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if used."
+            }
+          ]
+        },
+        "valueSetVec3": {
+          "desc": "Writes a vector into `value` as a reused {x, y, z} table (no allocation).",
+          "params": {
+            "v": {
+              "type": "vec3",
+              "desc": "Source vector."
+            }
+          }
+        },
+        "valueSetQuat": {
+          "desc": "Writes a quaternion into `value` as a reused {x, y, z, w} table.",
+          "params": {
+            "v": {
+              "type": "quat",
+              "desc": "Source quaternion."
+            }
+          }
+        }
+      }
+    }
+  }
+}

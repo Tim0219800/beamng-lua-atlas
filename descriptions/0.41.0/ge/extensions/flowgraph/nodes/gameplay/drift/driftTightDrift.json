@@ -1,0 +1,14 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/drift/driftTightDrift.lua",
+  "module": "Flowgraph node \"Drift Through Detected\" (category repeat_instant, drift). Detects tight drift zones: emits tightDrift (pulse) and tightDriftScore when the tight callback of the flowgraph drift module is active (ttl > 0).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Reads mgr.modules.drift:getCallBacks().tight and fills tightDrift and tightDriftScore."
+        }
+      }
+    }
+  }
+}

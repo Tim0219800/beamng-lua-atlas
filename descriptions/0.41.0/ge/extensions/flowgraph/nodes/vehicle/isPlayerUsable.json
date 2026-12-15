@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/isPlayerUsable.lua",
+  "module": "Node \"Is Player usable\" (category `repeat_instant`). Reads `playerUsable` of a vehicle. Input pin: `vehId`; outputs: flow `true` and flow `false`.",
+  "notes": [
+    "Bug: if `vehId` is nil or 0, the `else` is empty, so `source` stays nil and `source.playerUsable` causes an error (no fallback to the player).",
+    "The `legacyPins` table refers to `vehiId` (typo)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "init": {
+          "desc": "Empty constructor.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Sets `true` = `source.playerUsable` and `false` = its opposite.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

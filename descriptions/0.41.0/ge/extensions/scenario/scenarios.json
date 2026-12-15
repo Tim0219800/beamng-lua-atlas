@@ -1,0 +1,503 @@
+{
+  "path": "lua/ge/extensions/scenario/scenarios.lua",
+  "module": "Core of the \"scenario\" mode: a state machine that loads a scenario's level, spawns its prefabs and vehicles, handles the intro phase, the countdown, the race (timer, attempts, damage tracking), the end with result aggregation, the statistics and the end screen. A scenario is a table (produced by scenario_scenariosLoader) stored in a single local variable; it is read with getScenario(). A modder uses it to start/stop a scenario (executeScenario, stop, restartScenario), end it (endScenario, finish) or listen to the emitted hooks (onScenarioChange, onRaceStart, onRaceResult...).",
+  "usage": "-- start a scenario already processed by scenario_scenariosLoader:\nlocal sc = scenario_scenariosLoader.loadScenario('/levels/west_coast_usa/scenarios/xxx.json')\nscenario_scenarios.executeScenario(sc)\n-- in an extension, react to state changes:\nlocal function onScenarioChange(sc) if sc and sc.state == 'running' then log('I','','race started') end end\n-- end with a failure:\nscenario_scenarios.finish({failed = 'Too slow'})",
+  "notes": [
+    "Scenario lifecycle (scenario.state): executeScenario -> core_levels.startLevel(scenario.mission) with spawn.preventPlayerSpawning=true; when the level loads, onClientStartMission removes the old ScenarioObjectsGroup, creates a new SimGroup 'ScenarioObjectsGroup' in MissionGroup, spawns scenario.prefabs, starts the physics, optionally spawns the vehicle chosen by the user (userSelectedVehicle), emits onLoadCustomPrefabs(scenario) then changeState('pre-start').",
+    "State machine, driven from onPreRender according to scenario.state: 'pre-start' (tickPreStart: stage 0 waits for the user vehicle, stage 1 calls completeStartUp: processes vehicles, start transforms, waypoints, level state, action filter, multiseat, emits onScenarioLoaded, then displays the start UI, stage 2 end) -> 'pre-running' (introduction; the UI sends onScenarioUIReady('start') which triggers this state; path camera, check of the scenario's extensions) -> 'running' (triggered by onScenarioUIReady('play')) with scenario.raceState 'countdown' then 'racing' -> 'finished' (endRace) -> 'post' (results, stats, end screen); 'restart' for a restart; 'physicsPaused' during a physics pause; 'deferredRunning' immediately goes back to 'running'. Each changeState emits the onScenarioChange(scenario) hook at the end.",
+    "Entering 'pre-running': initializes raceMarker, scenario_raceUI, scenario_raceGoals.initialiseGoals(), scenario_waypoints.initialise(), freezes all vehicles (controller.setFreeze) and switches to the game camera. Entering 'running': finalizes multiseat, restores the player's camera, hides the intro, starts the countdown (3.5 s with 3-2-1 display, otherwise 1.5 s), initializes the vehicles' AI (initVehicleAIState) and emits onRaceInit.",
+    "Countdown (tickRunning, raceState 'countdown'): decrements countDownTime with dtSim; at <= 3 s emits onCountdownStarted and the 3-2-1 UI messages; at <= 0 displays GO, sets raceState to 'racing', unfreezes the vehicles, resets the timer to 0, emits onCountdownEnded then processRaceStart (except rollingStart: in that case rollingStartTriggered() must be called later). processRaceStart emits onRaceStart and the UI event RaceStart.",
+    "During the race: scenario.timer += dtSim (if timerActive and not paused), UI event raceTime, automatic end (endRace) if timer > maxTime + extraTime, attempts handling (attemptsInfo: onNewAttempt, onLastAttemptTaken, onAttemptFailed/Completed via onBeamNGTrigger), hook onRaceTick(0.25, timer) every 0.25 s of simulated time, hook onFailureTimerFired after failureTriggerTime (real time), vehicle tracking (onObjectCollision, onVehicleTakenDamage, onVehicleStoppedMoving).",
+    "End: endRace/endScenario switch to 'finished' with a delay (endCountDownTime or 3 s, real time); tickFinished emits onRaceResult({finalTime}), aggregates scenario.pooledResults (the first failure wins if alone, otherwise the first success; otherwise default win), sets scenario.result {msg|failed, finalTime, finalTimeStr}, switches to 'post', updates the goals, collects the statistics, saves them in settings/playerStatistics.json, and prepares the end screen (ui_router 'scenario.end' or 'scenario.quickrace.end'). During the end screen time is slowed to 1/8.",
+    "Result: finish(result) adds result to scenario.pooledResults and ends the race; result.failed (string or translation table) = failure, result.msg = success.",
+    "Input filtering: at the start of the scenario, the actions listed in scenario.blackListActions and whiteListActions are applied to player 0 (action group camera_blacklist always added). stop() removes them. During a replay playback that does not allow gameplay, the filter is lifted.",
+    "Restart: restartScenario (also triggered by onResetGameplay) copies the scenario, calls stop(), restores the copy and switches to 'restart'; tickRestart resets the triggers, reinitializes the vehicles, reprocesses the vehicles, then goes back to 'pre-start' and emits onScenarioRestarted.",
+    "Persistence on Lua reload: onSerialize saves state, timer, goals, etc.; onDeserialized reloads the scenario from its source file via scenario_scenariosLoader.loadScenario then reprocesses vehicles and waypoints.",
+    "Compatibility: onExtensionLoaded creates the (obsolete) global scenario_race which redirects every call to scenario_scenarios while logging an error; scenario.vehiclesByName/vehiclesByID/vehicleInitialTransform are obsolete fields (compatibility metatable). spawnPrefab is obsolete (use ge_utils).",
+    "BUG/inconsistency: M.onRaceWaypointReached is assigned from a local variable that is never defined (so nil): the field does not actually exist.",
+    "BUG/inconsistency: the local function onUpdate (imgui debug window \"Scenario Runtime Debug\") is never exported (the M.onUpdate line is commented out): dead code.",
+    "BUG/inconsistency: in tickRunning, \"abs(vehicleData.damage - data.lastDamage)\" is tested via \"delataDamage > 0\"; if vehicleData is nil, delataDamage is nil and the comparison raises a Lua error.",
+    "BUG/inconsistency: in tickFinished, \"{msg = scenario.defaultWin} or {...}\": the \"or\" part is never reached (a table is always truthy), so the default translation message is never used; if scenario.defaultWin is nil, msg is nil.",
+    "BUG/inconsistency: initializeVehicle converts degrees to radians with 3.1459 (instead of 3.14159).",
+    "BUG/inconsistency: onClientStartMission does not check that spawnPrefab returns an object before using prefabObj.obj.",
+    "BUG/inconsistency: getscenarioName() crashes if no scenario is loaded (scenario nil)."
+  ],
+  "fields": {
+    "onRaceWaypointReached": {
+      "type": "nil",
+      "desc": "Exported but is nil (local variable not defined in the file)."
+    }
+  },
+  "functions": {
+    "executeScenario": {
+      "desc": "Starts a scenario: stops the current scenario if there is one, stores sc, loads its extensions (scenario.extensions), forbids automatic player spawn then starts the level scenario.mission via core_levels.startLevel. The rest happens in onClientStartMission.",
+      "params": {
+        "sc": {
+          "type": "table",
+          "desc": "scenario table processed by scenario_scenariosLoader"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stop": {
+      "desc": "Stops and fully unloads the scenario: turns off multiseat, unloads the scenario's extensions, resets the time speed to 1, removes the action filter, re-enables trailerRespawn, clears the scenario variable, cleans up raceMarker, sends ScenarioChange(nil) to the UI and emits onScenarioChange with no argument. Does nothing if there is no scenario.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "restartScenario": {
+      "desc": "Restarts the current scenario from the beginning while keeping the loaded level: copies the scenario, calls stop(), then switches to the 'restart' state. Must remain a \"reload\" and not an \"onload\" (code comment).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "changeState": {
+      "desc": "Changes scenario.state and runs the entry actions of the state ('pre-start', 'pre-running', 'deferredRunning', 'running', 'finished', 'post'), then emits onScenarioChange(scenario). Does nothing without a scenario.",
+      "params": {
+        "newState": {
+          "type": "string",
+          "desc": "'pre-start', 'pre-running', 'deferredRunning', 'running', 'finished', 'post', 'restart', 'physicsPaused'"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getScenario": {
+      "desc": "Returns the table of the currently loaded scenario.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "scenario or nil"
+        }
+      ],
+      "internal": false
+    },
+    "getscenarioName": {
+      "desc": "Returns scenario.name of the current scenario (Lua error if there is none).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "scenario name"
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleName": {
+      "desc": "Scenario name of a vehicle from its id.",
+      "params": {
+        "vehicleID": {
+          "type": "integer",
+          "desc": "vehicle id"
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "name, nil if no scenario or unknown"
+        }
+      ],
+      "internal": false
+    },
+    "finish": {
+      "desc": "Adds a result to scenario.pooledResults and ends the race if it is not already finished (endRace(0), no delay). result.failed (string) = failure; result.msg = success.",
+      "params": {
+        "result": {
+          "type": "table",
+          "desc": "{failed = ..., msg = ...}"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "endScenario": {
+      "desc": "Ends the race (endRace), emits onEndScenario(countDownTime) to let goals and custom Lua decide the result, and slows time to 1/8 if needed.",
+      "params": {
+        "countDownTime": {
+          "type": "number|nil",
+          "desc": "delay before the result (s, real time)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "endRace": {
+      "desc": "Switches to the 'finished' state (unless already finished/post), sets the delay before results (countDownTime, otherwise scenario.endCountDownTime, otherwise 3 s) and stores the final time.",
+      "params": {
+        "countDownTime": {
+          "type": "number|nil",
+          "desc": "delay in s"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stopRaceTimer": {
+      "desc": "Stops the scenario timer (timerActive = false).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "pauseScenario": {
+      "desc": "Pauses simulation time (simTimeAuthority.pause(true)).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "continueScenario": {
+      "desc": "Resumes simulation time (simTimeAuthority.pause(false)).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "freezeAll": {
+      "desc": "Freezes or unfreezes all the scenario's vehicles via controller.setFreeze on the vehicle side (used before the end of the countdown).",
+      "params": {
+        "state": {
+          "type": "integer",
+          "desc": "1 to freeze, 0 to unfreeze"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getRaceDistance": {
+      "desc": "Length of a lap: sum of the distances between successive points of scenario.lapConfig (map nodes or scene objects).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "scenario (uses lapConfig)"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "distance in m (0 if no lapConfig)"
+        }
+      ],
+      "internal": false
+    },
+    "prepareStartUI": {
+      "desc": "Resets the scenario's displayStartUIRefs counter to 0; the start UI is displayed while this counter is 0 at stage 1 of pre-start.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "displayStartUI": {
+      "desc": "Navigates to the 'scenario.start' screen (ui_router) and clears displayStartUIRefs.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "displayEndUI": {
+      "desc": "Clears displayEndUIRefs (allows the end screen to be displayed).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "rollingStartTriggered": {
+      "desc": "To be called for a rolling start (scenario.rollingStart): resets the timer to 0 and runs processRaceStart (onRaceStart).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "trackVehicleMovementAfterDamage": {
+      "desc": "Registers a vehicle in scenario.vehicleTrackingTable: the tracking then emits onObjectCollision, onVehicleTakenDamage and onVehicleStoppedMoving during the race.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "vehicle object name"
+        },
+        "trackingOptions": {
+          "type": "table|nil",
+          "desc": "{waitTimerLimit (s, default 1.0), vehDisplacementLimit (m, default 0.25)}"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "uiEventRetry": {
+      "desc": "Called by the UI (Retry button): restartScenario then prepareStartUI.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "uiEventFreeRoam": {
+      "desc": "Called by the UI (Free roam button): removes the scenario's AI vehicles, stops the scenario and sets the game state to 'freeroam' without restoring the level state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateVehicleAiState": {
+      "desc": "Updates scenario.aiControlledVehiclesById for a vehicle (mode 'disable' removes it) and emits onVehicleAIStateChanged({vehicleId, vehicleName, aiControlled}).",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "vehicle name"
+        },
+        "data": {
+          "type": "table",
+          "desc": "{mode = 'disable'|other}"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "spawnPrefab": {
+      "desc": "OBSOLETE: use spawnPrefab/addPrefab/removePrefab from ge_utils. val 2 = add and load, 1 = add without loading, 0 = unload.",
+      "params": {
+        "val": {
+          "type": "integer",
+          "desc": "0, 1 or 2"
+        },
+        "objName": {
+          "type": "string",
+          "desc": "name"
+        },
+        "objFileName": {
+          "type": "string",
+          "desc": "file"
+        },
+        "objPos": {
+          "type": "string",
+          "desc": "position"
+        },
+        "objRotation": {
+          "type": "string",
+          "desc": "rotation"
+        },
+        "objScale": {
+          "type": "string",
+          "desc": "scale"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "prefab"
+        }
+      ],
+      "internal": false
+    },
+    "getScenarioStateAtPauseEvent": {
+      "desc": "Scenario state stored at the time of the physics pause.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "state"
+        }
+      ],
+      "internal": false
+    },
+    "setScenarioStateAtPauseEvent": {
+      "desc": "Forces the state to restore when physics resumes.",
+      "params": {
+        "state": {
+          "type": "string|nil",
+          "desc": "state"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onClientStartMission": {
+      "desc": "Hook called by main.lua when the level is loaded (clientStartMission). If a scenario is pending: creates ScenarioObjectsGroup, spawns the prefabs and the chosen vehicle, emits onLoadCustomPrefabs and switches to 'pre-start'. Always removes the old scenario object group and lifts preventPlayerSpawning.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "level path"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Level end hook: cleans up raceMarker.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Hook called every frame from luaPreRender: runs the current state's tick function (tickPreStart, tickPreRunning, tickRunning, tickFinished, tickPost, tickRestart) then draws the race markers. Does nothing during a replay playback that forbids gameplay.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "dtReal (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "simulated time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioUIReady": {
+      "desc": "Callback sent by the UI: 'start' (in pre-start) starts the introduction phase (pre-running); 'play' (in pre-running) starts the race (running). Republishes ScenarioChange to the UI.",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "'start' or 'play'"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDrawDebug": {
+      "desc": "Debug draw hook: if the editor is enabled and the BeamNGRaceDrawDebug setting is true, draws spheres and names of the scenario's waypoint nodes within a 200 m radius.",
+      "params": {
+        "focusPos": {
+          "type": "vec3",
+          "desc": "debug focus position"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onResetGameplay": {
+      "desc": "Hook: a gameplay reset restarts the scenario (restartScenario).",
+      "params": {
+        "playerID": {
+          "type": "integer",
+          "desc": "player"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCameraModeChanged": {
+      "desc": "Hook: stores the last camera mode (except 'path' and 'observer') in scenario.lastModeName, to restore it at the start of the race.",
+      "params": {
+        "modeName": {
+          "type": "string",
+          "desc": "camera mode name"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBeamNGTrigger": {
+      "desc": "Hook: handles attempts (scenario.attemptsInfo) when the player vehicle enters a trigger: emits onAttemptFailed or onAttemptCompleted according to failAttempts/completeAttempt and arms the wait timer.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{event, subjectID, triggerName, ...}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleStoppedMoving": {
+      "desc": "Hook: if trackPlayerVehicle is active and the vehicle is player 0, sets playerIsDamaged and playerHasStopped.",
+      "params": {
+        "vehicleID": {
+          "type": "integer",
+          "desc": "vehicle id"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSelected": {
+      "desc": "Hook called when the player chooses a vehicle in the scenario UI: replaces or spawns the player's vehicle with model/config/color/licenseText, then freezes all vehicles.",
+      "params": {
+        "vehicleData": {
+          "type": "table",
+          "desc": "{model, config, color, licenseText}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onReplayCoreEvent": {
+      "desc": "Replay hook: lifts or restores the scenario's action filter depending on whether the replay allows gameplay.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "event data (unused)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onInputBindingsChanged": {
+      "desc": "Hook: matches devices and multiseat seats when the input assignments change.",
+      "params": {
+        "assignedPlayers": {
+          "type": "table",
+          "desc": "assigned players"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFilteredInputChanged": {
+      "desc": "Hook: in a multiseat scenario, a steering movement (steering, steer_left, steer_right) from a device changes the assigned vehicle (limited to once per 500 ms, threshold 0.2).",
+      "params": {
+        "devName": {
+          "type": "string",
+          "desc": "device"
+        },
+        "action": {
+          "type": "string",
+          "desc": "action"
+        },
+        "value": {
+          "type": "number",
+          "desc": "axis value"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPhysicsPaused": {
+      "desc": "Hook: stores the current state and switches to 'physicsPaused' (unless the editor is active).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPhysicsUnpaused": {
+      "desc": "Hook: restores the state stored at the time of the pause (unless the scenario is in 'restart').",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before Lua reload: returns the scenario's minimal state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "data (empty if no scenario)"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook after Lua reload: reloads the scenario from sourceFile/scenarioKey and restores the state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "data produced by onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Extension load hook: creates the obsolete global scenario_race that redirects to scenario_scenarios.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Unload hook: calls stop() and clears scenario_race.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

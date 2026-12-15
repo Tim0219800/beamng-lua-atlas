@@ -1,0 +1,47 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/smooth.lua",
+  "module": "Position smoothing filter: three temporal springs (newTemporalSpring) on x, y, z of data.res.pos. Hidden. Returns a constructor.",
+  "notes": [
+    "The extracted page says init(damp, pos) but the code defines init(spring, damp, pos). Default values: spring 30, damp 10."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Position smoothing filter.",
+      "functions": {
+        "init": {
+          "desc": "Creates the springs; if pos is given, initializes them to that position.",
+          "params": {
+            "spring": {
+              "type": "number|nil",
+              "desc": "stiffness (30)"
+            },
+            "damp": {
+              "type": "number|nil",
+              "desc": "damping (10)"
+            },
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "initial position of the springs"
+            }
+          }
+        },
+        "update": {
+          "desc": "Smooths data.res.pos axis by axis with data.dt.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

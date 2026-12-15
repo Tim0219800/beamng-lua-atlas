@@ -1,0 +1,374 @@
+{
+  "path": "lua/ge/extensions/flowgraph/states.lua",
+  "module": "State management (\"state machine\") for a flowgraph project based on state graphs (`states/stateNode`, `states/stateEntry`, `states/stateExit` nodes and state groups). The module returns a constructor: `require('flowgraph_states')(mgr)`. It flattens the hierarchy of state graphs into direct links between states (`buildStates`), creates for each state an extension proxy that only receives hooks while the state is active, queues the transitions requested by nodes and resolves them at the end of the frame (`resolveTransitions`, via a `_StateResolver` proxy on `onUpdate`).",
+  "notes": [
+    "Cycle: `buildStates` → `startAutoStartStates` → while running, `transition(...)` queues → `resolveTransitions` (in `onUpdate`) stops the source states, starts the targets, merges transition data into `transitionStack`.",
+    "A state reaching a root `stateExit` stops the project (`mgr:setRunning(false)`), unless another state starts in the same frame.",
+    "A direct link between `stateEntry` and `stateExit` makes the group invalid and it is ignored (E log).",
+    "Bug: `resolveTransitions` calls `self:startState(id, transData)` while `transData` is not defined anywhere (nil global); transition data is therefore not passed to the activity's `onFlowgraphStateStarted` callback.",
+    "Bug: `getStateNode(id)` returns `self.states[id].node`, a field never set by `addStateFromPortedNode`: always returns nil.",
+    "Bug: in `addStateFromPortedNode`, if `node.targetGraph` is nil, the code then calls `node.targetGraph:plan()` (error).",
+    "`getStateNodeByNode` is deprecated (error log, returns nothing).",
+    "`table.sort(transitions)` in `getTransitions` has no effect (table with string keys)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "State manager of a flowgraph project. Fields: mgr, states (node id -> state {id, depth, graph, name, autoStart, extProxy, active, ports, transitionStack, extHooks, extDeps}), queuedTransitions, hookExists, resolveExtProxy, stateGraph.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: stores the manager and initializes the tables.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Destroys the manager (calls `clear`).",
+          "internal": true
+        },
+        "clear": {
+          "desc": "Destroys the resolver proxy and all the states' extension proxies, refreshes the dependencies of `core_flowgraphManager` and empties `states` and `hookExists`.",
+          "internal": true
+        },
+        "getTransitions": {
+          "desc": "For a state node, groups the outgoing links of its graph by transition name (name of the source pin): {name -> [{targetName, link}]}.",
+          "params": {
+            "node": {
+              "type": "table",
+              "desc": "State node."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<string, table[]>",
+              "desc": "Transitions by name."
+            }
+          ]
+        },
+        "addStateFromPortedNode": {
+          "desc": "Creates a state from a node with ports: dedicated extension proxy, collects the hooks and dependencies of the target graph (`getRecursiveHooksAndDependencies`), records the existing `onXxx` hooks in `hookExists`.",
+          "params": {
+            "pnode": {
+              "type": "table",
+              "desc": "Item {node, depth, ports, startingState}."
+            }
+          },
+          "internal": true
+        },
+        "startAutoStartStates": {
+          "desc": "Starts all states marked `autoStart` (those connected to the root entry).",
+          "internal": true
+        },
+        "startState": {
+          "desc": "Activates a state: connects its proxy to the hooks and dependencies, calls the proxy's `onStateStarted` and `onStateStartedTrigger`, then `activity:onFlowgraphStateStarted(name, state, transData)` if the project is linked to an activity.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "State node id."
+            },
+            "transData": {
+              "type": "table|nil",
+              "desc": "Transition data (see the bug in the notes)."
+            }
+          },
+          "internal": true
+        },
+        "stopState": {
+          "desc": "Deactivates a state: calls `onStateStopped`, `onStateStoppedTrigger`, `activity:onFlowgraphStateStopped`, then disconnects its proxy.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "State id."
+            }
+          },
+          "internal": true
+        },
+        "gatherNodesAndLinks": {
+          "desc": "Clears the state then recursively walks the root state graph to list nodes, links and groups.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "nodes."
+            },
+            {
+              "type": "table",
+              "desc": "links."
+            },
+            {
+              "type": "table",
+              "desc": "group (state groups)."
+            }
+          ],
+          "internal": true
+        },
+        "gatherNodesAndLinksRecursion": {
+          "desc": "Recursive walk of a graph: skips comments, marks connectors (groups, entry/exit), roots and links to shorten; skips an invalid group (entry connected directly to an exit).",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Current graph."
+            },
+            "nodes": {
+              "type": "table",
+              "desc": "Output table of nodes."
+            },
+            "links": {
+              "type": "table",
+              "desc": "Output list of links."
+            },
+            "group": {
+              "type": "table",
+              "desc": "Table of groups."
+            },
+            "depth": {
+              "type": "table",
+              "desc": "List of parent graph ids."
+            }
+          },
+          "internal": true
+        },
+        "resolveInterHops": {
+          "desc": "Flattens the links that cross connectors (state groups, entries/exits) into direct virtual links between real states.",
+          "params": {
+            "nodes": {
+              "type": "table",
+              "desc": "Collected nodes."
+            },
+            "links": {
+              "type": "table",
+              "desc": "Collected links."
+            },
+            "group": {
+              "type": "table",
+              "desc": "Groups."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of flattened links."
+            }
+          ],
+          "internal": true
+        },
+        "buildPortsAndStarts": {
+          "desc": "Fills in each node's ports (transition name -> targets, stop depth, project stop) and marks the starting states (connected to the root nodes).",
+          "params": {
+            "nodes": {
+              "type": "table",
+              "desc": "Nodes."
+            },
+            "links": {
+              "type": "table",
+              "desc": "Flattened links."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Valid nodes (excluding connectors)."
+            }
+          ],
+          "internal": true
+        },
+        "buildStates": {
+          "desc": "Builds all the project's states (collection, flattening, ports) and the `_StateResolver` proxy that resolves transitions on every `onUpdate` while the project is running.",
+          "internal": true
+        },
+        "getTransitionStack": {
+          "desc": "Returns a state's transition data stack (empty table if unknown).",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "State id."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "transitionStack."
+            }
+          ]
+        },
+        "getStateIdForNode": {
+          "desc": "Returns the id of the state whose graph is the root graph of the given node, or -1.",
+          "params": {
+            "node": {
+              "type": "table",
+              "desc": "Any node."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "State id or -1."
+            }
+          ]
+        },
+        "getStateNode": {
+          "desc": "Supposed to return a state's node; returns `states[id].node`, a field never set (always nil).",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "State id."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Always nil in the current code."
+            }
+          ]
+        },
+        "getStateNodeByNode": {
+          "desc": "Deprecated: logs an error and returns nothing.",
+          "params": {
+            "node": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "findStateNodeInStateGraph": {
+          "desc": "Searches the root state graph for the `states/stateNode` node whose target graph has the given id.",
+          "params": {
+            "targetGraphId": {
+              "type": "integer",
+              "desc": "Target graph id."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Node found."
+            }
+          ]
+        },
+        "findStateNodeInStateGraphRecursive": {
+          "desc": "Recursive version of the search, on a graph and its children.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph to search in."
+            },
+            "id": {
+              "type": "integer",
+              "desc": "Target graph id."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Node found."
+            }
+          ],
+          "internal": true
+        },
+        "transition": {
+          "desc": "Queues a transition that will be resolved at the end of the frame; records it in the manager's events.",
+          "params": {
+            "sourceStateId": {
+              "type": "integer",
+              "desc": "Source state id."
+            },
+            "transitionName": {
+              "type": "string",
+              "desc": "Name of the pin/transition to follow."
+            },
+            "transitionData": {
+              "type": "table|nil",
+              "desc": "Data added to the target's transition stack."
+            },
+            "sourceNode": {
+              "type": "table|nil",
+              "desc": "Originating node, for the log."
+            }
+          }
+        },
+        "resolveTransitions": {
+          "desc": "Resolves all queued transitions: determines the states to stop and start, applies group stop depths, updates the `transitionStack`s, stops the project if a final state is reached with no other start, then empties the queue. Called on every `onUpdate` while the project is running.",
+          "internal": true
+        },
+        "getStateIdsForDepth": {
+          "desc": "Returns the ids of the states contained in the group matching the given depth (last id of the list).",
+          "params": {
+            "depth": {
+              "type": "table",
+              "desc": "List of graph ids."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer[]",
+              "desc": "State ids."
+            }
+          ],
+          "internal": true
+        },
+        "broadcastCall": {
+          "desc": "Calls the `functionName` hook on the proxy of every state that has it.",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "Hook name."
+            },
+            "...": {
+              "type": "any",
+              "desc": "Arguments passed to the hook."
+            }
+          }
+        },
+        "broadcastCallReturn": {
+          "desc": "Like `broadcastCall`, but passes the `results` table as first argument so the states can put results in it.",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "Hook name."
+            },
+            "results": {
+              "type": "table",
+              "desc": "Shared results table."
+            },
+            "...": {
+              "type": "any",
+              "desc": "Extra arguments."
+            }
+          }
+        },
+        "hasNodeForHook": {
+          "desc": "Tells whether at least one node of a state has a method matching this hook (`onXxx`).",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "Hook name."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if it exists."
+            }
+          ]
+        },
+        "isRunning": {
+          "desc": "Tells whether the state is active.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "State id."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if active."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/gameplay/getWalkingBlacklist.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_gameplay_getWalkingBlacklist_C
+local flowgraph_nodes_gameplay_getWalkingBlacklist_C = {}
+
+--- Calls gameplay_walk.isVehicleBlacklisted(vehId) to fill allowed/denied; sets the outputs to nil if vehId is absent.
+---Source: lua/ge/extensions/flowgraph/nodes/gameplay/getWalkingBlacklist.lua:23
+---@param args table Flowgraph arguments
+function flowgraph_nodes_gameplay_getWalkingBlacklist_C:work(args) end
+

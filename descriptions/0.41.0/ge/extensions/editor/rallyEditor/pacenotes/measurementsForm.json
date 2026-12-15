@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/pacenotes/measurementsForm.lua",
+  "module": "\"Measurements\" section of the rally pacenote editor: collapsible by clicking its title. For the selected pacenote it displays the summary of the corner's geometric measurement (fit type, intensity, direction, diameter, arc, chord, angle, fit quality, hairpin candidate) and a \"Measurement Type\" dropdown. A \"Details\" button opens a window with the full pacenote.measurements tree, and a button opens/closes the calibration window.",
+  "notes": [
+    "Distances in meters, rounded to the unit; angle in degrees.",
+    "The default measurement type is not stored in the notebook (corner.measurementType is reset to nil).",
+    "Changing the type reruns the pacenote's measurement (measureSelectedPacenote(true)) if a snaproad is available, otherwise applyMeasurements or refreshStructured."
+  ],
+  "functions": {
+    "draw": {
+      "desc": "Draws the Measurements section. Sets pacenoteToolsState.showMeasurements to true when the section is expanded, false otherwise.",
+      "params": {
+        "pacenote": {
+          "type": "table",
+          "desc": "Selected pacenote."
+        },
+        "pacenoteToolsState": {
+          "type": "table|nil",
+          "desc": "Shared state of the pacenote tools (showMeasurements field written)."
+        },
+        "pacenoteToolsWindow": {
+          "type": "table|nil",
+          "desc": "Pacenote tools window (rallyEditor, measureSelectedPacenote, markValidationDirty)."
+        }
+      },
+      "internal": false
+    },
+    "clear": {
+      "desc": "State reset called by the editor; does nothing in this module.",
+      "internal": true
+    }
+  }
+}

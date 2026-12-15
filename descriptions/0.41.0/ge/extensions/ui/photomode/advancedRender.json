@@ -1,0 +1,202 @@
+{
+  "path": "lua/ge/extensions/ui/photomode/advancedRender.lua",
+  "module": "Advanced photo mode render settings: detail fineness (detailAdjust), terrain LOD scale, grass density, shadow quality, vehicle shadows, \"last split casters\" and cloud quality. The module reads and writes these values in the graphics settings and engine variables (via ui_photomode_shared), stores the session's initial state so it can be restored, and manages a settings bookmark. It serves as the backend of the photo mode \"advanced render\" panel and of presets.",
+  "usage": "local res = ui_photomode_advancedRender.setAdvancedRenderState({grassDensity = 0.5, shadowsQualityMode = \"High\", cloudQualityMode = \"Ultra\"})\nif not res.ok then log('W', 'x', res.reason) end",
+  "notes": [
+    "The write functions return {ok, reason, state}. Reasons: advanced_render_disabled, session_inactive, advanced_render_state_invalid, advanced_render_patch_empty, shadow_quality_invalid, cloud_quality_invalid, advanced_render_set_failed, advanced_render_defaults_unavailable, bookmark_unavailable, advanced_render_state_unavailable.",
+    "Bounds applied by clamping: detailAdjust 0.5 to 5 (default 2), terrainLodScale 0.001 to 2 (default 0.75), grassDensity 0 to 1 (default 1).",
+    "shadowsQualityMode accepts Lowest, Low, Normal, High, Ultra. cloudQualityMode accepts Low, Normal, High, Ultra (vrtDownsampleFactor 8/6/4/2 and shadowLutUpdateGroupSize 8/4/2/2); a numeric value is mapped to the nearest mode (<=2 Ultra, <=4 High, <=6 Normal, otherwise Low).",
+    "The setting is enabled by default in non-\"shipping\" builds (shipping_build ~= true); in a retail version it must be unlocked with setAdvancedRenderTuningEnabled (the UI then shows the unlock, isUnlockVisible).",
+    "All changes require an active photo mode session (ui_photomode_shared.S.sessionActive); the starting state is captured by captureRestoreState and restored by restoreState.",
+    "The module calls ui_photomode_session.buildCapabilities() without declaring it in M.dependencies."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"ui_photomode_shared\", \"core_settings_graphic\"}"
+    }
+  },
+  "functions": {
+    "getDefaultEnabled": {
+      "desc": "Indicates whether advanced render is enabled by default: true when the game is not a shipping build.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "enabled by default"
+        }
+      ],
+      "internal": false
+    },
+    "isUnlockVisible": {
+      "desc": "Indicates whether the UI should offer to unlock advanced render: true only in a shipping build.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "unlock visible"
+        }
+      ],
+      "internal": false
+    },
+    "isTuningEnabled": {
+      "desc": "Returns the effective enablement: the override set by setAdvancedRenderTuningEnabled if it exists, otherwise getDefaultEnabled().",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "setting active"
+        }
+      ],
+      "internal": false
+    },
+    "setAdvancedRenderTuningEnabled": {
+      "desc": "Enables or disables advanced tuning (session override). Also returns the photo mode capabilities and, if enabled during a session, the current state.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "true by default if the value is not a recognized boolean (inferred from code)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true, enabled, capabilities, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "setAdvancedRenderState": {
+      "desc": "Applies a partial patch of the settings (detailAdjust, terrainLodScale, grassDensity, shadowsQualityMode, lastSplitCastersEnabled, vehicleShadowEnabled, cloudQualityMode). Numbers are clamped, modes validated.",
+      "params": {
+        "partialState": {
+          "type": "table",
+          "desc": "Fields to change"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "getAdvancedRenderState": {
+      "desc": "Returns the current state (values, availability, defaults, sessionActive, bookmarkAvailable) with ok (session active and setting enabled) and reason (advanced_render_disabled or session_inactive).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display state"
+        }
+      ],
+      "internal": false
+    },
+    "resetAdvancedRenderToDefaults": {
+      "desc": "Resets the settings to the state captured at the start of the session.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "saveAdvancedRenderBookmark": {
+      "desc": "Stores the current state as the session bookmark.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "loadAdvancedRenderBookmark": {
+      "desc": "Reapplies the saved bookmark.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "buildState": {
+      "desc": "Builds the advanced render display state (same function as the local buildAdvancedRenderState).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State with values, availability, defaults, sessionActive, bookmarkAvailable"
+        }
+      ],
+      "internal": false
+    },
+    "buildMetadataState": {
+      "desc": "Subset of the state to write into a photo's metadata: the seven settings without the UI fields.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Settings only"
+        }
+      ],
+      "internal": false
+    },
+    "captureRestoreState": {
+      "desc": "Captures the session's starting state for later restoration. Called at the start of a photo mode session.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "restoreState": {
+      "desc": "Restores the state captured at the start of the session, then forgets it. Called at the end of the session.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "capturePresetState": {
+      "desc": "State to save in a preset (same as buildMetadataState).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Settings"
+        }
+      ],
+      "internal": false
+    },
+    "captureDefaultPresetState": {
+      "desc": "Default state for a preset: the session's starting state, or nil if it was not captured.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Initial settings"
+        }
+      ],
+      "internal": false
+    },
+    "applyPresetState": {
+      "desc": "Applies a preset (partial patch). A non-table state is treated as an empty patch, which returns an advanced_render_patch_empty error.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Preset state"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{state} on success, otherwise {ok = false, reason}"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

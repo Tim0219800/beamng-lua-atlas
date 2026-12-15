@@ -1,0 +1,190 @@
+{
+  "path": "lua/ge/extensions/flowgraph/modules/cameraModule.lua",
+  "module": "Flowgraph module (moduleOrder -500, so one of the first) that manages camera paths (camPath) during a project. It loads a <name>/<name>.camPath.json file relative to the project via core_paths.loadPath, or stores a path provided in memory, then plays it with core_paths.playPath. It tracks the active path, the number of path completions and the loop mode.",
+  "notes": [
+    "Paths are identified by an integer id local to the module (getFreeId) and indexed by name in pathIds.",
+    "Bug (copy-paste): getCmd returns a command that calls the 'button' module (buttonClicked); unusable for the camera.",
+    "afterTrigger contains an empty scheduleAction block.",
+    "isPathComplete raises an error if activePathId == id but completions is nil (should not happen after startPath).",
+    "getPathDuration reads the time of the last marker; error if the path has no marker."
+  ],
+  "functions": {
+    "getFreeId": {
+      "desc": "Increments and returns an id.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "id"
+        }
+      ]
+    },
+    "getUniqueName": {
+      "desc": "Returns a unique prefix..'-'..id.",
+      "params": {
+        "prefix": {
+          "type": "string",
+          "desc": "prefix"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "unique name"
+        }
+      ]
+    },
+    "init": {
+      "desc": "Creates the variableStorage and calls clear().",
+      "internal": true
+    },
+    "clear": {
+      "desc": "Resets the active path, the completions and the stored path tables.",
+      "internal": true
+    },
+    "findPath": {
+      "desc": "Returns the id of the path with this name, loading it if needed from <name>/<name>.camPath.json (resolved by mgr:getRelativeAbsolutePath). Logs an error if the file is not found.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "path / folder name"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "path id"
+        }
+      ]
+    },
+    "addCustomPath": {
+      "desc": "Registers an already built path under a name. Without force, returns the existing id if the name is already known.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "name"
+        },
+        "path": {
+          "type": "table",
+          "desc": "camera path (with markers)"
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "replace the existing name"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "path id"
+        }
+      ]
+    },
+    "getPath": {
+      "desc": "Returns the stored path's table.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "path id"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "path"
+        }
+      ]
+    },
+    "getPathDuration": {
+      "desc": "Path duration = time of the last marker, 0 if the path is unknown.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "path id"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "duration (s)"
+        }
+      ]
+    },
+    "isPathComplete": {
+      "desc": "True if this path is the active path and has been completed at least once.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "path id"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "completed"
+        }
+      ]
+    },
+    "startPath": {
+      "desc": "Switches to the game camera if the free camera is active, then plays the path with core_paths.playPath (useDtReal = true) and stores the id, the loop and completions = 0. Does nothing if the id is unknown.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "path id"
+        },
+        "loop": {
+          "type": "boolean|nil",
+          "desc": "replay in a loop"
+        }
+      }
+    },
+    "cancelPathCam": {
+      "desc": "Stops the current camera path (core_paths.stopCurrentPath).",
+      "params": {}
+    },
+    "finishedPath": {
+      "desc": "Callback called by core_paths at the end of a path: without loop, stops the camera; in all cases increments completions.",
+      "internal": true
+    },
+    "endActivePath": {
+      "desc": "Stops the active path (if id is nil or equal to the active one) and clears the state.",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "expected id"
+        }
+      }
+    },
+    "restartActivePath": {
+      "desc": "Restarts the active path with the same loop setting (if id is nil or equal to the active one).",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "expected id"
+        }
+      }
+    },
+    "getCmd": {
+      "desc": "Builds a Lua command for the 'button' module (see notes: probable copy-paste).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "id"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Lua code"
+        }
+      ]
+    },
+    "afterTrigger": {
+      "desc": "Called after the graph tick: finalizes the variables.",
+      "internal": true
+    },
+    "executionStopped": {
+      "desc": "Called when the project stops: stops the path camera if active then calls clear().",
+      "internal": true
+    }
+  }
+}

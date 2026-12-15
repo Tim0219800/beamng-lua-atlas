@@ -1,0 +1,1988 @@
+{
+  "path": "lua/common/utils.lua",
+  "module": "Common toolbox (GE and vehicle) loaded at the startup of each Lua VM. This file does not return a table M: it directly defines hundreds of GLOBAL functions (dump, deepcopy, tableMerge, jsonReadFile, jsonWriteFile, readFile, split, colors, serialization, etc.), extends the `string` library (string.startswith, string.split...), creates the global table `path` and assigns the global `lpack`. A modder calls them directly, without require. It also loads `filters`, `inputFilters`, `lpack` and `libs/inspect/inspect`.",
+  "usage": "local data = jsonReadFile('/settings/monfichier.json') or {}\ndata.compteur = (data.compteur or 0) + 1\njsonWriteFile('/settings/monfichier.json', data, true)\ndump(tableKeysSorted(data))\nlocal parties = split('a,b,c', ',')  -- {'a','b','c'}\nlocal copie = deepcopy(data)",
+  "notes": [
+    "File paths are those of the game's virtual file system (e.g. '/settings/...', '/levels/...') or disk paths for io.open.",
+    "Colors: color(r,g,b,a) returns a 32-bit RGBA integer (r*2^24 + g*2^16 + b*2^8 + a), components 0..255; hueColor/jetColor/ironbowColor/greyColor take x in [0..1].",
+    "tableSize/tableDepth/deepcopy are slow (they walk the whole table): avoid them in a per-frame loop.",
+    "Many functions return a shared buffer (jsonEncodeWorkBuffer, serializeWorkBuffer, concatWorkBuffer, stringFormatWorkBuffer): the content is overwritten on the next call, so it must be converted (tostring) immediately.",
+    "jsonEncode and jsonEncodeWorkBuffer share the same internal buffer as serialize: do not nest these calls.",
+    "Bug/inconsistency: getCurrentLevelIdentifier(raw) -> the raw parameter changes nothing (the result of string.gsub is ignored when raw is true, the returned value is always lowercase).",
+    "Bug/inconsistency: concatWorkBuffer, in the table branch, tests `vtype == 'boolean'` instead of `vtype1` and puts `v` (the table) instead of `v1` in the buffer for non-numeric elements: this raises an error if an element of the table is not a number.",
+    "Bug/inconsistency: dumpToFile calls inspect(...) with all the arguments: the optional second argument is interpreted as the inspect options table, not as a second value to write.",
+    "Inconsistency: arrayFindValueIndex returns false (and not nil) when the value is absent.",
+    "Inconsistency: saveIni returns nothing (neither true nor false), whereas loadIni returns nil on failure.",
+    "Inconsistency: string.rstripchars and string.stripchars return two values (the result of gsub: text then number of replacements).",
+    "Inconsistency: dump and dumpz log with level 'A' and origin 'lua.utils'; dumpNotNil goes through Lua:log with an empty origin.",
+    "The commented-out code `pairs = sortedPairs` at the bottom of the file shows how to make pairs loops deterministic (the real pairs function is kept in the local `unsortedPairs`)."
+  ],
+  "fields": {},
+  "functions": {
+    "RGBtoHSV": {
+      "desc": "Converts an RGB color to HSV. The r,g,b inputs are in [0..1] (inferred from code: no 255 scaling).",
+      "params": {
+        "r": {
+          "type": "number",
+          "desc": "Red [0..1]"
+        },
+        "g": {
+          "type": "number",
+          "desc": "Green [0..1]"
+        },
+        "b": {
+          "type": "number",
+          "desc": "Blue [0..1]"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Hue h in [0..1]"
+        },
+        {
+          "type": "number",
+          "desc": "Saturation s in [0..1]"
+        },
+        {
+          "type": "number",
+          "desc": "Value v (= max(r,g,b))"
+        }
+      ]
+    },
+    "HSVtoRGB": {
+      "desc": "Converts an HSV color to RGB, components in [0..1].",
+      "params": {
+        "h": {
+          "type": "number",
+          "desc": "Hue [0..1]"
+        },
+        "s": {
+          "type": "number",
+          "desc": "Saturation [0..1]"
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "r [0..1]"
+        },
+        {
+          "type": "number",
+          "desc": "g [0..1]"
+        },
+        {
+          "type": "number",
+          "desc": "b [0..1]"
+        }
+      ]
+    },
+    "color": {
+      "desc": "Builds a 32-bit RGBA color integer. Each component is rounded down to the integer and clamped to 0..255.",
+      "params": {
+        "r": {
+          "type": "number",
+          "desc": "Red 0..255"
+        },
+        "g": {
+          "type": "number",
+          "desc": "Green 0..255"
+        },
+        "b": {
+          "type": "number",
+          "desc": "Blue 0..255"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255, 255 by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "r*16777216 + g*65536 + b*256 + a"
+        }
+      ]
+    },
+    "colorGetRGBA": {
+      "desc": "Inverse operation of color(): decomposes an RGBA integer.",
+      "params": {
+        "col": {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "r"
+        },
+        {
+          "type": "integer",
+          "desc": "g"
+        },
+        {
+          "type": "integer",
+          "desc": "b"
+        },
+        {
+          "type": "integer",
+          "desc": "a"
+        }
+      ]
+    },
+    "colorHex": {
+      "desc": "Builds an RGBA color integer from an RGB hexadecimal (e.g. 0xff8800) and an alpha.",
+      "params": {
+        "rgbHex": {
+          "type": "integer",
+          "desc": "Color 0xRRGGBB"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255, 255 by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "tableToColor": {
+      "desc": "Converts a table {r,g,b,a} (0..255) into a color integer. Returns 0 if the table is nil.",
+      "params": {
+        "v": {
+          "type": "table|nil",
+          "desc": "Table with the fields r, g, b, a"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "parseColor": {
+      "desc": "Converts to a color integer a table {r,g,b,a}, a string '#RRGGBBAA' (at least 8 characters with the #) or nil (gives transparent 0,0,0,0). Any other type returns nil.",
+      "params": {
+        "v": {
+          "type": "table|string|nil",
+          "desc": "Table {r,g,b,a}, string '#RRGGBBAA' or nil"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "32-bit RGBA color, nil if the format is not recognized"
+        }
+      ]
+    },
+    "hueColor": {
+      "desc": "Color from the full hue spectrum (maximum saturation and value). Useful for indexed colors: hueColor(indexedBlueNoise(i)).",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "Hue [0..1]"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255 (255 by default)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "rainbowColor": {
+      "desc": "Rainbow color for step `step` out of numOfSteps. The code recommends jetColor instead unless there is a reason not to.",
+      "params": {
+        "numOfSteps": {
+          "type": "number",
+          "desc": "Total number of steps"
+        },
+        "step": {
+          "type": "number",
+          "desc": "Current step"
+        },
+        "format": {
+          "type": "number|nil",
+          "desc": "255 (default) for integer components 0..255, any other value for [0..1] components"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{r,g,b,a} (a is 255 or 1 depending on the format)"
+        }
+      ]
+    },
+    "ironbowColor": {
+      "desc": "Color from the 'ironbow' thermal palette.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255 (255 by default)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "jetColor": {
+      "desc": "Color from the 'jet' palette (blue, green, red). Recommended default palette for visualizing a value.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255 (255 by default)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "greyColor": {
+      "desc": "Gray level.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "Brightness [0..1]"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Alpha 0..255 (255 by default)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "32-bit RGBA color"
+        }
+      ]
+    },
+    "dumps": {
+      "desc": "Returns the text representation (via libs/inspect) of the arguments, separated by ', '. With no arguments returns ''. For a single userdata with a metatable, inspects the metatable.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Values to convert to text"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Inspected text"
+        }
+      ]
+    },
+    "dump": {
+      "desc": "Prints to the log (level 'A', origin 'lua.utils') the result of dumps(...). The most common debug function for inspecting a table.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Values to print"
+        }
+      },
+      "returns": []
+    },
+    "dumpsz": {
+      "desc": "Like inspect but with unlimited depth by default (depth = math.huge).",
+      "params": {
+        "o": {
+          "type": "any",
+          "desc": "Value to inspect"
+        },
+        "depth": {
+          "type": "number|nil",
+          "desc": "Maximum depth, unlimited by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Inspected text"
+        }
+      ]
+    },
+    "dumpz": {
+      "desc": "Prints to the log (level 'A', origin 'lua.utils') the result of dumpsz(o, depth).",
+      "params": {
+        "o": {
+          "type": "any",
+          "desc": "Value to inspect"
+        },
+        "depth": {
+          "type": "number|nil",
+          "desc": "Maximum depth, unlimited by default"
+        }
+      },
+      "returns": []
+    },
+    "dumpNotNil": {
+      "desc": "Like dump, but prints nothing if x is nil (and takes only one value).",
+      "params": {
+        "x": {
+          "type": "any",
+          "desc": "Value to print if not nil"
+        }
+      },
+      "returns": []
+    },
+    "addLevelLog": {
+      "desc": "Adds an entry to the engine level log (Engine.Debug.addLevelLogLua), with the caller's file and line (debug.getinfo(2)). Without an object, uses addLevelLogLuaNoObject.",
+      "params": {
+        "object": {
+          "type": "any|nil",
+          "desc": "Object to attach the log to, nil for none"
+        },
+        "logLevel": {
+          "type": "any",
+          "desc": "Log level (passed as is to the engine)"
+        },
+        "origin": {
+          "type": "string",
+          "desc": "Message origin"
+        },
+        "uniqueErrorCode": {
+          "type": "any",
+          "desc": "Unique error code (passed to the engine)"
+        },
+        "message": {
+          "type": "string",
+          "desc": "Message"
+        }
+      },
+      "returns": []
+    },
+    "getLevelLogs": {
+      "desc": "Returns the accumulated level logs (Engine.Debug.getLevelLogsLua).",
+      "params": {},
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Engine result (inferred from code: list of logs)"
+        }
+      ]
+    },
+    "clearLevelLogs": {
+      "desc": "Clears the level logs (Engine.Debug.clearLevelLogs).",
+      "params": {},
+      "returns": []
+    },
+    "lpad": {
+      "desc": "Pads s on the left with the character c up to length l. s is converted by tostring.",
+      "params": {
+        "s": {
+          "type": "any",
+          "desc": "Value to pad"
+        },
+        "l": {
+          "type": "integer",
+          "desc": "Target length"
+        },
+        "c": {
+          "type": "string",
+          "desc": "Padding character"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Padded text (unchanged if already long enough)"
+        }
+      ]
+    },
+    "rpad": {
+      "desc": "Pads s on the right with the character c up to length l. s is converted by tostring.",
+      "params": {
+        "s": {
+          "type": "any",
+          "desc": "Value to pad"
+        },
+        "l": {
+          "type": "integer",
+          "desc": "Target length"
+        },
+        "c": {
+          "type": "string",
+          "desc": "Padding character"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Padded text"
+        }
+      ]
+    },
+    "trim": {
+      "desc": "Removes spaces at the start and end of a string.",
+      "params": {
+        "s": {
+          "type": "string",
+          "desc": "String to clean"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "String without spaces at the ends"
+        }
+      ]
+    },
+    "split": {
+      "desc": "Splits str on the delimiter delim (plain text search, not a regex). An empty string returns an empty array. Empty fields are kept.",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "Text to split"
+        },
+        "delim": {
+          "type": "string",
+          "desc": "Literal separator"
+        },
+        "nMax": {
+          "type": "integer|nil",
+          "desc": "Maximum number of splits (default -1 = unlimited); the rest of the string goes into the last element"
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Array of pieces"
+        }
+      ]
+    },
+    "stringHash": {
+      "desc": "Computes a numeric hash of a string (StringHash algorithm from the WoW wiki).",
+      "params": {
+        "text": {
+          "type": "string",
+          "desc": "Text to hash"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Hash in [0..4294967291)"
+        }
+      ]
+    },
+    "bytes_to_string": {
+      "desc": "Converts a number of bytes to readable text with 2 decimals. Uses powers of 1000 (KB, MB, GB), not 1024.",
+      "params": {
+        "bytes": {
+          "type": "number",
+          "desc": "Number of bytes"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "E.g. '1.50 MB'"
+        }
+      ]
+    },
+    "formatTimeStringNow": {
+      "desc": "Replaces in res the current local date/time tokens: {YYYY} {YY} {Y} {MM} {M} {DD} {D} {HH} {H} {mm} {m} {ss} {s} (the doubled forms use 2 digits, YYYY uses 4).",
+      "params": {
+        "res": {
+          "type": "string",
+          "desc": "Text template containing the tokens"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Text with the date/time inserted"
+        }
+      ]
+    },
+    "graphs": {
+      "desc": "Builds a small ASCII chart of a value: '[' + len signs (+ or - depending on the sign of v) + spaces + ']'.",
+      "params": {
+        "v": {
+          "type": "number",
+          "desc": "Value (only the integer part of |v| counts)"
+        },
+        "len": {
+          "type": "integer",
+          "desc": "Width of the gauge in characters"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Text gauge"
+        }
+      ]
+    },
+    "jsonEncodeWorkBuffer": {
+      "desc": "Encodes a value as JSON into a shared string.buffer (without copying into a string). Infinite/NaN numbers are written as 9e999 / -9e999; vec3/quat (cdata) become {x,y,z[,w]}; unsupported types become null. A table that has key 1 is written as an array.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Value to encode"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Shared buffer (overwritten on the next call)"
+        }
+      ]
+    },
+    "jsonEncode": {
+      "desc": "Encodes a Lua value as compact JSON text.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Value to encode"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON text"
+        }
+      ]
+    },
+    "jsonEncodePrefix": {
+      "desc": "Encodes v as compact JSON, preceded by prefix and optionally followed by postfix.",
+      "params": {
+        "prefix": {
+          "type": "string",
+          "desc": "Text placed before the JSON"
+        },
+        "v": {
+          "type": "any",
+          "desc": "Value to encode"
+        },
+        "postfix": {
+          "type": "string|nil",
+          "desc": "Text placed after the JSON"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "prefix .. JSON .. postfix"
+        }
+      ]
+    },
+    "jsonEncodePretty": {
+      "desc": "Encodes as indented JSON (2 spaces per level), object keys sorted. Recursive.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Value to encode"
+        },
+        "lvl": {
+          "type": "integer|nil",
+          "desc": "Current indentation level, 1 by default"
+        },
+        "numberPrecision": {
+          "type": "integer|nil",
+          "desc": "If given, non-integer numbers are written with this number of decimals (format %N.Nf); nil = tostring"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Indented JSON text"
+        }
+      ]
+    },
+    "jsonDecode": {
+      "desc": "Decodes JSON (json module) inside an xpcall. On error, logs the context and the error and returns nil.",
+      "params": {
+        "content": {
+          "type": "string|userdata",
+          "desc": "JSON text (or buffer)"
+        },
+        "context": {
+          "type": "any",
+          "desc": "Text (often the file name) shown in the error message"
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Decoded value, nil on error"
+        }
+      ]
+    },
+    "jsonWriteFile": {
+      "desc": "Writes a table to a JSON file. Refuses (log E + false) if obj is not a table. With atomicWrite, writes to a temporary file first and then renames it (FS:renameFile).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Destination file"
+        },
+        "obj": {
+          "type": "table",
+          "desc": "Data to write"
+        },
+        "pretty": {
+          "type": "boolean|nil",
+          "desc": "true: indented JSON (jsonEncodePretty), otherwise compact"
+        },
+        "numberPrecision": {
+          "type": "integer|nil",
+          "desc": "Decimals for pretty mode (see jsonEncodePretty)"
+        },
+        "atomicWrite": {
+          "type": "boolean|string|nil",
+          "desc": "Truthy: atomic write via a temporary file; if it is a string, it is used as the temporary file name, otherwise filename..'.tmp'"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the write succeeded"
+        }
+      ]
+    },
+    "jsonReadFile": {
+      "desc": "Reads and decodes a JSON file. Returns nil if the file is unreadable (no log: the caller handles the error) or if the JSON is invalid (log E by jsonDecode).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "File path"
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Decoded data or nil"
+        }
+      ]
+    },
+    "readDictJSONTable": {
+      "desc": "Reads a JSON of 'headers + rows' arrays: for each entry, the first row gives the column names, and each following row is turned into a named table; the header row is then removed (v[1] = nil).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "JSON file path"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Transformed data, nil if the read is impossible"
+        }
+      ]
+    },
+    "setEqual": {
+      "desc": "Tests whether two arrays contain the same values (length comparison, then membership; ignores order).",
+      "params": {
+        "set1": {
+          "type": "table",
+          "desc": "First array"
+        },
+        "set2": {
+          "type": "table",
+          "desc": "Second array"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if equal as sets"
+        }
+      ]
+    },
+    "setUnion": {
+      "desc": "Adds to dst all values of src that are absent from dst (modifies dst).",
+      "params": {
+        "dst": {
+          "type": "table",
+          "desc": "Modified array"
+        },
+        "src": {
+          "type": "table",
+          "desc": "Source array"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "dst"
+        }
+      ]
+    },
+    "setDifference": {
+      "desc": "Removes from dst all values present in src. Modifies dst and changes the order of its elements.",
+      "params": {
+        "dst": {
+          "type": "table",
+          "desc": "Modified array"
+        },
+        "src": {
+          "type": "table",
+          "desc": "Values to remove"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "dst"
+        }
+      ]
+    },
+    "concatWorkBuffer": {
+      "desc": "Concatenates the arguments (numbers, strings, booleans, or arrays of numbers) into a shared buffer. Stops at the first nil argument. Infinite/NaN numbers are written as 9e999 / -9e999.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Values to concatenate"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Shared buffer (overwritten on the next call)"
+        }
+      ]
+    },
+    "stringFormatWorkBuffer": {
+      "desc": "Equivalent of string.format written into a shared buffer (buffer:putf), without string allocation.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Format then values"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Shared buffer"
+        }
+      ]
+    },
+    "tableIsDict": {
+      "desc": "Returns true if tbl is a table whose first element does not have key 1 (quick test: next(tbl) ~= 1). An empty table therefore counts as a dictionary. Returns false if it is not a table.",
+      "params": {
+        "tbl": {
+          "type": "any",
+          "desc": "Value to test"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if dictionary"
+        }
+      ]
+    },
+    "tableIsArraySlow": {
+      "desc": "Strictly checks that all keys are integers from 1 to #tbl with no gaps. Walks the whole table.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Table to test"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if pure array"
+        }
+      ]
+    },
+    "tableIsEmpty": {
+      "desc": "Returns true if tbl is not a table or if it is empty.",
+      "params": {
+        "tbl": {
+          "type": "any",
+          "desc": "Value to test"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if empty or not a table"
+        }
+      ]
+    },
+    "tableKeys": {
+      "desc": "Returns an array of all keys of tbl (order undefined).",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Source table"
+        },
+        "target": {
+          "type": "table|nil",
+          "desc": "Array reused as output (created otherwise)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Array of keys"
+        }
+      ]
+    },
+    "tableKeysSorted": {
+      "desc": "Like tableKeys, but sorted. The sort accepts mixed types: first by type name, then by value (numbers, strings), true booleans first, others by tostring.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Source table"
+        },
+        "target": {
+          "type": "table|nil",
+          "desc": "Array reused as output"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Sorted array of keys"
+        }
+      ]
+    },
+    "tableValuesAsLookupDict": {
+      "desc": "Builds a value -> 1 dictionary from the values of tbl, to test membership in O(1).",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Table whose values are taken"
+        },
+        "target": {
+          "type": "table|nil",
+          "desc": "Table reused as output"
+        }
+      },
+      "returns": [
+        {
+          "type": "table<any, integer>",
+          "desc": "Dictionary {value = 1}"
+        }
+      ]
+    },
+    "arrayConcat": {
+      "desc": "Appends to the end of dst all elements of the array src (includes index 0 of src if it exists). Modifies dst.",
+      "params": {
+        "dst": {
+          "type": "table",
+          "desc": "Modified array"
+        },
+        "src": {
+          "type": "table",
+          "desc": "Array to append"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "dst"
+        }
+      ]
+    },
+    "tableMerge": {
+      "desc": "Copies all key/value pairs from src into dst (overwrites existing keys, non-recursive).",
+      "params": {
+        "dst": {
+          "type": "table",
+          "desc": "Modified table"
+        },
+        "src": {
+          "type": "table",
+          "desc": "Source table"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "dst"
+        }
+      ]
+    },
+    "tableMergeRecursive": {
+      "desc": "Recursive merge of the sub-tables of t2 into t1. Warning: arrays are not concatenated, their elements overwrite each other by index.",
+      "params": {
+        "t1": {
+          "type": "table",
+          "desc": "Modified table"
+        },
+        "t2": {
+          "type": "table",
+          "desc": "Source table"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "t1"
+        }
+      ]
+    },
+    "tableMergeRecursiveArray": {
+      "desc": "Recursive merge that concatenates pure arrays (instead of overwriting them) and merges associative tables. Tables absent from t1 are copied.",
+      "params": {
+        "t1": {
+          "type": "table",
+          "desc": "Modified table"
+        },
+        "t2": {
+          "type": "table",
+          "desc": "Source table"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "t1"
+        }
+      ]
+    },
+    "tableSize": {
+      "desc": "Counts the entries of a table (array or dictionary) by walking it entirely. Returns 0 for a non-table.",
+      "params": {
+        "tbl": {
+          "type": "any",
+          "desc": "Table to count"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of entries"
+        }
+      ]
+    },
+    "tableReadOnly": {
+      "desc": "Returns a read-only proxy table (__index metatable pointing to the original; any write raises an error). Only the first level is protected.",
+      "params": {
+        "table": {
+          "type": "table",
+          "desc": "Table to protect"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Read-only proxy"
+        }
+      ]
+    },
+    "tableSizeC": {
+      "desc": "Size of an array, also counting the element at index 0 (C convention) if it exists.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Array"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "#tbl + 1 if tbl[0] exists, otherwise #tbl"
+        }
+      ]
+    },
+    "tableEndC": {
+      "desc": "Returns the index at which to insert the next element in a 0-based array: 0 if the table is empty, otherwise #tbl + 1.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Array"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Next index"
+        }
+      ]
+    },
+    "tableInsertC": {
+      "desc": "Inserts data at the end of a 0-based array: at tbl[0] if index 0 is free, otherwise table.insert.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Modified array"
+        },
+        "data": {
+          "type": "any",
+          "desc": "Element to insert"
+        }
+      },
+      "returns": []
+    },
+    "tableFindKey": {
+      "desc": "Returns the first key associated with the value element (non-recursive, pairs order).",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Table to walk"
+        },
+        "element": {
+          "type": "any",
+          "desc": "Value searched"
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Key found or nil"
+        }
+      ]
+    },
+    "tableContains": {
+      "desc": "Tests whether the table contains the value element (non-recursive).",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Table to walk"
+        },
+        "element": {
+          "type": "any",
+          "desc": "Value searched"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if present"
+        }
+      ]
+    },
+    "tableContainsCaseInsensitive": {
+      "desc": "Tests whether the table contains the string element, ignoring case. The table values must be strings.",
+      "params": {
+        "table": {
+          "type": "table",
+          "desc": "Table of strings"
+        },
+        "element": {
+          "type": "string",
+          "desc": "String searched"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if present"
+        }
+      ]
+    },
+    "arrayFindValueIndex": {
+      "desc": "Returns the index of the first occurrence of val in the array t.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Array"
+        },
+        "val": {
+          "type": "any",
+          "desc": "Value searched"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|boolean",
+          "desc": "Index, or false (not nil) if absent"
+        }
+      ]
+    },
+    "arrayShuffle": {
+      "desc": "Shuffles a pure array in place (Fisher-Yates, math.random).",
+      "params": {
+        "array": {
+          "type": "table",
+          "desc": "Modified array"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array"
+        }
+      ]
+    },
+    "arrayReverse": {
+      "desc": "Reverses a pure array in place.",
+      "params": {
+        "array": {
+          "type": "table",
+          "desc": "Modified array"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array"
+        }
+      ]
+    },
+    "tableDepth": {
+      "desc": "Computes the nesting depth of a table (table keys and values). Recursive and very slow; 0 for a non-table.",
+      "params": {
+        "tbl": {
+          "type": "any",
+          "desc": "Table to measure"
+        },
+        "lookup": {
+          "type": "table|nil",
+          "desc": "Internal recursion cache (leave nil)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Depth"
+        }
+      ]
+    },
+    "tableRoundRobinKey": {
+      "desc": "Iterates cyclically over the keys: returns the key following lastKey, or the first key if the end is reached or lastKey is nil/absent.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Table to walk"
+        },
+        "lastKey": {
+          "type": "any|nil",
+          "desc": "Key returned by the previous call"
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Next key (nil if the table is empty)"
+        }
+      ]
+    },
+    "shallowcopy": {
+      "desc": "Non-recursive copy of a table (sub-tables remain shared). Non-table values are returned as is. The metatable is not copied.",
+      "params": {
+        "orig": {
+          "type": "any",
+          "desc": "Value or table to copy"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Copy"
+        }
+      ]
+    },
+    "deepcopy": {
+      "desc": "Recursive copy of a table, handling circular/shared references and keeping the metatable. FFI structures (vec3, quat) are shallow-copied. Slow.",
+      "params": {
+        "object": {
+          "type": "any",
+          "desc": "Value or table to copy"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Deep copy"
+        }
+      ]
+    },
+    "checkTableDataTypes": {
+      "desc": "Validates the types of a parameter array. Prefix an expected type with 'optional:' to allow nil. Pure arrays only.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Array to check"
+        },
+        "expectedTypes": {
+          "type": "table<integer, string>",
+          "desc": "Expected Lua type names, e.g. {\"string\", \"optional:number\"}"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message if invalid (too many parameters or wrong type)"
+        }
+      ]
+    },
+    "dumpToFile": {
+      "desc": "Writes to a file the text inspect(...) of the argument.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Output file (overwritten)"
+        },
+        "...": {
+          "type": "any",
+          "desc": "Value to inspect (see notes: the 2nd argument is read as inspect options)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the file was written, false if it could not be opened"
+        }
+      ]
+    },
+    "readFile": {
+      "desc": "Reads the whole content of a text file (io.open in mode 'r', with profiler event 'readFile').",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "File path"
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Content, nil if the file does not exist or cannot be opened"
+        }
+      ]
+    },
+    "writeFile": {
+      "desc": "Writes text to a file (mode 'w', overwrites). If opening fails, logs a warning.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "File path"
+        },
+        "data": {
+          "type": "string",
+          "desc": "Text to write"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if written, nil if it could not be opened"
+        }
+      ]
+    },
+    "ui_message": {
+      "desc": "Shows an on-screen message via guihooks.message. Shortcut used by many scripts.",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Text (or translation key)"
+        },
+        "ttl": {
+          "type": "number|nil",
+          "desc": "Display duration in seconds, 5 by default"
+        },
+        "category": {
+          "type": "string|nil",
+          "desc": "Message category, '' by default"
+        },
+        "icon": {
+          "type": "string|nil",
+          "desc": "Icon, 'info' by default"
+        }
+      },
+      "returns": []
+    },
+    "ui_toast": {
+      "desc": "Shows a 'toast' notification in the UI (UI event toastrMsg).",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "title": {
+          "type": "string|nil",
+          "desc": "Title"
+        },
+        "type": {
+          "type": "string|nil",
+          "desc": "'info' (default), 'success', 'warning' or 'error'"
+        },
+        "_config": {
+          "type": "table|nil",
+          "desc": "Additional options copied into config"
+        }
+      },
+      "returns": []
+    },
+    "fillActionLabelSimple": {
+      "desc": "From a list of action names, builds {action=...} and then calls fillActionLabels.",
+      "params": {
+        "actionSimple": {
+          "type": "table<integer, string>",
+          "desc": "Input action names"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of items {action, label, missing}"
+        }
+      ]
+    },
+    "fillActionLabels": {
+      "desc": "For each item {action=...}, sets `missing` (true if the action is not active in core_input_actions) and `label` (the action's title, or its name if absent) if label is nil.",
+      "params": {
+        "actionItems": {
+          "type": "table",
+          "desc": "List of items with the action field"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "actionItems (modified)"
+        }
+      ]
+    },
+    "serializePackages": {
+      "desc": "Collects the state to keep before a Lua reload: for each loaded package defining onSerialize or onDeserialized, calls onSerialize(reason), otherwise takes M.state, otherwise M. Adds the extensions data (extensions.getSerializationData). Errors are logged and ignored. Called by the engine during reloads.",
+      "params": {
+        "reason": {
+          "type": "string|nil",
+          "desc": "Reason for the reload, 'reload' by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data keyed by package name"
+        }
+      ],
+      "internal": true
+    },
+    "deserializePackages": {
+      "desc": "Restores the state produced by serializePackages: calls extensions.deserialize, then for each concerned package calls onDeserialize(data) or merges the data (excluding functions) into M.state or M, then calls onDeserialized(data).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data from serializePackages (nil: does nothing)"
+        },
+        "filter": {
+          "type": "string|nil",
+          "desc": "If given, restores only that package"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getCurrentLevelIdentifier": {
+      "desc": "Returns the identifier (folder) of the current level in lowercase, inferred from the path of getMissionFilename() under /levels/. Returns nil if the path has no folder.",
+      "params": {
+        "raw": {
+          "type": "boolean|nil",
+          "desc": "No real effect (see notes)"
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Level name in lowercase"
+        }
+      ]
+    },
+    "getAllLevelIdentifiers": {
+      "desc": "Lists the folders under /levels/ (FS:findFiles) and returns their names in lowercase.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Level identifiers"
+        }
+      ]
+    },
+    "loadIni": {
+      "desc": "Reads a simple INI file (key = value, no sections). Ignores empty lines and those starting with #, ; or /. Converts values to number or boolean when possible; an unreadable line is logged as an error.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "File path"
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, number|boolean|string>|nil",
+          "desc": "Key/value pairs, nil if the file cannot be opened"
+        }
+      ]
+    },
+    "saveIni": {
+      "desc": "Writes a simple INI: 3 header comment lines (window title, game version, date), then the sorted keys in 'key = value' format.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Output file"
+        },
+        "d": {
+          "type": "table",
+          "desc": "Key/value pairs"
+        }
+      },
+      "returns": []
+    },
+    "serializeWorkBuffer": {
+      "desc": "Serializes a value as Lua code (reloadable by deserialize) into a shared buffer. Handles _noSerialize (writes nil), _serialize (table or true: restricts or not the keys, format _kv{...}), QuatF (userdata), cdata (tostring). Functions become nil.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Value to serialize"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Shared buffer (overwritten on the next call)"
+        }
+      ]
+    },
+    "serialize": {
+      "desc": "Serializes a value as Lua text that deserialize() can read back.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Value to serialize"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Lua code"
+        }
+      ]
+    },
+    "_kv": {
+      "desc": "Helper used by the text produced by serialize: builds a table from a flat list {k1, v1, k2, v2…}. A modder normally does not need to call it.",
+      "params": {
+        "kv": {
+          "type": "table",
+          "desc": "Flat list key, value, key, value…"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table {k1=v1, k2=v2…}"
+        }
+      ],
+      "internal": true
+    },
+    "deserialize": {
+      "desc": "Reads back text produced by serialize() by executing loadstring('return '..s). Returns nil if s is nil. Crashes if the text is not valid Lua (e.g. non-serializable cdata).",
+      "params": {
+        "s": {
+          "type": "string|nil",
+          "desc": "Serialized text"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Rebuilt value"
+        }
+      ]
+    },
+    "detectGlobalWrites": {
+      "desc": "Debug tool: installs a metatable on _G that logs (level W, with trace) every creation of a new global variable.",
+      "params": {},
+      "returns": []
+    },
+    "gcprobe": {
+      "desc": "Measures the bytes of garbage created between two calls. First call: stops the GC and remembers the memory. Second call: restarts the GC, prints (if > 0 or printZero) and returns the difference.",
+      "params": {
+        "printZero": {
+          "type": "boolean|nil",
+          "desc": "Also print when the difference is 0"
+        },
+        "omitPrint": {
+          "type": "boolean|nil",
+          "desc": "Print nothing"
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Bytes created (second call only)"
+        }
+      ]
+    },
+    "timeprobeStart": {
+      "desc": "Always starts a timer (os.clockhp), even if a timeprobe was already running.",
+      "params": {},
+      "returns": []
+    },
+    "timeprobe": {
+      "desc": "First call: starts the timer. Second call: prints the duration in milliseconds and returns it in seconds.",
+      "params": {
+        "omitPrint": {
+          "type": "boolean|nil",
+          "desc": "Print nothing"
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Duration in seconds (second call only)"
+        }
+      ]
+    },
+    "jitprobe": {
+      "desc": "Toggles the JIT compiler trace (jit.v): enabled on the first call, disabled on the next.",
+      "params": {},
+      "returns": []
+    },
+    "flattenTable": {
+      "desc": "Replaces in tbl, in place, multiple references to the same sub-table with a text token '>#>/path' (to serialize graphs). Keys are walked in sorted order.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Modified table"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "tbl, or nil if it is not a table"
+        }
+      ]
+    },
+    "unflattenTable": {
+      "desc": "Inverse of flattenTable: replaces the '>#>/path' tokens with the original sub-tables. Logs an error if the link does not exist.",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Modified table"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "tbl, or nil if it is not a table"
+        }
+      ]
+    },
+    "sortedPairs": {
+      "desc": "Like pairs but in sorted key order (mixed types accepted, or sort function f). Keys are frozen at the start; a value set to nil during the loop is skipped.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Table to walk"
+        },
+        "ctx": {
+          "type": "table|nil",
+          "desc": "Reusable working table to avoid allocations"
+        },
+        "f": {
+          "type": "function|nil",
+          "desc": "Key comparator (default: multi-type sort)"
+        }
+      },
+      "returns": [
+        {
+          "type": "function",
+          "desc": "Iterator"
+        },
+        {
+          "type": "table",
+          "desc": "Iterator state"
+        }
+      ]
+    },
+    "shuffledPairs": {
+      "desc": "Like pairs but in random order.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Table to walk"
+        },
+        "ctx": {
+          "type": "table|nil",
+          "desc": "Reusable working table"
+        }
+      },
+      "returns": [
+        {
+          "type": "function",
+          "desc": "Iterator"
+        },
+        {
+          "type": "table",
+          "desc": "Iterator state"
+        }
+      ]
+    },
+    "hex_dump": {
+      "desc": "Prints (print) a hexadecimal dump of a string, 8 bytes per line with the ASCII column.",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "Data to display"
+        }
+      },
+      "returns": []
+    },
+    "objectTeleported": {
+      "desc": "Decides whether an object teleported between two frames, based on its previous position and velocity. No teleport if the displacement is less than 1.5 m or 277*dt (1000 km/h), or if the velocity is consistent with the previous one. Without previous data, returns true.",
+      "params": {
+        "curPos": {
+          "type": "vec3",
+          "desc": "Current position (m)"
+        },
+        "prevPos": {
+          "type": "vec3",
+          "desc": "Position at the previous frame (m)"
+        },
+        "prevVel": {
+          "type": "vec3",
+          "desc": "Previous velocity (m/s)"
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if teleport detected"
+        }
+      ]
+    },
+    "simpleDebugText3d": {
+      "desc": "Draws via debugDrawer a 3D text, a sphere and/or three small axis spheres oriented by dir.",
+      "params": {
+        "text": {
+          "type": "any|nil",
+          "desc": "Text (converted by tostring)"
+        },
+        "pos": {
+          "type": "vec3",
+          "desc": "World position"
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Sphere radius (m), nothing if nil or <= 0"
+        },
+        "sphereColor": {
+          "type": "ColorF|nil",
+          "desc": "Sphere color (translucent white by default)"
+        },
+        "dir": {
+          "type": "quat|nil",
+          "desc": "Orientation: draws the X (red), Y (green), Z (blue) axes at distance radius"
+        }
+      },
+      "returns": []
+    },
+    "string.startswith": {
+      "desc": "Added to the string library: true if String starts with Start. Usable as String:startswith(Start).",
+      "params": {
+        "String": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "Start": {
+          "type": "string",
+          "desc": "Prefix"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if prefix"
+        }
+      ]
+    },
+    "string.endswith": {
+      "desc": "Added to string: true if String ends with End (an empty End always gives true).",
+      "params": {
+        "String": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "End": {
+          "type": "string",
+          "desc": "Suffix"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if suffix"
+        }
+      ]
+    },
+    "string.rstripchars": {
+      "desc": "Added to string: removes from the end of the text ONE character from the set chrs (gsub with the class [chrs]$). chrs is inserted into a Lua character class.",
+      "params": {
+        "String": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "chrs": {
+          "type": "string",
+          "desc": "Characters to remove"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Modified text"
+        },
+        {
+          "type": "integer",
+          "desc": "Number of replacements (0 or 1)"
+        }
+      ]
+    },
+    "string.stripchars": {
+      "desc": "Added to string: removes everywhere in the text the characters of the set chrs.",
+      "params": {
+        "String": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "chrs": {
+          "type": "string",
+          "desc": "Characters to remove"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Modified text"
+        },
+        {
+          "type": "integer",
+          "desc": "Number of replacements"
+        }
+      ]
+    },
+    "string.stripcharsFrontBack": {
+      "desc": "Added to string: removes at the start and at the end the characters of the set chrs.",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "chrs": {
+          "type": "string",
+          "desc": "Characters to remove"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Cleaned text"
+        }
+      ]
+    },
+    "string.split": {
+      "desc": "Added to string: splits by returning all matches of the pattern delimregex (string.gmatch). Warning: the pattern describes the PIECES to keep, not the separator. Default '%S+' (words separated by spaces). Different from the global function split.",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "delimregex": {
+          "type": "string|nil",
+          "desc": "Lua pattern of the pieces, '%S+' by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Pieces found"
+        }
+      ]
+    },
+    "string.sentenceCase": {
+      "desc": "Added to string: inserts a space before each capital letter then capitalizes the first letter (e.g. 'maVariable' becomes 'Ma Variable').",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "camelCase text"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Text with spaces"
+        }
+      ]
+    }
+  },
+  "classes": {
+    "path": {
+      "desc": "Global table `path` defined in this file: file path utilities (separator '/').",
+      "functions": {
+        "dirname": {
+          "desc": "Returns the folder of a path, with the trailing '/' ('.' if no folder).",
+          "params": {
+            "filename": {
+              "type": "string",
+              "desc": "Path"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Folder"
+            }
+          ]
+        },
+        "is_file": {
+          "desc": "Tests whether the file can be opened for reading (io.open).",
+          "params": {
+            "filename": {
+              "type": "string",
+              "desc": "Path"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if openable"
+            }
+          ]
+        },
+        "split": {
+          "desc": "Splits a path into folder, file name (WITH extension) and extension. Without an extension, ext is ''.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "Path"
+            },
+            "compositeExtension": {
+              "type": "boolean|nil",
+              "desc": "true: the extension is everything after the first dot of the name (e.g. 'level.json')"
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Folder with trailing '/' (nil for a simple file name)"
+            },
+            {
+              "type": "string",
+              "desc": "Name with extension"
+            },
+            {
+              "type": "string",
+              "desc": "Extension without the dot"
+            }
+          ]
+        },
+        "splitWithoutExt": {
+          "desc": "Like split but the returned file name has no extension. Warning: removes it via gsub('.'..ext) (the dot is a pattern wildcard).",
+          "params": {
+            "filepath": {
+              "type": "string",
+              "desc": "Path"
+            },
+            "compositeExtension": {
+              "type": "boolean|nil",
+              "desc": "See path.split"
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Folder"
+            },
+            {
+              "type": "string",
+              "desc": "Name without extension"
+            },
+            {
+              "type": "string",
+              "desc": "Extension"
+            }
+          ]
+        },
+        "getCurrentPath": {
+          "desc": "Returns the folder of the caller's Lua file (debug.getinfo(2).short_src).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Folder of the calling script"
+            }
+          ]
+        },
+        "getPathLevelMain": {
+          "desc": "Path of a level's main.level.json file, normalized by sanitizePath.",
+          "params": {
+            "levelName": {
+              "type": "string",
+              "desc": "Level name"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "/levels/<name>/main.level.json"
+            }
+          ]
+        },
+        "getPathLevelInfo": {
+          "desc": "Path of a level's info.json file, normalized by sanitizePath.",
+          "params": {
+            "levelName": {
+              "type": "string",
+              "desc": "Level name"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "/levels/<name>/info.json"
+            }
+          ]
+        },
+        "levelFromPath": {
+          "desc": "Extracts from a path the level name (under 'levels/') and the rest of the path.",
+          "params": {
+            "filepath": {
+              "type": "string",
+              "desc": "Path containing 'levels/<name>...'"
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Level name"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Rest of the path"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "path": "lua/ge/extensions/career/modules/playerAttributes.lua",
+  "module": "Central registry of the player's career attributes: money, beamXP, vouchers, one attribute per branch/skill (branch.attributeKey) and <orgId>Reputation per organization. Each attribute has a value, cumulative gains and losses per tag (+ \"all\"), and optionally min/max. Every change goes through addAttributes (or setAttributes), which updates the statistics, keeps the change log, writes to career_modules_log and emits the onPlayerAttributesChanged(change, reason) hook. Saved to career/playerAttributes.json and career/attributeLog.json.",
+  "usage": "career_modules_playerAttributes.addAttributes({money = 250, beamXP = 10}, {label = \"ui.career.attributeLog.unknownReason\", tags = {\"gameplay\", \"reward\"}})\nlocal money = career_modules_playerAttributes.getAttributeValue(\"money\")",
+  "notes": [
+    "reason = {label, tags}. label is a translation key or a table {txt, context}; tags is a list converted into a dictionary. Without reason, a warning is logged with the call stack.",
+    "Tags are used by milestones: money.gains/losses[tag] feed career_modules_milestones_generalMilestones_money (reward, buying, selling, delivery, fine, partsBought, vehicleBought).",
+    "A change to an attribute ending in \"Reputation\" calls career_career.interactWithOrganization(orgId).",
+    "Values are bounded by attribute.min/max (reputation: -50 to 700).",
+    "Gameplay tag with money (outside the tutorial) unlocks the FIRST_ASSIGNMENT achievement; fine tag with money unlocks PAID_THE_PRICE.",
+    "Bug: M.logAttributeChange = logAttributeChange references an undefined variable: the exported field is nil.",
+    "init() (not exported) is called only by onExtensionLoaded when attributes is nil; the career's starting mode may provide initPlayerAttributes(M), otherwise the starting money is 10000 (label startingCapital).",
+    "Compatibility: bonusStars becomes vouchers if the save version is < 37; old branch names are remapped via career_branches.oldAttributeNamesToNewNames.",
+    "onLogbookGetEntries is an empty hook."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_career."
+    },
+    "logAttributeChange": {
+      "type": "nil",
+      "desc": "Always nil: references a local variable that does not exist in the file (bug)."
+    }
+  },
+  "functions": {
+    "addAttributes": {
+      "desc": "Adds the given changes to the attributes (creating them if absent), updates gains/losses per tag, records the entry in attributeLog, writes a career log and emits onPlayerAttributesChanged(change, reason).",
+      "params": {
+        "change": {
+          "type": "table<string, number>",
+          "desc": "Change per attribute (positive = gain, negative = loss)."
+        },
+        "reason": {
+          "type": "{label: string|table, tags: string[]}|nil",
+          "desc": "Reason: label and list of tags."
+        }
+      },
+      "internal": false
+    },
+    "setAttributes": {
+      "desc": "Sets absolute values by calling addAttributes with the difference from the current value.",
+      "params": {
+        "newValues": {
+          "type": "table<string, number>",
+          "desc": "New value per attribute."
+        },
+        "reason": {
+          "type": "table|nil",
+          "desc": "Same format as for addAttributes."
+        }
+      },
+      "internal": false
+    },
+    "getAttribute": {
+      "desc": "Returns the full object of an attribute {value, gains, losses, min, max}.",
+      "params": {
+        "attributeName": {
+          "type": "string",
+          "desc": "Attribute name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Attribute, nil if it does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "getAttributeValue": {
+      "desc": "Returns the numeric value of an attribute (0 if it does not exist).",
+      "params": {
+        "attributeName": {
+          "type": "string",
+          "desc": "Attribute name."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        }
+      ],
+      "internal": false
+    },
+    "getAllAttributes": {
+      "desc": "Returns the table of all attributes (direct reference, not copied).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Attributes by name."
+        }
+      ],
+      "internal": false
+    },
+    "getAttributeLog": {
+      "desc": "Returns the attribute change log ({attributeChange, reason, time}).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Logbook entries."
+        }
+      ],
+      "internal": false
+    },
+    "getRewardDisplayName": {
+      "desc": "Returns the display translation key of an attribute: money, beamXP, vouchers, reputation, branch XP {txt, context} or the raw key.",
+      "params": {
+        "attributeKey": {
+          "type": "string",
+          "desc": "Attribute key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|table",
+          "desc": "Translation key or table {txt, context}."
+        }
+      ],
+      "internal": false
+    },
+    "getRecentFinancialChanges": {
+      "desc": "Recent financial history (the last 5 money changes by default), from most recent to oldest.",
+      "params": {
+        "limit": {
+          "type": "integer|nil",
+          "desc": "Maximum number, 5 by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "{reason: any, time: integer, rewards: table[]}[]",
+          "desc": "History rows."
+        }
+      ],
+      "internal": false
+    },
+    "getFinancialHistory": {
+      "desc": "Money change history, from most recent to oldest.",
+      "params": {
+        "limit": {
+          "type": "integer|nil",
+          "desc": "Maximum number (all if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "History rows."
+        }
+      ],
+      "internal": false
+    },
+    "getGameplayHistory": {
+      "desc": "Gameplay reward history (changes whose tags contain gameplay), with display names and icons.",
+      "params": {
+        "limit": {
+          "type": "integer|nil",
+          "desc": "Maximum number (all if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "History rows."
+        }
+      ],
+      "internal": false
+    },
+    "getCareerHistoryInfo": {
+      "desc": "Returns the title (translation key) of the history screen: gameplay or financial (default).",
+      "params": {
+        "historyType": {
+          "type": "string",
+          "desc": "\"gameplay\" or anything else for financial."
+        }
+      },
+      "returns": [
+        {
+          "type": "{title: string}",
+          "desc": "Title."
+        }
+      ],
+      "internal": false
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook: if the career is active, initializes the attributes then loads playerAttributes.json and attributeLog.json with compatibility conversions (returns false otherwise).",
+      "params": {},
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: creates the <orgId>Reputation attribute (min/max from career_modules_reputation) for each organization that does not have one.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "Nothing if false."
+        }
+      },
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes playerAttributes.json and attributeLog.json to <save>/career/.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        }
+      },
+      "internal": true
+    },
+    "onLogbookGetEntries": {
+      "desc": "Logbook integration hook (empty body).",
+      "params": {
+        "_": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "internal": true
+    }
+  }
+}

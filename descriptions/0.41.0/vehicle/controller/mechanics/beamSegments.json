@@ -1,0 +1,69 @@
+{
+  "path": "lua/vehicle/controller/mechanics/beamSegments.lua",
+  "module": "Mechanics controller (type \"auxiliary\") that distributes the length of a \"sensor\" beam over several \"segment\" beams: every frame, each segment receives the sensor length divided by the number of segments, multiplied by a factor. Used to build telescopic elements or chains of segments whose total length follows a sensor.",
+  "notes": [
+    "jbeam keys (default): segmentBeamTag (required, tag of the segments), sensorBeamTag (required, the first beam found serves as the sensor), sensorBeamLengthMultiplier (1, set the number of parallel spans).",
+    "If there is no segment or no sensor, an error is logged and the controller stays inactive.",
+    "Inconsistency: beamBroken sets isActiveCoef to 0 but updateGFX never checks it, so nothing stops when a beam breaks."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "updateGFX": {
+      "type": "function|nil",
+      "desc": "Defined at init if the configuration is valid."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Finds the segment and sensor beams by tag.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Reactivates the controller.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Sets the length of each segment from that of the sensor.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroken": {
+      "desc": "Hook: called when a beam breaks; marks the controller inactive if it is a segment or the sensor (see notes).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Identifier (cid) of the broken beam."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Break energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

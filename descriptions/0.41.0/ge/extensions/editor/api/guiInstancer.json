@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/editor/api/guiInstancer.lua",
+  "module": "Small editor utility class that manages a list of instances of a GUI window (e.g. several copies of the same panel). Each instance is a `{ locked = false }` table stored in `instances` with an integer index. The module returns a constructor with no arguments that creates the object and calls `init`.",
+  "usage": "local instancer = require(\"editor/api/guiInstancer\")()\nlocal idx = instancer:addInstance()\ninstancer:removeInstance(idx)",
+  "notes": [
+    "`nextInstanceIndex` is reset to 1 when the instances table is empty at the time of `addInstance`.",
+    "`removeInstance` only sets the slot to nil: indices are not shifted."
+  ],
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Object returned by the module constructor. Fields: `instances` (table index -> {locked}), `nextInstanceIndex` (integer).",
+      "functions": {
+        "init": {
+          "desc": "Initializes `instances` to empty and `nextInstanceIndex` to 1. Called by the constructor.",
+          "internal": true
+        },
+        "addInstance": {
+          "desc": "Adds an instance `{ locked = false }` and returns its index. Restarts at 1 if no instance exists.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "index of the new instance"
+            }
+          ]
+        },
+        "removeInstance": {
+          "desc": "Removes the instance at the given index (sets the slot to nil).",
+          "params": {
+            "instanceIndex": {
+              "type": "integer",
+              "desc": "index returned by addInstance"
+            }
+          }
+        },
+        "serialize": {
+          "desc": "Writes `{ instances, nextInstanceIndex }` into `state[name]` for saving the editor state.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "key under which to store the state"
+            },
+            "state": {
+              "type": "table",
+              "desc": "state table to fill"
+            }
+          }
+        },
+        "deserialize": {
+          "desc": "Restores `instances` and `nextInstanceIndex` from `state[name]` if it exists (defaults `{}` and 1).",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "key of the saved state"
+            },
+            "state": {
+              "type": "table",
+              "desc": "saved state table"
+            }
+          }
+        }
+      }
+    }
+  }
+}

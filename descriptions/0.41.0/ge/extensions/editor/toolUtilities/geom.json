@@ -1,0 +1,3090 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/geom.lua",
+  "module": "Geometry library of the editor's spline editing tools (roads, rails, fences, buildings): Catmull-Rom spline interpolation (free, raycast, terrain-conforming, with banking), Frenet frame, arc-length sampling, 2D polygon geometry (point in ring, clipping to a box, beveled offset/inset, ear clipping triangulation with holes), intersections, distances, mouse hover, spline cutting/joining and terrain utilities. A \"spline\" is a table with nodes, widths, nmls (input) and divPoints, divWidths, normals, tangents, binormals, discMap (computed outputs).",
+  "notes": [
+    "Internal constants: minimum division 10 per segment, maximum spacing 20 m between division points (hard cap 2000), polygon end margin 10 m, mouse-node tolerance 2 m, maximum banking 15 degrees, banking setting 500, cut gap 2 m.",
+    "The \"2D\" functions take {x, y} points (tables with x and y are enough, not necessarily vec3); the scalar functions (cross2, dot2, distSqPointSeg2D...) avoid any allocation for hot loops.",
+    "Units: meters, radians except signedAngleAroundAxis (degrees).",
+    "Tricky argument order: perpDistPointSeg2D takes the segment (ax, ay, bx, by) first then the point (px, py), the reverse of distSqPointSeg2D.",
+    "The module uses kdtreebox2d and editor/toolUtilities/util; some functions call editor APIs (getCameraMouseRay, core_terrain)."
+  ],
+  "functions": {
+    "getPreRotQuats": {
+      "desc": "Returns the table of pre-rotation quaternions indexed from 0 to 3 (0, 90, 180, 270 degrees around Z).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, quat>",
+          "desc": "Pre-rotation quaternions."
+        }
+      ],
+      "internal": false
+    },
+    "getBarScale": {
+      "desc": "Returns the scale factor of the speed bars (height = barScale * speed, 0.5).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Factor."
+        }
+      ],
+      "internal": false
+    },
+    "closestPointOnPolyline": {
+      "desc": "Closest point to p on a 3D polyline. Writes the result into outPos and returns the squared distance.",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "outPos": {
+          "type": "vec3",
+          "desc": "Receives the closest point."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Squared distance (m^2)."
+        }
+      ],
+      "internal": false
+    },
+    "squaredDistance2D": {
+      "desc": "Squared distance in XY between two points (Z ignored).",
+      "params": {
+        "a": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "Point."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Squared distance (m^2)."
+        }
+      ],
+      "internal": false
+    },
+    "smoothNodesHeightSteffen": {
+      "desc": "End-to-end height smoothing: fixes z[1] and z[n] and rewrites the interior Zs by Steffen interpolation along the XY length. No effect (returns false) below 3 nodes.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Nodes modified in place."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the smoothing was done."
+        }
+      ],
+      "internal": false
+    },
+    "closestPointOnPolyline2D": {
+      "desc": "Closest point to p on a polyline, measured in XY (Z interpolated). Writes into outPos and returns the squared distance.",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "outPos": {
+          "type": "vec3",
+          "desc": "Receives the point."
+        },
+        "tMin": {
+          "type": "number|nil",
+          "desc": "Lower search bound (inferred from code)."
+        },
+        "tMax": {
+          "type": "number|nil",
+          "desc": "Upper search bound (inferred from code)."
+        },
+        "closed": {
+          "type": "boolean|nil",
+          "desc": "Closed polyline."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Squared distance."
+        }
+      ],
+      "internal": false
+    },
+    "ribbonOverlapEnd2D": {
+      "desc": "Where two ribbons (roads) leaving the same junction stop overlapping, in arc length along A from the center (hx, hy). Returns maxM if no usable ribbon.",
+      "params": {
+        "hx": {
+          "type": "number",
+          "desc": "X of the junction center."
+        },
+        "hy": {
+          "type": "number",
+          "desc": "Y of the center."
+        },
+        "a": {
+          "type": "table",
+          "desc": "Points of ribbon A."
+        },
+        "aFromStart": {
+          "type": "boolean",
+          "desc": "A starts from its first point."
+        },
+        "b": {
+          "type": "table",
+          "desc": "Points of ribbon B."
+        },
+        "bFromStart": {
+          "type": "boolean",
+          "desc": "B starts from its first point."
+        },
+        "clearM": {
+          "type": "number",
+          "desc": "Clearance distance (m)."
+        },
+        "stepM": {
+          "type": "number",
+          "desc": "Search step (m, must be > 0)."
+        },
+        "maxM": {
+          "type": "number",
+          "desc": "Maximum length (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Arc length (m)."
+        }
+      ],
+      "internal": false
+    },
+    "squaredSegSegDist": {
+      "desc": "Squared distance between two 3D segments; writes the closest points into outP1 and outP2.",
+      "params": {
+        "a0": {
+          "type": "vec3",
+          "desc": "Start of segment A."
+        },
+        "a1": {
+          "type": "vec3",
+          "desc": "End of segment A."
+        },
+        "b0": {
+          "type": "vec3",
+          "desc": "Start of B."
+        },
+        "b1": {
+          "type": "vec3",
+          "desc": "End of B."
+        },
+        "outP1": {
+          "type": "vec3",
+          "desc": "Closest point on A."
+        },
+        "outP2": {
+          "type": "vec3",
+          "desc": "Closest point on B."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Squared distance."
+        }
+      ],
+      "internal": false
+    },
+    "isMouseOverNode": {
+      "desc": "Tests whether the mouse hovers a node of one of the splines (tolerance 2 m). Each spline must have a nodes array.",
+      "params": {
+        "splines": {
+          "type": "table[]",
+          "desc": "Splines to test."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Hover."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Spline index."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Node index."
+        }
+      ],
+      "internal": false
+    },
+    "isMouseOverPolyline": {
+      "desc": "Tests whether the mouse hovers a polyline; closed also tests the edge from the last node to the first.",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "mousePos": {
+          "type": "vec3",
+          "desc": "Mouse position."
+        },
+        "closed": {
+          "type": "boolean|nil",
+          "desc": "Closed polygon."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Hover."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Segment index."
+        }
+      ],
+      "internal": false
+    },
+    "isMouseOverBar": {
+      "desc": "Tests whether the mouse hovers a bar (splines with an ordered barPoints array).",
+      "params": {
+        "splines": {
+          "type": "table[]",
+          "desc": "Splines to test."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Hover."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Spline index."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Bar index."
+        }
+      ],
+      "internal": false
+    },
+    "isMouseOverGraphNode": {
+      "desc": "Tests whether the mouse hovers a node of the navigation graph.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Graph nodes (indexed by key)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Hover."
+        },
+        {
+          "type": "any|nil",
+          "desc": "Node key."
+        }
+      ],
+      "internal": false
+    },
+    "getAABB": {
+      "desc": "Axis-aligned bounding box (XY) of an array of points.",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Points."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ xMin, xMax, yMin, yMax }."
+        }
+      ],
+      "internal": false
+    },
+    "polygonOBB": {
+      "desc": "Oriented bounding box of a 2D polygon by PCA. The points are pairs [1]=x, [2]=y.",
+      "params": {
+        "poly": {
+          "type": "number[][]",
+          "desc": "Polygon."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Center x."
+        },
+        {
+          "type": "number",
+          "desc": "Center y."
+        },
+        {
+          "type": "number",
+          "desc": "Half-width along the principal axis."
+        },
+        {
+          "type": "number",
+          "desc": "Transverse half-width."
+        },
+        {
+          "type": "number",
+          "desc": "Angle theta of the principal axis (rad)."
+        }
+      ],
+      "internal": false
+    },
+    "computeSplinePolygon": {
+      "desc": "Computes a polygonal outline around a spline (left and right edges at the half-width + margin, extended by 10 m at both ends). Fast to process by scanline spans. Fills the polygon array.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline with divPoints, tangents, binormals, divWidths."
+        },
+        "margin": {
+          "type": "number",
+          "desc": "Lateral margin (m)."
+        },
+        "polygon": {
+          "type": "table",
+          "desc": "Output array, cleared then filled with vec3."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isPointInTriangle": {
+      "desc": "Tests whether p is in the triangle (a, b, c) (barycentric coordinates).",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "a": {
+          "type": "vec3",
+          "desc": "Vertex."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "Vertex."
+        },
+        "c": {
+          "type": "vec3",
+          "desc": "Vertex."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Inside."
+        }
+      ],
+      "internal": false
+    },
+    "getTerrainNormal": {
+      "desc": "Terrain normal at the given world point.",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "World point."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Normal."
+        }
+      ],
+      "internal": false
+    },
+    "getTerrainNormalInPlace": {
+      "desc": "Terrain normal at the given world point, written into out.",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "World point."
+        },
+        "out": {
+          "type": "vec3",
+          "desc": "Receives the normal."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "rotateVecAroundZ": {
+      "desc": "Rotates vector v around the Z axis by the given angle, in place (the function receives vec as destination).",
+      "params": {
+        "vec": {
+          "type": "vec3",
+          "desc": "Modified vector."
+        },
+        "v": {
+          "type": "vec3",
+          "desc": "Source vector (inferred from code)."
+        },
+        "angle": {
+          "type": "number",
+          "desc": "Angle (rad)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "rotateVecAroundAxis": {
+      "desc": "Rotates vector v around the unit axis k by the angle theta (Rodrigues formula).",
+      "params": {
+        "v": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "k": {
+          "type": "vec3",
+          "desc": "Unit axis."
+        },
+        "theta": {
+          "type": "number",
+          "desc": "Angle (rad)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Copy of the result."
+        }
+      ],
+      "internal": false
+    },
+    "rotateVecAroundAxisInlined": {
+      "desc": "Like rotateVecAroundAxis without allocation: out = v*cos + (k x v)*sin + k*(k.v)*(1-cos).",
+      "params": {
+        "v": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "k": {
+          "type": "vec3",
+          "desc": "Unit axis."
+        },
+        "theta": {
+          "type": "number",
+          "desc": "Angle (rad)."
+        },
+        "out": {
+          "type": "vec3",
+          "desc": "Receives the result."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "out."
+        }
+      ],
+      "internal": false
+    },
+    "computeTurningRadius": {
+      "desc": "Radius of curvature approximated by 3 consecutive points (average of the lengths of the two sides divided by tan(angle/2)).",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "p2": {
+          "type": "vec3",
+          "desc": "Center point."
+        },
+        "p3": {
+          "type": "vec3",
+          "desc": "Point."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Radius (m)."
+        }
+      ],
+      "internal": false
+    },
+    "isLineSegIntersect": {
+      "desc": "Tests whether segment (a, b) crosses segment (c, d).",
+      "params": {
+        "a": {
+          "type": "vec3",
+          "desc": "Start of ab."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "End of ab."
+        },
+        "c": {
+          "type": "vec3",
+          "desc": "Start of cd."
+        },
+        "d": {
+          "type": "vec3",
+          "desc": "End of cd."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Intersection."
+        }
+      ],
+      "internal": false
+    },
+    "intersection2LineSegs": {
+      "desc": "Intersection point of two segments (inline). Returns nil without an intersection.",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Start of segment 1."
+        },
+        "p2": {
+          "type": "vec3",
+          "desc": "End of segment 1."
+        },
+        "q1": {
+          "type": "vec3",
+          "desc": "Start of segment 2."
+        },
+        "q2": {
+          "type": "vec3",
+          "desc": "End of segment 2."
+        },
+        "out": {
+          "type": "vec3",
+          "desc": "Receives the point."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "out or nil."
+        }
+      ],
+      "internal": false
+    },
+    "pointsSame2D": {
+      "desc": "Are two points coincident in XY within eps (per component).",
+      "params": {
+        "a": {
+          "type": "table",
+          "desc": "Point {x, y}."
+        },
+        "b": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Identical."
+        }
+      ],
+      "internal": false
+    },
+    "pointsCompare2D": {
+      "desc": "Comparison of two points in XY, for sorting (-1 or 1, first by x then by y).",
+      "params": {
+        "a": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "b": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance on x."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "-1 if a is before b, otherwise 1."
+        }
+      ],
+      "internal": false
+    },
+    "pointAboveOrOnLine2D": {
+      "desc": "Is the point above or on the line left->right (cross product >= -eps).",
+      "params": {
+        "pt": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "left": {
+          "type": "table",
+          "desc": "Start."
+        },
+        "right": {
+          "type": "table",
+          "desc": "End."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "pointsCollinear2D": {
+      "desc": "Are three points aligned in XY (|cross product| < eps).",
+      "params": {
+        "a": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "b": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "c": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Aligned."
+        }
+      ],
+      "internal": false
+    },
+    "pointBetween2D": {
+      "desc": "For a p assumed aligned with left->right: false if it is an endpoint or outside. Tested on the dot product (unit m^2) and not on the normalized position, so as not to split a segment at its own endpoint (which would give a zero-length piece).",
+      "params": {
+        "p": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "left": {
+          "type": "table",
+          "desc": "Start."
+        },
+        "right": {
+          "type": "table",
+          "desc": "End."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Strictly between."
+        }
+      ],
+      "internal": false
+    },
+    "linesIntersect2D": {
+      "desc": "Intersection of two lines a0-a1 and b0-b1. Returns nil if parallel.",
+      "params": {
+        "a0": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "a1": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "b0": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "b1": {
+          "type": "table",
+          "desc": "Point."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ pt = {x, y}, alongA, alongB } (Martinez along codes)."
+        }
+      ],
+      "internal": false
+    },
+    "lineDirsHitT2D": {
+      "desc": "Parameter t along p0 + t*d0 at the intersection point with p1 + u*d1; nil if parallel. With d0 unit, t is in meters.",
+      "params": {
+        "p0x": {
+          "type": "number",
+          "desc": "Point 0 x."
+        },
+        "p0y": {
+          "type": "number",
+          "desc": "Point 0 y."
+        },
+        "d0x": {
+          "type": "number",
+          "desc": "Direction 0 x."
+        },
+        "d0y": {
+          "type": "number",
+          "desc": "Direction 0 y."
+        },
+        "p1x": {
+          "type": "number",
+          "desc": "Point 1 x."
+        },
+        "p1y": {
+          "type": "number",
+          "desc": "Point 1 y."
+        },
+        "d1x": {
+          "type": "number",
+          "desc": "Direction 1 x."
+        },
+        "d1y": {
+          "type": "number",
+          "desc": "Direction 1 y."
+        },
+        "eps": {
+          "type": "number",
+          "desc": "Parallelism tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "t, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "sampleCubicBezier2D": {
+      "desc": "Samples a cubic Bezier in XY (endpoints included).",
+      "params": {
+        "p0": {
+          "type": "table",
+          "desc": "Control point."
+        },
+        "p1": {
+          "type": "table",
+          "desc": "Control point."
+        },
+        "p2": {
+          "type": "table",
+          "desc": "Control point."
+        },
+        "p3": {
+          "type": "table",
+          "desc": "Control point."
+        },
+        "segs": {
+          "type": "integer|nil",
+          "desc": "Number of segments (default 14)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Points."
+        }
+      ],
+      "internal": false
+    },
+    "reshapeLeadInBezier2D": {
+      "desc": "Reshapes in place ONE end of a node polyline (x/y, z unchanged) according to a lead-in Bezier toward a goal point, over a length L.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Modified nodes."
+        },
+        "fromStart": {
+          "type": "boolean",
+          "desc": "true: the start is the moving end."
+        },
+        "p0x": {
+          "type": "number",
+          "desc": "Tip x (inferred from code)."
+        },
+        "p0y": {
+          "type": "number",
+          "desc": "Tip y."
+        },
+        "gx": {
+          "type": "number",
+          "desc": "Goal x (inferred from code)."
+        },
+        "gy": {
+          "type": "number",
+          "desc": "Goal y."
+        },
+        "L": {
+          "type": "number",
+          "desc": "Reshaped length (m)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "insetPathAlongNormal2D": {
+      "desc": "Offsets a 2D path toward the center (cx, cy) by insetM along the local normal (inferred from code).",
+      "params": {
+        "path": {
+          "type": "table[]",
+          "desc": "Path."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "Center x."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "Center y."
+        },
+        "insetM": {
+          "type": "number",
+          "desc": "Inset (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "New path."
+        }
+      ],
+      "internal": false
+    },
+    "offsetPathMiter2D": {
+      "desc": "Parallel offset with mitered corners of an OPEN 2D polyline: one output point per vertex (paired rails stay aligned), z kept. Corners keep the true perpendicular width. The side is chosen ONCE for the whole path: away from (cx, cy), or toward it if inward.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Open polyline."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Offset distance (m)."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "Center x."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "Center y."
+        },
+        "z": {
+          "type": "number|nil",
+          "desc": "Imposed Z (inferred from code)."
+        },
+        "inward": {
+          "type": "boolean|nil",
+          "desc": "Offset toward the center."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Offset points."
+        }
+      ],
+      "internal": false
+    },
+    "offsetPathFromCenter2D": {
+      "desc": "Offsets a 2D polyline away from (cx, cy) along its local normal per vertex.",
+      "params": {
+        "path": {
+          "type": "table[]",
+          "desc": "Polyline."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "Center x."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "Center y."
+        },
+        "distM": {
+          "type": "number",
+          "desc": "Distance (m)."
+        },
+        "distArr": {
+          "type": "number[]|nil",
+          "desc": "Per-vertex distances (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Offset points."
+        }
+      ],
+      "internal": false
+    },
+    "multiPolygonCentroidXY": {
+      "desc": "Area-weighted centroid of one or more closed 2D rings ({x, y}). Returns cx, cy or nil.",
+      "params": {
+        "regions": {
+          "type": "table[]",
+          "desc": "Rings."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "cx."
+        },
+        {
+          "type": "number|nil",
+          "desc": "cy."
+        }
+      ],
+      "internal": false
+    },
+    "polylineCumLength3D": {
+      "desc": "Cumulative 3D lengths along a polyline.",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        }
+      },
+      "returns": [
+        {
+          "type": "number[]",
+          "desc": "cum[1..n]."
+        },
+        {
+          "type": "number",
+          "desc": "Total length."
+        }
+      ],
+      "internal": false
+    },
+    "polylineCumLength2D": {
+      "desc": "2D (XY only) cousin of polylineCumLength3D for plain {x, y} points: out[i] = distance from pts[1] to pts[i]. A reusable out array avoids allocations.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Polyline."
+        },
+        "out": {
+          "type": "number[]|nil",
+          "desc": "Reused array (cleared then filled)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number[]",
+          "desc": "out."
+        },
+        {
+          "type": "number",
+          "desc": "Total length."
+        }
+      ],
+      "internal": false
+    },
+    "sigMoved": {
+      "desc": "Has a shape signature (flat list of numbers and strings) moved since old: numbers by more than tolM, strings as soon as they differ.",
+      "params": {
+        "old": {
+          "type": "table|nil",
+          "desc": "Old signature."
+        },
+        "new": {
+          "type": "table",
+          "desc": "New signature."
+        },
+        "tolM": {
+          "type": "number",
+          "desc": "Numeric tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if it moved."
+        }
+      ],
+      "internal": false
+    },
+    "simplifyRDP": {
+      "desc": "Ramer-Douglas-Peucker simplification of a polyline (perpendicular distance measured in 3D).",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "tolM": {
+          "type": "number",
+          "desc": "Tolerance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "Simplified polyline."
+        }
+      ],
+      "internal": false
+    },
+    "chordify": {
+      "desc": "Reduces a tessellated curve to chords of about chord meters; flagged points (flags) are always kept, as are the ends.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Points."
+        },
+        "n": {
+          "type": "integer",
+          "desc": "Number of points."
+        },
+        "chord": {
+          "type": "number",
+          "desc": "Chord length (m)."
+        },
+        "flags": {
+          "type": "table|nil",
+          "desc": "Flags per point."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Kept points."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Corresponding flags."
+        }
+      ],
+      "internal": false
+    },
+    "weldShortSegments": {
+      "desc": "Welds in place consecutive nodes that are almost coincident (segments shorter than minLen).",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Modified nodes."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths, updated in parallel."
+        },
+        "minLen": {
+          "type": "number",
+          "desc": "Minimum length (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of kept nodes (inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "densifyByMaxSpacing": {
+      "desc": "Densifies a polyline so that no segment exceeds maxSpacing.",
+      "params": {
+        "points": {
+          "type": "table[]",
+          "desc": "Polyline."
+        },
+        "maxSpacing": {
+          "type": "number",
+          "desc": "Maximum spacing (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Densified polyline."
+        }
+      ],
+      "internal": false
+    },
+    "resampleUniformNodesWidths": {
+      "desc": "Resamples a polyline (nodes and widths) at a regular step.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Nodes."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        "spacing": {
+          "type": "number",
+          "desc": "Step (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "New nodes (the corresponding widths are also produced, inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "smoothClosedPolygonChaikin": {
+      "desc": "Chaikin corner cutting of a closed polygon of {x, y} points.",
+      "params": {
+        "poly": {
+          "type": "table[]",
+          "desc": "Polygon."
+        },
+        "iterations": {
+          "type": "integer",
+          "desc": "Number of iterations."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Smoothed polygon."
+        }
+      ],
+      "internal": false
+    },
+    "distSqPointSeg2D": {
+      "desc": "Squared distance from the point (px, py) to the FINITE segment AB (t clamped to the segment). For frequent proximity tests.",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "Point x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Point y."
+        },
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Squared distance."
+        }
+      ],
+      "internal": false
+    },
+    "segCrossParam2D": {
+      "desc": "Strict crossing of two open segments AB and CD: returns the parameter t on AB in (0,1), otherwise nil (parallel or crossing at an endpoint). Endpoints are excluded so that two strips that touch are not read as a fold.",
+      "params": {
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "C x."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "C y."
+        },
+        "dx": {
+          "type": "number",
+          "desc": "D x."
+        },
+        "dy": {
+          "type": "number",
+          "desc": "D y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "t on AB, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "pointInRing2D": {
+      "desc": "Point in a 2D polygon (ray casting, even-odd), independent of the ring's direction. The vertices are {x, y}.",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "Point x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Point y."
+        },
+        "ring": {
+          "type": "table[]",
+          "desc": "Ring."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Inside."
+        }
+      ],
+      "internal": false
+    },
+    "clipRingRect2D": {
+      "desc": "Clips a ring to the box x0..x1, y0..y1. A concave ring comes back as a single ring that runs along the edge of the box between its pieces, which covers the same area in the box.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Ring."
+        },
+        "x0": {
+          "type": "number",
+          "desc": "X min."
+        },
+        "x1": {
+          "type": "number",
+          "desc": "X max."
+        },
+        "y0": {
+          "type": "number",
+          "desc": "Y min."
+        },
+        "y1": {
+          "type": "number",
+          "desc": "Y max."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Clipped ring (may have fewer than 3 points)."
+        }
+      ],
+      "internal": false
+    },
+    "pointInTri2D": {
+      "desc": "Point in a 2D triangle (barycentric), in scalars for tight loops like ear clipping.",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "Point x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Point y."
+        },
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "C x."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "C y."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Inside."
+        }
+      ],
+      "internal": false
+    },
+    "triangulatePolygon2D": {
+      "desc": "Ear clipping triangulation of a simple 2D polygon (ring of {x, y}, either direction). The closing repeat is removed beforehand: a zero-length edge would block the clipping and cause the whole cap to be discarded.",
+      "params": {
+        "poly": {
+          "type": "table[]",
+          "desc": "Ring."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer[][]",
+          "desc": "Triplets of indices into the open ring (empty list on failure)."
+        }
+      ],
+      "internal": false
+    },
+    "ringSignedArea2": {
+      "desc": "Twice the signed area of a 2D ring of {x, y}; positive = counter-clockwise (x to the right, y up).",
+      "params": {
+        "ring": {
+          "type": "table[]",
+          "desc": "Ring."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "2 x signed area."
+        }
+      ],
+      "internal": false
+    },
+    "bridgeHoles2D": {
+      "desc": "Merges hole rings into the outer ring by bridge edges. count caps the number of holes taken.",
+      "params": {
+        "outer": {
+          "type": "table[]",
+          "desc": "Outer ring (set back to counter-clockwise)."
+        },
+        "holes": {
+          "type": "table[][]",
+          "desc": "Holes (set back to clockwise, bridges by increasing min-x)."
+        },
+        "count": {
+          "type": "integer|nil",
+          "desc": "Maximum number of holes taken."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Merged ring."
+        }
+      ],
+      "internal": false
+    },
+    "triangulateWithHoles2D": {
+      "desc": "Triangulates a possibly holed 2D polygon. If ear clipping fails with a bridging ring, drops the holes one by one rather than losing the whole cap.",
+      "params": {
+        "outer": {
+          "type": "table[]",
+          "desc": "Outer ring."
+        },
+        "holes": {
+          "type": "table[][]|nil",
+          "desc": "Holes."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Ring to which the triangles refer."
+        },
+        {
+          "type": "integer[][]",
+          "desc": "Triplets of indices."
+        }
+      ],
+      "internal": false
+    },
+    "outsetClosedRing2D": {
+      "desc": "Pushes a closed ring OUTWARD by a small distance, mitered corners.",
+      "params": {
+        "ring": {
+          "type": "table[]",
+          "desc": "Ring."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Enlarged ring."
+        }
+      ],
+      "internal": false
+    },
+    "outsetRingSides2D": {
+      "desc": "Like outsetClosedRing2D but only for the sides designated by move[i]; the others stay exactly on their line. A vertex between a moving side and a fixed side slides along the fixed side: no notch, vertex count unchanged.",
+      "params": {
+        "ring": {
+          "type": "table[]",
+          "desc": "Ring."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance (m)."
+        },
+        "move": {
+          "type": "table<integer, boolean>",
+          "desc": "Sides to move."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Ring."
+        }
+      ],
+      "internal": false
+    },
+    "insetClosedRing2D": {
+      "desc": "Shrinks a closed polygon of {x, y} inward by at most dist, along the average normal of the edges of each vertex (true local inward direction, correct for concave rings).",
+      "params": {
+        "ring": {
+          "type": "table[]",
+          "desc": "Ring."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Shrunk ring."
+        }
+      ],
+      "internal": false
+    },
+    "splitPolylineByBlocked": {
+      "desc": "Cuts a 2D polyline into stretches that stay outside a blocked region.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Polyline {x, y}."
+        },
+        "isBlocked": {
+          "type": "function",
+          "desc": "isBlocked(x, y) -> boolean."
+        },
+        "stepM": {
+          "type": "number|nil",
+          "desc": "Test step (m, default 1.0 if <= 0.05)."
+        },
+        "minKeepM": {
+          "type": "number|nil",
+          "desc": "Minimum length of a kept stretch (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[][]",
+          "desc": "Stretches."
+        }
+      ],
+      "internal": false
+    },
+    "polylineZAtArcFromTip": {
+      "desc": "Z of the first sample at arc distance dist from the start or end tip.",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "cum": {
+          "type": "number[]",
+          "desc": "Cumulative lengths."
+        },
+        "total": {
+          "type": "number",
+          "desc": "Total length."
+        },
+        "fromStart": {
+          "type": "boolean",
+          "desc": "Measure from the start."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Z."
+        }
+      ],
+      "internal": false
+    },
+    "tipOutwardXY": {
+      "desc": "Outward unit XY direction beyond an end (away from the polyline). Walks minWalkM along the chain so that a short folded-back first segment does not reverse the aim.",
+      "params": {
+        "pts": {
+          "type": "table[]",
+          "desc": "Polyline."
+        },
+        "fromStart": {
+          "type": "boolean",
+          "desc": "Start or end tip."
+        },
+        "minWalkM": {
+          "type": "number",
+          "desc": "Minimum walked distance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Direction x."
+        },
+        {
+          "type": "number",
+          "desc": "Direction y."
+        }
+      ],
+      "internal": false
+    },
+    "angleBetweenVecsNorm": {
+      "desc": "Small angle between two unit vectors (rad).",
+      "params": {
+        "a": {
+          "type": "vec3",
+          "desc": "Unit vector."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "Unit vector."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Angle (rad)."
+        }
+      ],
+      "internal": false
+    },
+    "angleBetweenVecs": {
+      "desc": "Small angle between two vectors of arbitrary length (rad).",
+      "params": {
+        "a": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "Vector."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Angle (rad)."
+        }
+      ],
+      "internal": false
+    },
+    "signedAngleBetweenVecs": {
+      "desc": "Signed angle between two vectors around an axis, assuming the vectors are in the plane of rotation.",
+      "params": {
+        "a": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "b": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "axis": {
+          "type": "vec3",
+          "desc": "Axis."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Signed angle (rad)."
+        }
+      ],
+      "internal": false
+    },
+    "signedAngleAroundAxis": {
+      "desc": "Signed angle between two vectors around an axis, after projection onto the plane of rotation. Returned in DEGREES (unlike signedAngleBetweenVecs).",
+      "params": {
+        "fromVec": {
+          "type": "vec3",
+          "desc": "Start vector."
+        },
+        "toVec": {
+          "type": "vec3",
+          "desc": "End vector."
+        },
+        "axis": {
+          "type": "vec3",
+          "desc": "Axis."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Signed angle (degrees)."
+        }
+      ],
+      "internal": false
+    },
+    "quadUV": {
+      "desc": "Inverse bilinear in the XY plane: the (u, v) such that p = lerp(lerp(q1, q2, u), lerp(q3, q4, u), v), or nil if p is outside the quad. u runs from q1 toward q2, v from q1 toward q3.",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "Point x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Point y."
+        },
+        "q1": {
+          "type": "table",
+          "desc": "Corner 1."
+        },
+        "q2": {
+          "type": "table",
+          "desc": "Corner 2."
+        },
+        "q3": {
+          "type": "table",
+          "desc": "Corner 3."
+        },
+        "q4": {
+          "type": "table",
+          "desc": "Corner 4."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "u."
+        },
+        {
+          "type": "number|nil",
+          "desc": "v."
+        }
+      ],
+      "internal": false
+    },
+    "intersectsUpQuadBarycentric": {
+      "desc": "Intersects a point (x, y) with a quad and returns the interpolated height there, or false if outside the quad.",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "q": {
+          "type": "table",
+          "desc": "Quad: 4 vec3 vertices."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|boolean",
+          "desc": "Height or false."
+        }
+      ],
+      "internal": false
+    },
+    "pointInQuadBarycentric": {
+      "desc": "Determines whether a point is in a quad (in XY).",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "q": {
+          "type": "table",
+          "desc": "Quad: 4 vertices."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Inside."
+        }
+      ],
+      "internal": false
+    },
+    "computeSourcesAABB": {
+      "desc": "Bounding box (XY) of the given sources.",
+      "params": {
+        "sources": {
+          "type": "table[]",
+          "desc": "Sources (points or splines, inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ xMin, xMax, yMin, yMax }."
+        }
+      ],
+      "internal": false
+    },
+    "getAllQuadrilaterals": {
+      "desc": "Builds the quadrilaterals of the sources, with lateral inflation (without longitudinal stretching).",
+      "params": {
+        "sources": {
+          "type": "table[]",
+          "desc": "Spline-type sources."
+        },
+        "margin": {
+          "type": "number",
+          "desc": "Lateral margin (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Quads."
+        }
+      ],
+      "internal": false
+    },
+    "populateTreeQuads": {
+      "desc": "Creates and fills a kd-tree containing the given quads.",
+      "params": {
+        "quads": {
+          "type": "table[]",
+          "desc": "Quads."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "kdtreebox2d tree."
+        }
+      ],
+      "internal": false
+    },
+    "splitSplineGeometry": {
+      "desc": "Cuts a spline geometry at the given node index (the two halves are moved 2 m apart at the cut point). corners (optional) is an array of per-node overrides, kept so that the engineering tools keep their per-turn radii.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Nodes."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        "nmls": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "splitNodeIdx": {
+          "type": "integer",
+          "desc": "Cut index."
+        },
+        "corners": {
+          "type": "table|nil",
+          "desc": "Turn overrides aligned with the nodes."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "nodes1 (nil if invalid index)."
+        },
+        {
+          "type": "table|nil",
+          "desc": "widths1."
+        },
+        {
+          "type": "table|nil",
+          "desc": "nmls1."
+        },
+        {
+          "type": "table|nil",
+          "desc": "nodes2."
+        },
+        {
+          "type": "table|nil",
+          "desc": "widths2."
+        },
+        {
+          "type": "table|nil",
+          "desc": "nmls2."
+        },
+        {
+          "type": "table|nil",
+          "desc": "corners1."
+        },
+        {
+          "type": "table|nil",
+          "desc": "corners2."
+        }
+      ],
+      "internal": false
+    },
+    "splitLoopSplineGeometry": {
+      "desc": "Cuts a looped spline at the given index and returns the reordered geometry. corners is returned as the 4th value.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Nodes."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        "nmls": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "splitNodeIdx": {
+          "type": "integer",
+          "desc": "Cut index."
+        },
+        "corners": {
+          "type": "table|nil",
+          "desc": "Turn overrides."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "nodesNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "widthsNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "nmlsNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "cornersNew."
+        }
+      ],
+      "internal": false
+    },
+    "joinSplineGeometry": {
+      "desc": "Joins two spline geometries at the given node indices. Returns nil if the indices are invalid.",
+      "params": {
+        "n1": {
+          "type": "vec3[]",
+          "desc": "Nodes 1."
+        },
+        "w1": {
+          "type": "number[]",
+          "desc": "Widths 1."
+        },
+        "nm1": {
+          "type": "vec3[]",
+          "desc": "Normals 1."
+        },
+        "nodeIdx1": {
+          "type": "integer",
+          "desc": "Junction index 1."
+        },
+        "n2": {
+          "type": "vec3[]",
+          "desc": "Nodes 2."
+        },
+        "w2": {
+          "type": "number[]",
+          "desc": "Widths 2."
+        },
+        "nm2": {
+          "type": "vec3[]",
+          "desc": "Normals 2."
+        },
+        "nodeIdx2": {
+          "type": "integer",
+          "desc": "Junction index 2."
+        },
+        "c1": {
+          "type": "table|nil",
+          "desc": "Turn overrides 1."
+        },
+        "c2": {
+          "type": "table|nil",
+          "desc": "Overrides 2."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "nodesNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "widthsNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "nmlsNew."
+        },
+        {
+          "type": "table|nil",
+          "desc": "cornersNew."
+        }
+      ],
+      "internal": false
+    },
+    "flipSplineDirection": {
+      "desc": "Reverses the direction of a spline in place (nodes, normals, corners) and marks spline.isDirty.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "closestRibbonSegPointToPoint": {
+      "desc": "Closest point, on a given ribbon segment, to a given point.",
+      "params": {
+        "segIdx": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "ribbon": {
+          "type": "table",
+          "desc": "Ribbon."
+        },
+        "p": {
+          "type": "vec3",
+          "desc": "Point."
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Closest point (nil, nil if unavailable)."
+        },
+        {
+          "type": "number|nil",
+          "desc": "Squared distance."
+        }
+      ],
+      "internal": false
+    },
+    "getNodeSpansInsidePolygon": {
+      "desc": "Given a polyline and a polygon, returns the runs of consecutive indices that are in the polygon.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Polyline."
+        },
+        "polygon": {
+          "type": "table[]",
+          "desc": "Polygon."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Runs of indices."
+        }
+      ],
+      "internal": false
+    },
+    "projectPointToSpline": {
+      "desc": "Projects a point onto a spline. Returns nil if outside the segment bounds.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Point."
+        },
+        "spline": {
+          "type": "table",
+          "desc": "Spline."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Closest projected point."
+        },
+        {
+          "type": "number|nil",
+          "desc": "s in [0,1]."
+        },
+        {
+          "type": "number|nil",
+          "desc": "Lateral t in [-inf, inf]."
+        }
+      ],
+      "internal": false
+    },
+    "sampleSpline": {
+      "desc": "Samples a polyline at true arc length to compute positions and Frenet frame at regular intervals. No effect if spacing is not > 0.",
+      "params": {
+        "divPoints": {
+          "type": "vec3[]",
+          "desc": "Division points."
+        },
+        "tangents": {
+          "type": "vec3[]",
+          "desc": "Tangents."
+        },
+        "normals": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "spacing": {
+          "type": "number",
+          "desc": "Step (m)."
+        },
+        "outPosns": {
+          "type": "vec3[]",
+          "desc": "Positions output (cleared)."
+        },
+        "outTans": {
+          "type": "vec3[]",
+          "desc": "Tangents output."
+        },
+        "outNormals": {
+          "type": "vec3[]",
+          "desc": "Normals output."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "outPosns."
+        },
+        {
+          "type": "vec3[]",
+          "desc": "outTans."
+        },
+        {
+          "type": "vec3[]",
+          "desc": "outNormals."
+        }
+      ],
+      "internal": false
+    },
+    "sampleSplineEvenFit": {
+      "desc": "Sampler with adjusted distribution for discrete objects (lamp posts, bollards): the step is adjusted so that the total length is a whole number of intervals.",
+      "params": {
+        "divPoints": {
+          "type": "vec3[]",
+          "desc": "Division points."
+        },
+        "tangents": {
+          "type": "vec3[]",
+          "desc": "Tangents."
+        },
+        "normals": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "targetSpacing": {
+          "type": "number",
+          "desc": "Target step (m, > 0)."
+        },
+        "isLoop": {
+          "type": "boolean",
+          "desc": "Looped spline."
+        },
+        "outPosns": {
+          "type": "vec3[]",
+          "desc": "Positions output."
+        },
+        "outTans": {
+          "type": "vec3[]",
+          "desc": "Tangents output."
+        },
+        "outNormals": {
+          "type": "vec3[]",
+          "desc": "Normals output."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "ribbonUpFromAlong": {
+      "desc": "Up vector of the road ribbon for a unit along direction: up perpendicular to along, roll taken from upRef. prevAcross keeps the lateral sign continuous along a series of placements.",
+      "params": {
+        "along": {
+          "type": "vec3",
+          "desc": "Unit direction."
+        },
+        "upRef": {
+          "type": "vec3",
+          "desc": "Reference up."
+        },
+        "outUp": {
+          "type": "vec3",
+          "desc": "Receives the up."
+        },
+        "prevAcross": {
+          "type": "vec3|nil",
+          "desc": "Previous lateral vector."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "ribbonIntervalFrame": {
+      "desc": "Mid-interval frame for rigid kit panels on a sloped or banked edge (fences, guardrails).",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p2": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "t1": {
+          "type": "vec3",
+          "desc": "Start tangent."
+        },
+        "t2": {
+          "type": "vec3",
+          "desc": "End tangent."
+        },
+        "n1": {
+          "type": "vec3",
+          "desc": "Start normal."
+        },
+        "n2": {
+          "type": "vec3",
+          "desc": "End normal."
+        },
+        "outPos": {
+          "type": "vec3",
+          "desc": "Receives the position."
+        },
+        "outTan": {
+          "type": "vec3",
+          "desc": "Receives the tangent."
+        },
+        "outUp": {
+          "type": "vec3",
+          "desc": "Receives the up."
+        },
+        "prevAcross": {
+          "type": "vec3|nil",
+          "desc": "Previous lateral."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "sampleSplineAdaptive": {
+      "desc": "Adaptive sampling along a spline: computes positions, Frenet frame and scales per meshLength step; the scale (minimum 0.01) depends on the curvature (sensitivity kappaSensitivity = 150). No effect if meshLength is not > 0.",
+      "params": {
+        "divPoints": {
+          "type": "vec3[]",
+          "desc": "Division points."
+        },
+        "tangents": {
+          "type": "vec3[]",
+          "desc": "Tangents."
+        },
+        "normals": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "meshLength": {
+          "type": "number",
+          "desc": "Nominal mesh length (m)."
+        },
+        "outPosns": {
+          "type": "vec3[]",
+          "desc": "Positions output."
+        },
+        "outTans": {
+          "type": "vec3[]",
+          "desc": "Tangents output."
+        },
+        "outNormals": {
+          "type": "vec3[]",
+          "desc": "Normals output."
+        },
+        "outScales": {
+          "type": "number[]",
+          "desc": "Scales output (minimum 0.01)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "outPosns."
+        },
+        {
+          "type": "vec3[]",
+          "desc": "outTans."
+        },
+        {
+          "type": "vec3[]",
+          "desc": "outNormals."
+        },
+        {
+          "type": "number[]",
+          "desc": "outScales."
+        }
+      ],
+      "internal": false
+    },
+    "translateSpline": {
+      "desc": "Translates a polyline by t meters along the binormal (lateral direction).",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        "binormals": {
+          "type": "vec3[]",
+          "desc": "Binormals."
+        },
+        "t": {
+          "type": "number",
+          "desc": "Offset (m)."
+        },
+        "out": {
+          "type": "table",
+          "desc": "Output (cleared) of vec3."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "curvatureToBankAngle": {
+      "desc": "Converts a curvature into a banking angle (rad). maxDeg (cap on the tightest turns, default 15) and tuning (curvature at which the cap is reached, default 500) are optional overrides.",
+      "params": {
+        "curv": {
+          "type": "number",
+          "desc": "Curvature."
+        },
+        "bankStrength": {
+          "type": "number",
+          "desc": "Banking intensity."
+        },
+        "maxDeg": {
+          "type": "number|nil",
+          "desc": "Cap (degrees)."
+        },
+        "tuning": {
+          "type": "number|nil",
+          "desc": "Saturation setting."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Banking angle (rad)."
+        }
+      ],
+      "internal": false
+    },
+    "applyBankFraction": {
+      "desc": "Rolls the frame per station of a spline according to a READY-MADE banking fraction (bankT[i] in [-1, 1], + = left curve), peakRad being the angle reached by a full-amplitude station. The caller handles the curvature -> fraction mapping and the arc-length blending (otherwise the banking becomes a square wave).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "bankT": {
+          "type": "number[]",
+          "desc": "Banking fraction per station."
+        },
+        "peakRad": {
+          "type": "number",
+          "desc": "Full-amplitude angle (rad)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "computeRandomJitterQuat_ZOnly": {
+      "desc": "Random variation quaternion around Z only.",
+      "params": {
+        "jitter": {
+          "type": "number",
+          "desc": "Amplitude."
+        },
+        "nmlVec": {
+          "type": "vec3",
+          "desc": "Normal."
+        },
+        "outQuat": {
+          "type": "quat",
+          "desc": "Receives the result."
+        }
+      },
+      "returns": [
+        {
+          "type": "quat",
+          "desc": "outQuat."
+        }
+      ],
+      "internal": false
+    },
+    "computeRandomJitterQuat": {
+      "desc": "Random variation quaternion, per component.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "tgt": {
+          "type": "vec3",
+          "desc": "Tangent."
+        },
+        "rightVec": {
+          "type": "vec3",
+          "desc": "Right vector."
+        },
+        "nmlVec": {
+          "type": "vec3",
+          "desc": "Normal."
+        },
+        "outQuat": {
+          "type": "quat",
+          "desc": "Receives the result."
+        }
+      },
+      "returns": [
+        {
+          "type": "quat",
+          "desc": "outQuat."
+        }
+      ],
+      "internal": false
+    },
+    "computeRandomJitterQuatFromFreedomAxes": {
+      "desc": "Random variation quaternion based on the joint's freedom axes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "freedomAxes": {
+          "type": "table",
+          "desc": "Freedom axes."
+        },
+        "outQuat": {
+          "type": "quat",
+          "desc": "Receives the result."
+        }
+      },
+      "returns": [
+        {
+          "type": "quat",
+          "desc": "outQuat."
+        }
+      ],
+      "internal": false
+    },
+    "updateRibPointsFree": {
+      "desc": "Recomputes the rib points of a spline in free 3D. No effect below 2 nodes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateRibPointsRaycast": {
+      "desc": "Recomputes the rib points of a spline by vertical raycast to the nearest surface below. No effect below 2 nodes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateBarPoints": {
+      "desc": "Updates the speed bar points of a spline; fills spline.vels and spline.velLimits.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "isBarsLimits": {
+          "type": "boolean",
+          "desc": "Bars for speed limits (true) or speeds (false)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateBarPointsGraph": {
+      "desc": "Updates the bar points for a navigation graph path; fills spline.vels and spline.velLimits.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "graphData": {
+          "type": "table",
+          "desc": "Navigation graph data."
+        },
+        "isBarsLimit": {
+          "type": "boolean",
+          "desc": "Use velLimits (true) or vels (false) for the bar height."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getScanlineSpans": {
+      "desc": "Computes the scanline spans of a polygon on the Y axis, in terrain grid space. Stores the results in spansXMin, spansXMax and spansY.",
+      "params": {
+        "gMinY": {
+          "type": "integer",
+          "desc": "Minimum grid row."
+        },
+        "gMaxY": {
+          "type": "integer",
+          "desc": "Maximum grid row."
+        },
+        "te": {
+          "type": "userdata",
+          "desc": "Terrain editor (gridToWorldByPoint2I)."
+        },
+        "tb": {
+          "type": "userdata",
+          "desc": "Terrain block."
+        },
+        "polygon": {
+          "type": "table[]",
+          "desc": "Polygon in world."
+        },
+        "spansXMin": {
+          "type": "table",
+          "desc": "Output, cleared."
+        },
+        "spansXMax": {
+          "type": "table",
+          "desc": "Output."
+        },
+        "spansY": {
+          "type": "table",
+          "desc": "Output."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "computeSDF": {
+      "desc": "Computes the signed distance field (SDF) of a mask (2D array, 0 = inside).",
+      "params": {
+        "mask": {
+          "type": "number[][]",
+          "desc": "Mask mask[y][x]."
+        }
+      },
+      "returns": [
+        {
+          "type": "number[][]",
+          "desc": "Distance field."
+        }
+      ],
+      "internal": false
+    },
+    "catmullRomCentripetalFast": {
+      "desc": "Fast, allocation-free version of catmullRomCentripetal. If outVec is provided, writes into it and returns it; otherwise creates a vec3.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Control point."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "Control point."
+        },
+        "p2": {
+          "type": "vec3",
+          "desc": "Control point."
+        },
+        "p3": {
+          "type": "vec3",
+          "desc": "Control point."
+        },
+        "t": {
+          "type": "number",
+          "desc": "Parameter."
+        },
+        "s": {
+          "type": "number",
+          "desc": "Tension/knots parameter (inferred from code)."
+        },
+        "outVec": {
+          "type": "vec3|nil",
+          "desc": "Optional output."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Interpolated point."
+        }
+      ],
+      "internal": false
+    },
+    "isMouseOverSpline": {
+      "desc": "Tests whether the mouse hovers the spline (to insert a node or hover). Uses the closest camera-ray / axis approach, so elevated roads work. maxDistSq: squared tolerance (math.huge to get the closest point unconditionally).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "maxDistSq": {
+          "type": "number|nil",
+          "desc": "Squared ray-axis tolerance (default 1)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Hover."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Segment index."
+        },
+        {
+          "type": "vec3|nil",
+          "desc": "Point on the spline."
+        }
+      ],
+      "internal": false
+    },
+    "catmullRomNodesOnly": {
+      "desc": "Interpolates the given points with Catmull-Rom.",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        "gran": {
+          "type": "integer",
+          "desc": "Granularity (subdivisions per segment)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "Interpolated points."
+        }
+      ],
+      "internal": false
+    },
+    "catmullRomNodesWidthsOnly": {
+      "desc": "Interpolates points and widths with Catmull-Rom (a single array of nodes).",
+      "params": {
+        "nodes": {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        "gran": {
+          "type": "integer",
+          "desc": "Granularity."
+        },
+        "isLoop": {
+          "type": "boolean|nil",
+          "desc": "Loop."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        {
+          "type": "number[]",
+          "desc": "Widths."
+        }
+      ],
+      "internal": false
+    },
+    "catmullRomNodesWidthsVelVelLimits": {
+      "desc": "Interpolates points, widths, speeds and speed limits of a spline with Catmull-Rom (a single array of nodes).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline with nodes, widths, vels, velLimits."
+        },
+        "gran": {
+          "type": "integer",
+          "desc": "Granularity."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        {
+          "type": "number[]",
+          "desc": "Speeds."
+        },
+        {
+          "type": "number[]",
+          "desc": "Speed limits."
+        }
+      ],
+      "internal": false
+    },
+    "computeFrenetFrame": {
+      "desc": "Computes the local Frenet frame at each division point (tangents, binormals, normals). Zero-length segments must not be normalized (otherwise NaN binormals and infinite DecalRoad nodes).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "catmullRomRaycast": {
+      "desc": "Interpolates the nodes and widths of a spline with standard Catmull-Rom to produce its secondary geometry; points are placed by raycast onto the surface below. The data is stored in the spline (divPoints, divWidths, normals, discMap).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "minNumDivIn": {
+          "type": "integer|nil",
+          "desc": "Minimum number of divisions per segment (default 10)."
+        },
+        "minSpacing": {
+          "type": "number|nil",
+          "desc": "Minimum spacing between points (m)."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray starting elevation (m); default spline.rayRaise."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "catmullRomConformToTerrain": {
+      "desc": "Like catmullRomRaycast but the points are conformed to the terrain. Falls back to catmullRomRaycast if there is no terrain block.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "minNumDivIn": {
+          "type": "integer|nil",
+          "desc": "Minimum divisions per segment."
+        },
+        "minSpacing": {
+          "type": "number|nil",
+          "desc": "Minimum spacing (m)."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray starting elevation (m)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "catmullRomFree": {
+      "desc": "Interpolates nodes and widths with standard Catmull-Rom (centripetal XY; Z by Steffen for a ground road, smooth Catmull-Rom for an elevated deck if deckZ). The data is stored in the spline.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "minNumDivIn": {
+          "type": "integer|nil",
+          "desc": "Minimum divisions per segment (default 10)."
+        },
+        "deckZ": {
+          "type": "boolean|nil",
+          "desc": "Elevated deck: Z smoothed by Catmull-Rom."
+        },
+        "maxSpacingIn": {
+          "type": "number|nil",
+          "desc": "Maximum spacing between divisions (default 20 m)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "catmullRomFreeWithBanking": {
+      "desc": "Like catmullRomFree with automatic banking and blending.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        },
+        "minNumDivIn": {
+          "type": "integer|nil",
+          "desc": "Minimum divisions."
+        },
+        "bankStrength": {
+          "type": "number",
+          "desc": "Banking intensity."
+        },
+        "maxDegIn": {
+          "type": "number|nil",
+          "desc": "Maximum banking (degrees, default 15)."
+        },
+        "tuningIn": {
+          "type": "number|nil",
+          "desc": "Saturation setting (default 500)."
+        },
+        "deckZ": {
+          "type": "boolean|nil",
+          "desc": "Elevated deck."
+        },
+        "maxSpacingIn": {
+          "type": "number|nil",
+          "desc": "Maximum spacing."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "computeGraphPathFromNodes": {
+      "desc": "Computes the graph path from the nodes and fills the spline geometry (divPoints, divWidths, normals). No effect if there are not enough nodes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (nodes, widths, nmls, divPoints, divWidths, normals, tangents, binormals, discMap, isLoop...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "perpDistPointSeg2D": {
+      "desc": "Perpendicular distance from the point (px, py) to the segment (ax, ay)->(bx, by) in XY. Degenerate segment: distance to A. Mind the argument order: the segment points first.",
+      "params": {
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        },
+        "px": {
+          "type": "number",
+          "desc": "Point x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Point y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance (m)."
+        }
+      ],
+      "internal": false
+    },
+    "cross2": {
+      "desc": "2D scalar cross product of (ax, ay) and (bx, by), on plain components (without allocating a vec3 or a table).",
+      "params": {
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "ax*by - ay*bx."
+        }
+      ],
+      "internal": false
+    },
+    "dot2": {
+      "desc": "2D dot product on plain components.",
+      "params": {
+        "ax": {
+          "type": "number",
+          "desc": "A x."
+        },
+        "ay": {
+          "type": "number",
+          "desc": "A y."
+        },
+        "bx": {
+          "type": "number",
+          "desc": "B x."
+        },
+        "by": {
+          "type": "number",
+          "desc": "B y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "ax*bx + ay*by."
+        }
+      ],
+      "internal": false
+    },
+    "normalize2": {
+      "desc": "Normalizes a 2D vector (x, y).",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Normalized x."
+        },
+        {
+          "type": "number",
+          "desc": "Normalized y."
+        }
+      ],
+      "internal": false
+    },
+    "cornerAxis": {
+      "desc": "Direction taken by a post, pillar or bollard PLACED ON A CORNER, from the entry and exit direction: the axis is rotated by half the turn reduced modulo period (default pi/2). Ties go to the smaller turn so that left and right corners mirror each other.",
+      "params": {
+        "ix": {
+          "type": "number",
+          "desc": "Entry direction x."
+        },
+        "iy": {
+          "type": "number",
+          "desc": "Entry direction y."
+        },
+        "ox": {
+          "type": "number",
+          "desc": "Exit direction x."
+        },
+        "oy": {
+          "type": "number",
+          "desc": "Exit direction y."
+        },
+        "period": {
+          "type": "number|nil",
+          "desc": "Symmetry period of the post (rad, default pi/2)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "cos of the axis."
+        },
+        {
+          "type": "number",
+          "desc": "sin of the axis."
+        }
+      ],
+      "internal": false
+    },
+    "lineIntersect2D": {
+      "desc": "Intersection of two INFINITE lines P+s*D and Q+s*E; returns ix, iy or nil if parallel.",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "P x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "P y."
+        },
+        "dx": {
+          "type": "number",
+          "desc": "D x."
+        },
+        "dy": {
+          "type": "number",
+          "desc": "D y."
+        },
+        "qx": {
+          "type": "number",
+          "desc": "Q x."
+        },
+        "qy": {
+          "type": "number",
+          "desc": "Q y."
+        },
+        "ex": {
+          "type": "number",
+          "desc": "E x."
+        },
+        "ey": {
+          "type": "number",
+          "desc": "E y."
+        },
+        "eps": {
+          "type": "number|nil",
+          "desc": "Parallelism tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "ix."
+        },
+        {
+          "type": "number|nil",
+          "desc": "iy."
+        }
+      ],
+      "internal": false
+    },
+    "rayIntersect2D": {
+      "desc": "Intersection of two RAYS (forward only) P+s*D and Q+u*E; returns ix, iy or nil (parallel or point behind one of the rays).",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "P x."
+        },
+        "py": {
+          "type": "number",
+          "desc": "P y."
+        },
+        "dx": {
+          "type": "number",
+          "desc": "D x."
+        },
+        "dy": {
+          "type": "number",
+          "desc": "D y."
+        },
+        "qx": {
+          "type": "number",
+          "desc": "Q x."
+        },
+        "qy": {
+          "type": "number",
+          "desc": "Q y."
+        },
+        "ex": {
+          "type": "number",
+          "desc": "E x."
+        },
+        "ey": {
+          "type": "number",
+          "desc": "E y."
+        },
+        "eps": {
+          "type": "number|nil",
+          "desc": "Tolerance."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "ix."
+        },
+        {
+          "type": "number|nil",
+          "desc": "iy."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

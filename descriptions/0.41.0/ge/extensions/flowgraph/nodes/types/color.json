@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/types/color.lua",
+  "module": "Node \"Color\" (provider). Provides a color (RGBA table {r,g,b,a}, with 4 extra PBR values at indices 5-8 in custom mode) on the color pin. Modes: 'custom' (picker in the editor) or 'from Pin' (pins r, g, b, a of type number).",
+  "notes": [
+    "In 'from Pin' mode, the output is {r,g,b,a} without the PBR values."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "clr = {1,1,1,1}, mode = 'custom', modes = {'custom','from Pin'}.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Mode choice, creation/deletion of the r/g/b/a pins and color picker (editor.uiColorEdit8).",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the node's state in the given table.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores clr (padded to 8 values) and mode.",
+          "params": {
+            "nodeData": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes the color (from the pins in 'from Pin' mode, otherwise clr).",
+          "internal": false
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        },
+        "createColorPins": {
+          "desc": "Creates the number input pins r, g, b, a.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

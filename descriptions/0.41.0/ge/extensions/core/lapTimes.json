@@ -1,0 +1,168 @@
+{
+  "path": "lua/ge/extensions/core/lapTimes.lua",
+  "module": "GE extension `core_lapTimes`: prepares for the UI (lap times app) the timers of a \"race\" race system race: current time, current lap and segment, history of laps and segments, best times, gaps to the previous/best. It is fed by the update*FromRace(race, playerId) functions called by the race engine, stores the results in four tables (fast, slow, static, placements) and sends them to the UI in onUpdate as guihooks streams `lapTimes_fast`, `lapTimes_slow`, `lapTimes_static`, `lapTimes_placement`.",
+  "notes": [
+    "Status: 'stopped', 'started', 'paused', 'complete' (inferred from race.suspended, race.started, state.complete in updateSlowFromRace).",
+    "Time format: formatTime(s) gives 'MM:SS.mmm' (minutes on at least 2 digits, milliseconds truncated); with addSign true, a '+' or '-' is added (gaps). getDiffFlavor returns 'worse' (>0, slower), 'better' (<0), 'same' (=0); in the streams the values without a gap have the flavor 'default'.",
+    "Data read from race: race.time, race.suspended, race.started, race.lapCount, race.path.pathnodes.sorted (segments), race.path.config.closed, race.states[playerId] with startTime, endTime, complete, currentLap (0-based), currentTimes[] (segments of the current lap), historicTimes[] (finished laps: lap, beginTime, endTime, duration, segmentTimes[]). Times are in seconds.",
+    "Fast stream: currentTime (from state.startTime), currentLapTime, currentSegmentTime and their *Formatted versions. Slow stream: status, currentLap/currentSegment (1-based), bestLapTimeFormatted, bestLapIndex, bestSegmentTimesFormatted, lapTimes, segmentTimes, combinedTimes. Static stream: totalLaps, totalSegments, closedCircuit. Placement stream: placements, order (left empty).",
+    "A lap/segment is only marked 'best' if several laps/instances exist to compare.",
+    "Inconsistencies: the fields currentLapDiffToBest*, currentLapDiffToPrevious*, currentSegmentDiffTo* of the fast stream are always set to nil (never computed); updatePlacementFromRace builds nothing (TODO in the code); the circuit closure configuration is not read at the same place depending on the path: onRaceStart(meta) reads meta.pathConfig.isClosed, newRaceStart and updateStaticFromRace read race.path.config.closed; the automatic function list reports onRaceStart(), but it is an empty non-exported local function defined at the end of the file (as are onRaceWaypointReached and onRaceResult): the real M.onRaceStart is the one that takes meta; the playerId parameter of updateStaticFromRace and updatePlacementFromRace is unused."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Resets the whole state (status 'stopped', laps, segments, best times, stream tables) and requests a full send of the four streams to the UI.",
+      "params": {},
+      "returns": []
+    },
+    "formatTime": {
+      "desc": "Formats a time in seconds as MM:SS.mmm; with addSign, prefixes '+' (>= 0) or '-' for gaps.",
+      "params": {
+        "timeInSeconds": {
+          "type": "number|nil",
+          "desc": "Time in seconds (negative accepted with addSign)."
+        },
+        "addSign": {
+          "type": "boolean|nil",
+          "desc": "true = adds the sign."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Formatted text; nil if timeInSeconds is nil."
+        }
+      ]
+    },
+    "getDiffFlavor": {
+      "desc": "Qualifies a time gap for display.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Gap in seconds (positive = slower)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'worse', 'better' or 'same'."
+        }
+      ]
+    },
+    "setConfiguration": {
+      "desc": "Updates totalLaps, totalSegments and closedCircuit for the fields present in config.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "{totalLaps?, totalSegments?, closedCircuit?}."
+        }
+      },
+      "returns": []
+    },
+    "onRaceStart": {
+      "desc": "Starts tracking a race: calls initialize then reads the number of laps and segments from meta, sets the status to 'started' and requests the sending of the four streams. No effect if meta is nil.",
+      "params": {
+        "meta": {
+          "type": "table",
+          "desc": "{totalLaps, totalSegments, pathConfig = {isClosed}}."
+        }
+      },
+      "returns": []
+    },
+    "onRaceStop": {
+      "desc": "Sets the status to 'stopped' and requests the sending of the four streams.",
+      "params": {},
+      "returns": []
+    },
+    "newRaceStart": {
+      "desc": "New race system hook: configures totalLaps, totalSegments (number of sorted pathnodes) and closedCircuit from the race object.",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object (lapCount, path.pathnodes.sorted, path.config.closed)."
+        }
+      },
+      "returns": []
+    },
+    "newRaceStop": {
+      "desc": "New race system hook: calls onRaceStop.",
+      "params": {},
+      "returns": []
+    },
+    "updateFastFromRace": {
+      "desc": "Computes the fast values for a player: time since start, current lap and segment duration (with the end time frozen when the race is finished) and prepares the fast stream.",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object."
+        },
+        "playerId": {
+          "type": "integer",
+          "desc": "Key of race.states."
+        }
+      },
+      "returns": []
+    },
+    "updateSlowFromRace": {
+      "desc": "Recomputes the history for a player: status, current lap/segment, best lap, best segments by index, diffs, lapTimes/segmentTimes/combinedTimes lists and prepares the slow stream.",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object."
+        },
+        "playerId": {
+          "type": "integer",
+          "desc": "Key of race.states."
+        }
+      },
+      "returns": []
+    },
+    "updateStaticFromRace": {
+      "desc": "Updates the static values (number of laps, number of segments, closed circuit) from the race and prepares the static stream.",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object."
+        },
+        "playerId": {
+          "type": "integer",
+          "desc": "Not used."
+        }
+      },
+      "returns": []
+    },
+    "updatePlacementFromRace": {
+      "desc": "Clears and prepares the placements stream (empty: feature not implemented, TODO in the code).",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object."
+        },
+        "playerId": {
+          "type": "integer",
+          "desc": "Not used."
+        }
+      },
+      "returns": []
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: sends to the UI (guihooks.queueStream) the streams marked as to be sent then clears the flags.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

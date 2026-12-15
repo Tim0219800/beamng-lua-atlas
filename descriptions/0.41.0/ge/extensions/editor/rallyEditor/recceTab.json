@@ -1,0 +1,96 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/recceTab.lua",
+  "module": "\"Recce\" tab of the rally editor. It loads the mission's recce recording (driveline + \"cuts\", via gameplay/rally/recce), displays the number of points and the length of the driveline, lets you downsample it (straightness threshold between 0.98 and 1.0) and import one pacenote per cut into the notebook. Can draw the driveline's timestamp labels in 3D. The module returns a class C constructor.",
+  "notes": [
+    "No exported function: you get an instance with require(...)(rallyEditor).",
+    "The closer the straightness threshold is to 1, the more points are kept (UI tooltip).",
+    "In drawSectionV3, self.originalDrivelineSize and self.recce.driveline are used without a check if refresh() failed: possible error in that case."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Recce tab instance (windowDescription = 'Recce').",
+      "functions": {
+        "init": {
+          "desc": "Constructor: stores rallyEditor; recce = nil, drawLabels = false.",
+          "params": {
+            "rallyEditor": {
+              "type": "table",
+              "desc": "Parent rally editor."
+            }
+          },
+          "internal": true
+        },
+        "setPath": {
+          "desc": "Sets the current notebook.",
+          "params": {
+            "path": {
+              "type": "table|nil",
+              "desc": "Notebook."
+            }
+          },
+          "internal": true
+        },
+        "selected": {
+          "desc": "Called when the tab is selected: reloads the recce (refresh) and emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "unselect": {
+          "desc": "Called when the tab is left: emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "formatDistance": {
+          "desc": "Formats a distance as \"123.456m\", or in km above 950 m.",
+          "params": {
+            "dist": {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text with 3 decimals and unit."
+            }
+          ],
+          "internal": false
+        },
+        "downsample": {
+          "desc": "Replaces the recce's driveline with a version downsampled according to straightnessThreshold.",
+          "internal": false
+        },
+        "drawSectionV3": {
+          "desc": "Draws the UI: refresh, labels, driveline/cuts info, Import button, Downsample button and threshold slider.",
+          "internal": true
+        },
+        "refresh": {
+          "desc": "Recreates the Recce object for the mission folder and loads the driveline and cuts; stores the original size. Logs an error on failure.",
+          "internal": false
+        },
+        "import": {
+          "desc": "Creates the pacenote data from the cuts, adds them to the notebook (appendPacenotes) and displays the Pacenotes tab.",
+          "internal": false
+        },
+        "draw": {
+          "desc": "Draws the tab (does nothing without a notebook).",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Editor mouse information (not used here)."
+            }
+          },
+          "internal": true
+        },
+        "drawDebugEntrypoint": {
+          "desc": "3D debug drawing: calls recce:drawDebugRecce with the labels option.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse information passed to the recce."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

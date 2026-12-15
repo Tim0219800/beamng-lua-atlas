@@ -1,0 +1,183 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor.lua",
+  "module": "World editor \"Mission Editor\" window to create and edit the game's missions (info.json of each mission folder). It lists the missions with filters (current level, procedural, career, freeroam), search and grouping (level, type, date, branch), and offers the File menu (new mission, save, delete). It instantiates the sub-windows of the missionEditor/ folder (general, conditions, careerSetup, additionalAttributes, startTrigger, layers, setupModules, genericTypeData, objectives, progressSingle, progressMulti, playbookUtils, issues, previewChecker) and delegates the editing of each section. Depends on gameplay_missions_missions.",
+  "usage": "extensions.load('editor_missionEditor')\neditor_missionEditor.show()\neditor_missionEditor.setMissionById('west_coast_usa/arrive/mission1')",
+  "notes": [
+    "A mission's modifications are flagged by mission._dirty = true; \"Save\" calls gameplay_missions_missions.saveMission(mission, mission.missionFolder).",
+    "Deleting a mission really erases files (FS:removeFile and FS:directoryRemove on the mission folder): handle with care.",
+    "The missionEditor.general preferences store groupFilter, showWindows, shortIds (short identifiers) and alwaysShowScreenshots.",
+    "The dev editor (missionEditor/dev.lua) is commented out in loadWindows and is therefore not used.",
+    "Bug: getSelectedMissionId returns clickedMission, that is the table of the clicked mission (or nil), and not its identifier.",
+    "onConsoleLog only does print(timer): it prints neither the level nor the line of the message.",
+    "onSerialize/onDeserialized keep the last selected mission and the last tab across a Lua reload."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'gameplay_missions_missions'}: extension loaded before this one."
+    }
+  },
+  "functions": {
+    "show": {
+      "desc": "Opens the \"mission_editor\" window (editor.showWindow) and reloads the saved grouping filter.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getMissionList": {
+      "desc": "Returns the list of mission data loaded by the editor (gameplay_missions_missions.getFilesData), or nil if it has not been loaded yet.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Missions, each with id, name, missionFolder, _dirty, etc."
+        }
+      ],
+      "internal": false
+    },
+    "clickMission": {
+      "desc": "Simulates a click on a mission: it will be selected on the next frame.",
+      "params": {
+        "m": {
+          "type": "table",
+          "desc": "Mission data (element of getMissionList)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setMissionById": {
+      "desc": "Selects the mission with the given id and opens the tree. Loads the list if needed. With instant, the sub-windows are updated right away (setMission). Does nothing if the id does not exist.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Mission identifier."
+        },
+        "instant": {
+          "type": "boolean|nil",
+          "desc": "true to apply immediately to the sub-windows."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getSelectedMissionId": {
+      "desc": "Returns the mission currently clicked. Despite the name, it is the mission table (clickedMission) and not its id.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data of the clicked mission."
+        }
+      ],
+      "internal": false
+    },
+    "getMissionTypeWindow": {
+      "desc": "Returns the sub-window for the mission type's own data (genericTypeData).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Window object, empty table before the first display."
+        }
+      ],
+      "internal": false
+    },
+    "getStartTriggerWindow": {
+      "desc": "Returns the start trigger editor sub-window (startTrigger).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Window object, nil before the first display."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentEditorHelperWhenActive": {
+      "desc": "Returns the edit helper of the current mission type, only if the window is visible and a mission is loaded; otherwise nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Result of missionTypeWindow:getCurrentEditorHelper()."
+        }
+      ],
+      "internal": false
+    },
+    "reloadMissionSystem": {
+      "desc": "Reloads the whole missions system (gameplay_missions_missions.reloadCompleteMissionSystem), rereads the list, finds the previously displayed mission, updates the sub-windows again and reapplies filter, search and grouping.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Hook called every frame by the world editor: draws the Mission Editor window (menu bar, list, mission tabs, issues window) and handles clicks.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "World editor initialization hook: registers the windows mission_editor (1500x700) and mission_issues (700x700), the \"Mission Editor\" menu entry (Missions group), loads the filter and restores showWindows from the preferences.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Hook: registers the missionEditor.general preferences category (groupFilter, showWindows, shortIds, alwaysShowScreenshots).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Extension serialization hook: remembers the id of the last displayed mission and the last tab.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{lastSelectedMissionId, lastTabItemShown}."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook: reselects the last mission (setMissionById) and forces the opening of the remembered tree and tab.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data from onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onConsoleLog": {
+      "desc": "Hook called for each line of the game console; only prints print(timer).",
+      "params": {
+        "timer": {
+          "type": "number",
+          "desc": "Timestamp of the message."
+        },
+        "lvl": {
+          "type": "string",
+          "desc": "Level (unused)."
+        },
+        "origin": {
+          "type": "string",
+          "desc": "Origin (unused)."
+        },
+        "line": {
+          "type": "string",
+          "desc": "Text (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

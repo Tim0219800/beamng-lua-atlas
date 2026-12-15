@@ -1,0 +1,78 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/transformGizmo.lua",
+  "module": "3D visual guides of the Easy Object Select tool during a translation, scaling or rotation. Drawn with debugDrawer: arrows (line + prism) for translation, lines + spheres for scale, 64-segment ring and angle arc for rotation. Colors are red/green/blue for X/Y/Z; the guide length depends on the distance to the camera (0.16 × distance, clamped between 1.5 and 30 m).",
+  "notes": [
+    "The constraint parameter is {axis = \"x\"|\"y\"|\"z\", exclude = boolean}: without exclude only the axis is drawn, with exclude the other two (plane constraint). Without a constraint all three axes are drawn."
+  ],
+  "functions": {
+    "axisColors": {
+      "desc": "Returns the axis color table {x, y, z} (ColorF).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, ColorF>",
+          "desc": "Colors of the x, y, z axes."
+        }
+      ],
+      "internal": false
+    },
+    "drawTranslate": {
+      "desc": "Draws the translation arrows from the pivot for the axes concerned by the constraint.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "Origin point of the arrows."
+        },
+        "axes": {
+          "type": "table<string, vec3>",
+          "desc": "Directions of the x, y, z axes (world or local)."
+        },
+        "constraint": {
+          "type": "table|nil",
+          "desc": "Axis/plane constraint ({axis, exclude}), or nil for the three axes."
+        }
+      },
+      "internal": false
+    },
+    "drawScale": {
+      "desc": "Draws the scale guides (line ending in a sphere) for the concerned axes.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "Scale center."
+        },
+        "axes": {
+          "type": "table<string, vec3>",
+          "desc": "Directions of the x, y, z axes."
+        },
+        "constraint": {
+          "type": "table|nil",
+          "desc": "Axis/plane constraint, or nil."
+        }
+      },
+      "internal": false
+    },
+    "drawRotation": {
+      "desc": "Draws the rotation ring around the given axis and, if the angle is not zero, a thick arc of the angle traveled from the start vector.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "Rotation center."
+        },
+        "axis": {
+          "type": "vec3",
+          "desc": "Rotation axis (normalized internally, default Z)."
+        },
+        "startVector": {
+          "type": "vec3|nil",
+          "desc": "Start vector projected onto the ring plane."
+        },
+        "angle": {
+          "type": "number|nil",
+          "desc": "Angle in radians."
+        }
+      },
+      "internal": false
+    }
+  }
+}

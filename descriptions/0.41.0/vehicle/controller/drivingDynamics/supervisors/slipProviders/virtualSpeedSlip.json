@@ -1,0 +1,191 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/supervisors/slipProviders/virtualSpeedSlip.lua",
+  "module": "Slip provider (type \"auxiliary\", defaultOrder 70, providerOrder 10) that compares each wheel's speed to the vehicle's virtual speed (virtualSensors.virtual.speed) to estimate slip. It registers with the tractionControl and absControl supervisors (if present) and answers them via calculateSlipTractionControl and calculateSlipABSControl. The results are written into the supervisor's wheel structures (wheelData.slip, wheelGroup.maxSlip/minSlip/slipRange).",
+  "notes": [
+    "Traction slip = clamp((wheelSpeed + offset) / (virtualSpeed + offset) - 1, 0, 0.5) * coefficient, smoothed by wheelData.slipSmoother. The coefficient is the minimum of: torque coefficient (motor throttle, 0..0.01 -> 0..1), the supervisor's steeringCoef, and the virtualSpeed confidence (0.5..0.8 -> 0..1). The wheel speed is corrected by vehicleData.turningCircleSpeedRatios.",
+    "ABS slip = absolute value of (ratio - 1) bounded to 0.5, multiplied by the speed confidence, also smoothed.",
+    "Modifiable parameters: tractionControl.isEnabled, absControl.isEnabled. When traction control is disabled, the slips are reset to 0 and calculateSlipTractionControl returns false (the next provider is then tried).",
+    "No jbeam key is read. The provider depends on CMU.virtualSensors and CMU.vehicleData."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Default execution order (70)."
+    },
+    "providerOrder": {
+      "type": "number",
+      "desc": "Priority order among the providers (10, lower = tried first)."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "True after init."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Sets isActive to true.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Registers as a slip provider with tractionControl and absControl.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Saves the initial parameters.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Empty (debug version: sends the enabled state).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Graphics time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "calculateSlipTractionControl": {
+      "desc": "Computes the slip of each wheel of a powered group and the group's extremes. Called by tractionControl.",
+      "params": {
+        "wheelGroup": {
+          "type": "table",
+          "desc": "Wheel group {motor, wheels, wheelCount, maxSlip, minSlip, slipRange}."
+        },
+        "steeringCoef": {
+          "type": "number",
+          "desc": "0.5..1 factor tied to steering."
+        },
+        "velocityOffset": {
+          "type": "number",
+          "desc": "Speed offset (m/s) avoiding division by ~0 at low speed."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s), unused."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the slip was computed, false if disabled."
+        }
+      ]
+    },
+    "calculateSlipABSControl": {
+      "desc": "Computes the slip (as an absolute value) of a single wheel for the ABS. Called by the absControl supervisor.",
+      "params": {
+        "wheelData": {
+          "type": "table",
+          "desc": "Wheel data {wd, slip, slipSmoother}."
+        },
+        "velocityOffset": {
+          "type": "number",
+          "desc": "Speed offset (m/s)."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s), unused."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the slip was computed, false if disabled."
+        }
+      ]
+    },
+    "setDebugMode": {
+      "desc": "Enables/disables debug packets.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "True to enable."
+        }
+      },
+      "returns": []
+    },
+    "registerCMU": {
+      "desc": "Stores the reference to the CMU.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU controller."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Disables the provider.",
+      "params": {},
+      "returns": []
+    },
+    "setParameters": {
+      "desc": "Applies tractionControl.isEnabled and absControl.isEnabled.",
+      "params": {
+        "parameters": {
+          "type": "table<string, any>",
+          "desc": "Parameters to apply."
+        }
+      },
+      "returns": []
+    },
+    "setConfig": {
+      "desc": "Replaces the configuration.",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "Table {tractionControl = {isEnabled}, absControl = {isEnabled}}."
+        }
+      },
+      "returns": []
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the configuration.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy."
+        }
+      ]
+    },
+    "sendConfigData": {
+      "desc": "Sends the configuration to the CMU.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

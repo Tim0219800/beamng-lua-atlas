@@ -1,0 +1,42 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/environment/setScatterSky.lua",
+  "module": "Flowgraph node \"Set ScatterSky\" (category dynamic_instant). Sets the sky brightness (skyBrightness) and the ScatterSky gradient textures (colorize, sunScale, ambientScale, fogScale, night, nightFog; hidden string pins). The original values are stored at start and restored on stop (data.restoreScatterSky).",
+  "notes": [
+    "After applying, the node rereads then rewrites the time (getTimeOfDay/setTimeOfDay) to force the sky to update.",
+    "The gradient pins are all applied even if empty (nil value)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Sets data.restoreScatterSky = true.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Stores the current brightness and the six gradient files.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Restores the stored values if data.restoreScatterSky is true.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Applies the parameters once."
+        },
+        "work": {
+          "desc": "In repeat mode, applies the parameters every frame."
+        },
+        "setScatterSkyParameters": {
+          "desc": "Calls the core_environment setters (setSkyBrightness, set*GradientFile) then reapplies the current time."
+        }
+      }
+    }
+  }
+}

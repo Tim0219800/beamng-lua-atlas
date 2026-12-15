@@ -1,0 +1,154 @@
+{
+  "path": "lua/ge/extensions/flowgraph/link.lua",
+  "module": "Flowgraph 'link' class: a link between an output pin (sourcePin) and an input pin (targetPin) of two nodes of a graph. On creation, it registers itself in graph.links, writes the source pin into targetNode.pinIn, maintains the multiple-flow list (_mInFlow) for flow pins, notifies pins and nodes (_onLink) and picks its color from the pin type. It also draws the link in the editor (imgui / ui_flowgraph_editor). The module returns a constructor: require('/lua/ge/extensions/flowgraph/link')(graph, sourcePin, targetPin).",
+  "notes": [
+    "A link has two ids: id and hiddenId (used for highlighting), both requested from mgr:getNextFreePinLinkId().",
+    "Compact serialization: {source node id, source pin name, target node id, target pin name, hidden}.",
+    "A 'state' → 'state' link is drawn between the transition pins (N/S/E/W) according to the relative position of the nodes, with a label showing the source pin name.",
+    "convertToQuickAccess replaces the links from the same source pin with a quick access (quickAccess + unique accessName, numeric suffix if the name exists) then deletes the selection."
+  ],
+  "fields": {
+    "id": {
+      "type": "integer",
+      "desc": "link id"
+    },
+    "hiddenId": {
+      "type": "integer",
+      "desc": "highlight link id"
+    },
+    "graph": {
+      "type": "table",
+      "desc": "owning graph"
+    },
+    "sourcePin": {
+      "type": "table",
+      "desc": "output pin"
+    },
+    "targetPin": {
+      "type": "table",
+      "desc": "input pin"
+    },
+    "sourceNode": {
+      "type": "table",
+      "desc": "source node"
+    },
+    "targetNode": {
+      "type": "table",
+      "desc": "target node"
+    },
+    "hidden": {
+      "type": "boolean",
+      "desc": "link drawn as a shortcut (hidden)"
+    },
+    "disabled": {
+      "type": "boolean",
+      "desc": "disabled link (initialized to false)"
+    },
+    "color": {
+      "type": "ImVec4",
+      "desc": "pin type color; special colors for impulse and chainFlow"
+    },
+    "data": {
+      "type": "table",
+      "desc": "free table"
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Link object returned by the constructor.",
+      "functions": {
+        "init": {
+          "desc": "Creates the link, registers it in the graph and notifies pins and nodes.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            },
+            "sourcePin": {
+              "type": "table",
+              "desc": "source pin"
+            },
+            "targetPin": {
+              "type": "table",
+              "desc": "target pin"
+            }
+          },
+          "internal": true
+        },
+        "drawLinkTooltip": {
+          "desc": "Shows the tooltip of the hovered link: icon and type of the source pin and its current value.",
+          "params": {}
+        },
+        "getDirPins": {
+          "desc": "For state links: returns the pair of directions ('E','W' / 'W','E' / 'S','N' / 'N','S') according to the position of the nodes, or nil,nil without positions.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "source-side direction"
+            },
+            {
+              "type": "string|nil",
+              "desc": "target-side direction"
+            }
+          ]
+        },
+        "draw": {
+          "desc": "Draws the link in the editor with a flow animation when the source pin is active in the current frame (never if the manager is stopped, zero speed when paused).",
+          "internal": true
+        },
+        "doFlow": {
+          "desc": "Requests a flow animation on the next draw frame.",
+          "params": {}
+        },
+        "drawLabel": {
+          "desc": "Draws the label (source pin name) in the middle of a state link.",
+          "params": {
+            "sPin": {
+              "type": "table",
+              "desc": "source transition pin (imPos required)"
+            },
+            "tPin": {
+              "type": "table",
+              "desc": "target transition pin"
+            }
+          },
+          "internal": true
+        },
+        "showContextMenu": {
+          "desc": "Context menu of the link: hide / show, delete (if editing is allowed) and, if the preference flowgraph.debug.displayIds is active, ids.",
+          "params": {
+            "menuPos": {
+              "type": "ImVec2",
+              "desc": "menu position (unused in the code)"
+            }
+          },
+          "internal": true
+        },
+        "convertToQuickAccess": {
+          "desc": "Turns the links leaving the source pin into a named quick access (see notes) then deletes the selection.",
+          "params": {}
+        },
+        "__onSerialize": {
+          "desc": "Returns {sourceNode.id, sourcePin.name, targetNode.id, targetPin.name, hidden}.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "link data"
+            }
+          ],
+          "internal": true
+        },
+        "__onDeserialized": {
+          "desc": "Restores the hidden state from data[5].",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "serialized data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

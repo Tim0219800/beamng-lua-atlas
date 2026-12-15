@@ -1,0 +1,54 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/systemPacenotes.lua",
+  "module": "Holds the canonical list of rally \"system\" pacenote names (countdown, start warnings, radio/belt checks, false start…) and validates the `system` array of a notebook style. Each style must provide all the names in `required`, in that order; unknown names, duplicates or variants without text are rejected. Useful to a modder writing a co-driver style in a new language.",
+  "usage": "local sp = require('gameplay_rally_notebook_systemPacenotes')\nlocal system = sp.localized({ countdown5 = 'Cinq', countdowngo = {'Go', 'Partez'} })\nlocal ok = sp.validate(system, 'monStyle') -- false: the other names are empty",
+  "notes": [
+    "The order of M.required is enforced: validate requires system[i].name == required[i].",
+    "localized() produces entries with variants = {} for names absent from the table; validate then rejects them (non-empty variants required).",
+    "validate logs the error with log('E', 'systemPacenotes', ...) and returns false at the first anomaly."
+  ],
+  "fields": {
+    "required": {
+      "type": "string[]",
+      "desc": "Required names, in order: precountdown, countdown5 to countdown1, countdowngo, warningSeconds60/30/15/10, commsCheck, beltsCheck, rescheduled, falseStart (15 entries)."
+    }
+  },
+  "functions": {
+    "localized": {
+      "desc": "Builds a style's ordered `system` array from a compact name -> text table. Each value can be a string, a {text=...} table, or a list of strings/tables (variants). Missing or invalid-type names give an empty variants list.",
+      "params": {
+        "localized": {
+          "type": "table<string, string|table>|nil",
+          "desc": "Localized texts keyed by system pacenote name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of { name = string, variants = { {text=string,...}, ... } } in the order of `required`."
+        }
+      ],
+      "internal": false
+    },
+    "validate": {
+      "desc": "Checks that a `system` array is a complete ordered list: table entries with a string `name`, recognized names, in the order of `required`, without duplicates, with a non-empty `variants` list in which every element has a non-empty `text`.",
+      "params": {
+        "systemArray": {
+          "type": "table",
+          "desc": "Array to validate (typically returned by localized)."
+        },
+        "styleName": {
+          "type": "string|nil",
+          "desc": "Style name for log messages (\"?\" by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid, false otherwise (error logged)."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

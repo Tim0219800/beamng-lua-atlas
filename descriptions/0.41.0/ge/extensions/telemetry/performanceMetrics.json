@@ -1,0 +1,60 @@
+{
+  "path": "lua/ge/extensions/telemetry/performanceMetrics.lua",
+  "module": "Small utility module (loaded by require) of performance telemetry: safe reading of VariableRegistry variables, the program's focus state and the cause of an FPS cap chosen by the player.",
+  "functions": {
+    "readNumber": {
+      "desc": "Reads a VariableRegistry variable as a number; returns -1 if it is absent, non-numeric, NaN or infinite.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Variable name (e.g. '$fps::avg')."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value, or -1."
+        }
+      ],
+      "internal": false
+    },
+    "readAvailable": {
+      "desc": "Like readNumber but returns nil instead of -1 (value unavailable).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Variable name."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Value >= 0, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "isFocused": {
+      "desc": "Indicates whether the game window has focus (true if Engine.isProgramFocused does not exist).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the program has focus."
+        }
+      ],
+      "internal": false
+    },
+    "getLimitedBy": {
+      "desc": "Says which player-chosen FPS cap applies: 'background' (limit in the background without focus), 'vr' (OpenXR session), 'limiter' (fpsLimitEnabled), 'vsync', otherwise nil. Used to avoid mistaking an FPS locked at 60 for a machine unable to do better.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "'background', 'vr', 'limiter', 'vsync' or nil."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

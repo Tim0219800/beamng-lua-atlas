@@ -1,0 +1,34 @@
+{
+  "path": "lua/ge/extensions/ui/router/routeHandlers/careerExitHandlers.lua",
+  "module": "Back/exit handlers of the career screens, referenced by routeHandlers.lua: exit from profile selection, back in branch pages and exit from a negotiation.",
+  "functions": {
+    "careerProfilesExitHandler": {
+      "desc": "Leaves the career profiles screen: navigates to \"pause\" if career is active (career_career.isActive), otherwise to \"menu\".",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "careerBranchPageBackHandler": {
+      "desc": "Back from a career branch page. If the branch (params.pathId) has a parent, navigates to career.branchPage with {pathId = parentId, focusPathId = pathId, returnRoute?}. Otherwise, if returnRoute == \"career.computer\", navigates to career.computer, else to career.domainSelection with {focusPathId = pathId}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of ui_router.navigate."
+        }
+      ],
+      "internal": false
+    },
+    "negotiationExitHandler": {
+      "desc": "Leaves a negotiation: calls career_modules_marketplace.finalizeNegotiationExit() then goes back to the previous entry (same parameters, restoreLastScope = true).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of navigate, or {success=false, reason=\"no_previous_entry\"} with no previous entry."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

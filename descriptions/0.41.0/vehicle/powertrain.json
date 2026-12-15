@@ -1,0 +1,588 @@
+{
+  "path": "lua/vehicle/powertrain.lua",
+  "module": "Manager of the vehicle's powertrain: at init it reads the `powertrain` section of the jbeam (v.data.powertrain), creates each device via the factory matching its `type` (game files lua/vehicle/powertrain/*.lua or the vehicle's lua/powertrain/*.lua), links them into a tree thanks to `inputName`/`inputIndex`, validates, computes cumulative inertias, and stores them by name. At each physics step it updates the speeds (from the wheels to the engine) then the torques (from the engine to the wheels). A modder mostly uses it to find a device (getDevice, getDevicesByType, getDevicesByCategory) and read/write its fields (RPM, torque, temperature…).",
+  "usage": "local engine = powertrain.getDevice('mainEngine')\nif engine then print(engine.outputAV1 * 30 / math.pi) end -- RPM\nfor _, e in ipairs(powertrain.getDevicesByType('combustionEngine')) do print(e.name, e.engineLoad) end\npowertrain.setDeviceMode('differential_F', 'locked')\nlocal wheelsDrivenBy = powertrain.getChildWheels(engine)",
+  "notes": [
+    "Structure of a device (common fields set by powertrain.init): name, type, inputName (name of the parent), inputIndex (output port of the parent used), parent (table of the parent device, or a fake parent {isFake=true, outputTorque0..2, deviceCategories} for the root), children (list), gearRatio, cumulativeGearRatio (product of the ratios from the parent to this device), cumulativeInertia, isPhysicallyDisconnected, isPropulsed (inherited from the parent), connectedWheel, outputPorts (table index -> true), deviceCategories (table category -> true, e.g. engine, gearbox), uiName, uiSimpleModeControl, visualPosition, deformGroups / deformGroupDamages, mode / availableModes, isBroken, breakTriggerBeam. Outputs are read in device.outputAV1/outputTorque1 (port 1), outputAV2/outputTorque2 (port 2)… The field names parentOutputAVName/parentOutputTorqueName are inferred from inputIndex.",
+    "Methods called by the manager on each device (if present): velocityUpdate(dt) and torqueUpdate(dt) (mandatory, physics), calculateInertia(), validate(), reset(jbeamData), initSounds(jbeamData), resetSounds(jbeamData), updateGFX(dt), updateSounds(dt), updateGFXLastStage(dt), applyDeformGroupDamage(damage, groupType), onBreak(), beamBroke(id), setMode(mode), onCouplerFound/Attached/Detached, sendTorqueData(), updateSimpleControlButtons(), getState()/setState(data), getPartCondition(subsystem)/setPartCondition(...). If a device has no reset(), the powertrain's reset() does a full init again.",
+    "Traversal order: orderedDevices is ordered from the root (engine) to the leaves (wheels). update(dt) does velocityUpdate from the leaves to the root (decreasing index) then torqueUpdate from the root to the leaves (increasing index). Called by main.lua: update in onPhysicsStep (after wheels.updateWheelVelocities), updateGFX and updateGFXLastStage in onGraphicsStep.",
+    "Known device types = names of the files in lua/vehicle/powertrain (shaft, differential, combustionEngine, electricMotor, automaticGearbox, manualGearbox, etc.) + those of the vehicle's lua/powertrain folder; excluded from the list (companions created by an engine): combustionEngineThermals, supercharger, turbocharger, nitrousOxideInjection, hydraulicCylinder. combustionEngineMF is hard-coded (the code notes a TODO/hack). An unknown type aborts init with an error log (\"Powertrain will not work!\").",
+    "A device's jbeam keys are merged with the jbeam section of the same name (tableMergeRecursive(jbeamData, v.data[jbeamData.name])). Keys read here: name, type, inputName, inputIndex, gearRatio (default 1), uiName, uiSimpleModeControl (default true), visualPositionRelativeParent {x,y,z}, visualPositionRelativeChildren, breakTriggerBeam (name or list of beam names), deformGroups / deformGroups_<type> (list of deformation groups; separator \"_\" or \":\"), visualShaftAVName (default inputAV), electricsName / visualShaftAngle (visible angle published in electrics.values[electricsName] in degrees).",
+    "A device is marked broken via breakDevice: calls device:onBreak(), breaks the breakTriggerBeam beams, shows a UI message and notifies damageTracker. It is triggered automatically when a breakTriggerBeam beam breaks (beamBroke).",
+    "Environment fields updated at each updateGFX: currentGravity (m/s², obj:getGravity), currentEnvTemperature (K), currentEnvTemperatureCelsius (°C), currentEnvPressure (Pa), and their inverses invCurrent* (guarded against division by zero with guardZero).",
+    "If the vehicle has no powertrain section (trailers, old mods), hasPowertrain stays false: update stays nop, isPhysicsStepUsed() returns false, reset/initSounds do nothing.",
+    "Notes on the fields flagged by the extraction: `update` is nop by default (nop is a global function defined outside the file, it is not nil) and is replaced by the real update function after a successful init; the flagged global `i` is a false positive (local loop variable).",
+    "onCouplerAttached passes the arguments to the devices in the order (nodeId, obj2id, obj2nodeId, attachEnergy, attachSpeed), inverted compared to the main.lua hook (attachSpeed, attachEnergy), for backward compatibility."
+  ],
+  "fields": {
+    "wheels": {
+      "type": "table<string, table>",
+      "desc": "Vehicle wheels/rotators by name (wheels.wheelRotators). Entries receive isPropulsed = true if a propulsed device drives them."
+    },
+    "cumulativeGearRatio": {
+      "type": "number",
+      "desc": "Largest cumulative ratio (cumulativeGearRatio) found among all devices when building the tree."
+    },
+    "engineData": {
+      "type": "table",
+      "desc": "Empty table reset at init; reserved for engine data (filled elsewhere, not used in this file)."
+    },
+    "stabilityCoef": {
+      "type": "number",
+      "desc": "Stability coefficient, initial value 250 (used by the devices, not modified in this file)."
+    },
+    "torqueReactionCoefs": {
+      "type": "table<integer, number>",
+      "desc": "Torque reaction coefficients per torsion reactor (index = torsionReactorIdx of the rotators). Double buffer swapped at each update. Is {0} if the powertrain is not initialized so that index 1 (default reactor) exists."
+    },
+    "currentGravity": {
+      "type": "number",
+      "desc": "Current gravity in m/s²."
+    },
+    "invCurrentGravity": {
+      "type": "number",
+      "desc": "1 / currentGravity."
+    },
+    "currentEnvTemperature": {
+      "type": "number",
+      "desc": "Outside temperature in kelvin."
+    },
+    "invCurrentEnvTemperature": {
+      "type": "number",
+      "desc": "1 / currentEnvTemperature."
+    },
+    "currentEnvTemperatureCelsius": {
+      "type": "number",
+      "desc": "Outside temperature in °C."
+    },
+    "invCurrentEnvTemperatureCelsius": {
+      "type": "number",
+      "desc": "1 / currentEnvTemperatureCelsius (can be very large near 0 °C)."
+    },
+    "currentEnvPressure": {
+      "type": "number",
+      "desc": "Outside pressure (obj:getEnvPressure, Pa)."
+    },
+    "invCurrentEnvPressure": {
+      "type": "number",
+      "desc": "1 / currentEnvPressure."
+    },
+    "update": {
+      "type": "function",
+      "desc": "nop until init has succeeded, then the function update(dt) (physics step); called by main.lua in onPhysicsStep."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Builds the powertrain from v.data.powertrain: discovers the device factories (FS:findFiles on lua/vehicle/powertrain and <vehicle>/lua/powertrain), instantiates each device (factory.new(jbeamData)), links them into a tree, computes visual positions, validation, inertias, break beams, torsion reactors, restores the previous modes and sends the tree to the UI. Called by main.lua (initSystems) and by reset() if a device does not support reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "initSounds": {
+      "desc": "Calls device:initSounds(jbeamData) on each device that has one. Called by main.lua after audio init.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the deformation group damages and calls device:reset(jbeamData) on each device, recomputes inertias, sends the tree back to the UI and resets the torque reaction coefficients. If a device has no reset(), falls back to init(). Called by main.lua on vehicle reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "resetSounds": {
+      "desc": "Calls device:resetSounds(jbeamData) on the devices (or initSounds if a full reset is needed).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Called every graphics frame by main.lua. Updates the environment fields, applies the new deformation group damages to the devices (applyDeformGroupDamage), calls device:updateGFX and updateSounds, integrates the visual shaft angle (electrics.values[electricsName]) then sends the data of the UI stream 'powertrainDeviceData' if requested.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFXLastStage": {
+      "desc": "Last step of the graphics frame (end of onGraphicsStep): calls device:updateGFXLastStage(dt) on the devices that implement it.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroke": {
+      "desc": "Called by main.lua when a beam breaks: notifies the devices that have a beamBroke method, then breaks the devices whose breakTriggerBeam matches (breakDevice).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Identifier (cid) of the broken beam."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "breakDevice": {
+      "desc": "Marks a device as broken: device:onBreak(), breaks its trigger beams (obj:breakBeam), shows the UI message vehicle.powertrain.deviceBroken and reports the damage to damageTracker. No effect if already broken.",
+      "params": {
+        "device": {
+          "type": "table",
+          "desc": "Powertrain device."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onCouplerFound": {
+      "desc": "Hook relayed by main.lua: passes to device:onCouplerFound the devices that implement it.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Local coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "nodeDist": {
+          "type": "number",
+          "desc": "Distance between the nodes."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook relayed by main.lua to the devices (attachEnergy and attachSpeed arguments inverted for compatibility).",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Local coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "attachSpeed": {
+          "type": "number",
+          "desc": "Speed at attachment."
+        },
+        "attachEnergy": {
+          "type": "number",
+          "desc": "Energy at attachment."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook relayed by main.lua to the devices when a coupler detaches.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Local coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Detachment force."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "calculateTreeInertia": {
+      "desc": "Recomputes the cumulative inertia by traversing the devices from the leaves to the root (device:calculateInertia()). To be called again after changing inertias or the structure.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "toggleDefaultDiffs": {
+      "desc": "Switches all differentials (type 'differential') that have defaultToggle true to the next mode.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "toggleDeviceMode": {
+      "desc": "Switches the named device to the next mode of its availableModes list (cyclic) via setDeviceMode.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Device name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "New mode, nil if the device does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "setDeviceMode": {
+      "desc": "Sets a device's mode (device:setMode), stores this choice to restore it after an init and shows a UI message \"<name> Mode: <mode>\".",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Device name."
+        },
+        "mode": {
+          "type": "string",
+          "desc": "Mode to apply (must exist in the device's modes)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getOrderedDevices": {
+      "desc": "Returns the array (indexed 1..N) of the devices ordered from the root to the leaves.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Ordered list of devices (do not modify)."
+        }
+      ],
+      "internal": false
+    },
+    "getDevices": {
+      "desc": "Returns the table of all devices keyed by name.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Devices by name (empty if no powertrain)."
+        }
+      ],
+      "internal": false
+    },
+    "getDevice": {
+      "desc": "Returns the device with this name.",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "Device name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The device, or nil (also if name is nil)."
+        }
+      ],
+      "internal": false
+    },
+    "getDevicesByType": {
+      "desc": "Returns the list of devices whose `type` equals the given value (order not guaranteed: pairs traversal).",
+      "params": {
+        "deviceType": {
+          "type": "string",
+          "desc": "jbeam type (e.g. 'combustionEngine', 'differential', 'shaft')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Array of devices (empty if none)."
+        }
+      ],
+      "internal": false
+    },
+    "getDevicesByCategory": {
+      "desc": "Returns the list of devices whose deviceCategories contains the category.",
+      "params": {
+        "category": {
+          "type": "string",
+          "desc": "Category (e.g. 'engine', 'gearbox', 'hydraulicPowerSource')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Array of devices."
+        }
+      ],
+      "internal": false
+    },
+    "getChildWheels": {
+      "desc": "Recursively traverses a device's children and returns the driven wheels (device.wheel of the wheel shafts). If outputID is given, only follows the child connected to that port.",
+      "params": {
+        "parentDevice": {
+          "type": "table",
+          "desc": "Starting device."
+        },
+        "outputID": {
+          "type": "integer|nil",
+          "desc": "Output port to follow; -1 or nil = all."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of wheels (wheel tables)."
+        }
+      ],
+      "internal": false
+    },
+    "getPropulsionDeviceForWheel": {
+      "desc": "Returns the engine-category device that drives the wheel (table computed at init).",
+      "params": {
+        "wheelName": {
+          "type": "string",
+          "desc": "Wheel name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Engine device or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getPoweredWheelNames": {
+      "desc": "Returns, for each vehicle wheel driven by an engine, the name of that engine.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, string>",
+          "desc": "wheelName -> engine device name."
+        }
+      ],
+      "internal": false
+    },
+    "getAllWheelPropulsionDevices": {
+      "desc": "Returns the list (without duplicates) of the engine devices that drive at least one wheel.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Engine devices."
+        }
+      ],
+      "internal": false
+    },
+    "getHydraulicConsumer": {
+      "desc": "Searches among the hydraulic sources (category hydraulicPowerSource) for a named consumer.",
+      "params": {
+        "consumerName": {
+          "type": "string",
+          "desc": "Consumer name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Consumer found or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getPropulsionDeviceForDevice": {
+      "desc": "Walks up a device's parents until it finds a device of category engine.",
+      "params": {
+        "device": {
+          "type": "table",
+          "desc": "Starting device."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The ancestor engine (or the device itself), nil if none."
+        }
+      ],
+      "internal": false
+    },
+    "getGearRatioBetweenDevices": {
+      "desc": "Multiplies the gearRatios going up from the bottom device to the top device. Returns nil if the devices are not connected (or if an argument is nil).",
+      "params": {
+        "topDevice": {
+          "type": "table",
+          "desc": "Upstream device (closest to the engine)."
+        },
+        "bottomDevice": {
+          "type": "table",
+          "desc": "Downstream device (descendant of topDevice)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Cumulative ratio between the two."
+        }
+      ],
+      "internal": false
+    },
+    "setVehiclePath": {
+      "desc": "Records the vehicle folder, used to look for device-specific factories. Called by main.lua before init.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Vehicle folder."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getEngineSoundID": {
+      "desc": "Returns a unique, increasing engine identifier (0, 1, 2…), reset to -1 at each init.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Engine identifier."
+        }
+      ],
+      "internal": false
+    },
+    "dumpsDeviceData": {
+      "desc": "Returns a readable string (dumps) of a deep copy of the device, with parent and children replaced by their name, useful for debugging.",
+      "params": {
+        "device": {
+          "type": "table|nil",
+          "desc": "Device to describe."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Dump text, or \"nil\"."
+        }
+      ],
+      "internal": false
+    },
+    "serializeDevicesInfo": {
+      "desc": "Old code tied to an imgui tool, used on the GE side: serializes a subset of fields of all devices (name, type, engineLoad, outputAV1/2, outputTorque1/2, mode, isBroken, ratios, clutches…).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Serialized table (serialize)."
+        }
+      ],
+      "internal": true
+    },
+    "sendDeviceTree": {
+      "desc": "Sends the UI the event PowertrainDeviceTreeChanged {devices, maxPower, maxTorque} (type, modes, visual position, children, current mode of each device). No effect if the first player is not seated.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "sendTorqueData": {
+      "desc": "Asks each device to send its torque curves (device:sendTorqueData()); no effect if the first player is not seated.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateSimpleControlButtons": {
+      "desc": "Asks each device to republish its simplified control buttons (device:updateSimpleControlButtons()).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getPartCondition": {
+      "desc": "Aggregates the wear/integrity state of the devices concerned by part keys of the form \"powertrainDevice:<name>:<subSystem>\".",
+      "params": {
+        "partTypeData": {
+          "type": "string[]|nil",
+          "desc": "List of part type keys."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{integrityValue (min of the devices, default 1), integrityState, visualValue=1, visualState}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if at least one device has provided an integrity."
+        },
+        {
+          "type": "boolean",
+          "desc": "Always false (visual condition not provided)."
+        }
+      ],
+      "internal": false
+    },
+    "setPartCondition": {
+      "desc": "Applies a part condition (odometer, integrity, visual) to the devices designated by partTypeData via device:setPartCondition.",
+      "params": {
+        "partTypeData": {
+          "type": "string[]|nil",
+          "desc": "Keys \"powertrainDevice:<name>:<subSystem>\"."
+        },
+        "odometer": {
+          "type": "number",
+          "desc": "Cumulative distance/wear to apply (inferred from code)."
+        },
+        "integrity": {
+          "type": "number|table",
+          "desc": "Integrity; if a table, the value is integrity.powertrain[deviceName]."
+        },
+        "visual": {
+          "type": "any",
+          "desc": "Visual condition passed to the device."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isPhysicsStepUsed": {
+      "desc": "Indicates whether the powertrain needs the physics step (true when a powertrain has been built). Used by main.lua:updateCorePhysicsStepEnabled.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "hasPowertrain."
+        }
+      ],
+      "internal": true
+    },
+    "getState": {
+      "desc": "Merges the states returned by device:getState() of all devices (state saving).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Merged table reused at each call, nil if no device has data."
+        }
+      ],
+      "internal": false
+    },
+    "setState": {
+      "desc": "Passes `data` to device:setState(data) of each device that implements it.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State produced by getState; ignored if nil."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

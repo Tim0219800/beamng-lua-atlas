@@ -1,0 +1,377 @@
+{
+  "path": "lua/ge/extensions/career/modules/delivery/general.lua",
+  "module": "Core of the career delivery (logistics) system: delivery game clock, saving/loading of logisticsDatabase.json (parcels, vehicle offers, facilities, settings, progress), delivery mode (start/exit, cargo abandonment penalty), settings (automatic route, detailed drop-off), list of the cargo containers of nearby vehicles and update of their weight in the vehicle VM. Also contributes to the big map POIs and to the delivery mode permissions.",
+  "usage": "if career_modules_delivery_general.isDeliveryModeActive() then\n  local pen = career_modules_delivery_general.getDeliveryModePenalty()\n  print('Money penalty if abandoned:', pen.money)\nend",
+  "notes": [
+    "Depends on core_vehicleBridge. The save format version (moduleVersion) is 42: an older save is ignored.",
+    "On load, if the save is more than one hour old (os.time), the parcels and generator timers of the facilities are cleared.",
+    "Delivery time (time()) advances by dtSim on each onUpdate unless setDeliveryTimePaused(true).",
+    "Abandonment penalty: money -= rewards.money * (0.1 + sum of the modifiers' abandonMultiplier), plus the organization's reputation and the vehicle tasks' fine; ignored for a parcel in transient move.",
+    "Detection radius for nearby vehicles: 25 m (comparison with the square 625).",
+    "'passenger' containers alone are ignored by getNearbyVehicleCargoContainers.",
+    "Probable bug: in defaultDelayCallback, step.startStepSequence(sequence, callback) uses 'callback', a variable not defined in this scope (nil).",
+    "The delivery modules are referenced in onCareerActivated; do not use them before."
+  ],
+  "functions": {
+    "getDeliveryAbandonPenaltyFactor": {
+      "desc": "Returns the base factor of the cargo abandonment penalty (0.1).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Factor applied to the money reward of the abandoned cargo."
+        }
+      ]
+    },
+    "loadSaveData": {
+      "desc": "Loads logisticsDatabase.json from the current profile (ignored if info.json is older than moduleVersion), initializes progress and parcelModProgress, settings (automaticRoute is true by default) and delivery time; clears the parcels if the save is more than one hour old.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes logisticsDatabase.json (time, penalty, progress, non-expired parcels in facilities, non-expired vehicle offers, facility data, settings).",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Folder of the profile being saved."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: on career activation, loads the data, ensures the map (map.assureLoad) and launches dGenerator.setup.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true on activation."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCareerActivated": {
+      "desc": "Hook: stores the other delivery modules (parcelManager, cargoScreen, generator, progress, vehicleTasks, tasklist, parcelMods, vehicleOfferManager, tutorial) and util_stepHandler.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "time": {
+      "desc": "Current delivery time (cumulated simulation seconds, saved).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds."
+        }
+      ]
+    },
+    "setDeliveryTimePaused": {
+      "desc": "Pauses or resumes the delivery clock.",
+      "params": {
+        "paused": {
+          "type": "boolean",
+          "desc": "true to freeze time."
+        }
+      },
+      "returns": []
+    },
+    "getVehicleName": {
+      "desc": "Translated name of a vehicle via the career inventory, or a fallback label containing the id.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Displayable name."
+        }
+      ]
+    },
+    "getNearbyVehicleCargoContainers": {
+      "desc": "Queries (asynchronous, 'getCargoContainers') the vehicles within 25 m of the player (excluding unicycle and unusable vehicles) and calls callback with the list, sorted (vehId then containerId), of the delivery containers: location, name, cargo types, total/used/transient/free slots, attachment status ('attached', 'nearby' or 'lost'), parcels present. Calls callback({}) if there is no vehicle.",
+      "params": {
+        "callback": {
+          "type": "function",
+          "desc": "Receives the containers table."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{} if core_vehicleBridge is missing."
+        }
+      ]
+    },
+    "getMostRecentCargoContainerData": {
+      "desc": "Last container list computed by getNearbyVehicleCargoContainers (refreshed about every second in onUpdate).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Cargo containers."
+        }
+      ]
+    },
+    "requestUpdateContainerWeights": {
+      "desc": "Schedules a container weight update; executed in onUpdate when the simulation is not paused.",
+      "params": {},
+      "returns": []
+    },
+    "updateContainerWeights": {
+      "desc": "If an update is scheduled, computes for each vehicle/container the volume (weight of parcels, volume of fluids and bulk) and the density, sends them to the vehicle (setCargoContainers), freezes the vehicle (setFreeze), reads the loading delay, then calls delayCallback with the delay per vehicle.",
+      "params": {
+        "delayCallback": {
+          "type": "function|nil",
+          "desc": "Receives {[vehId] = delay in seconds}; by default shows a loading popup and unfreezes the vehicles."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: advances the delivery time, applies the penalty coming from a previous save (toast + addAttributes), refreshes the nearby containers every second and updates the weights.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "POI list hook: adds the visible (or targeted) delivery facilities with their interactive access points.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level id."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list to complete."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onActivityAcceptGatherData": {
+      "desc": "Hook: for a 'logisticsOffice' element, adds the activity prompt info (facility title, properties, 'inspect cargo' button).",
+      "params": {
+        "elemData": {
+          "type": "table[]",
+          "desc": "POI elements."
+        },
+        "activityData": {
+          "type": "table[]",
+          "desc": "Activity data to complete."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCheckPermission": {
+      "desc": "Hook: in delivery mode, if a requested tag is in the restricted activities table (e.g. mission interaction, towing to garage, vehicle purchase), adds a permission with a label explaining the penalty.",
+      "params": {
+        "tags": {
+          "type": "string[]",
+          "desc": "Activity tags tested."
+        },
+        "permissions": {
+          "type": "table[]",
+          "desc": "List of permissions to complete."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "startDeliveryMode": {
+      "desc": "Enables delivery mode (no effect if already active), clears the POIs and fires the onDeliveryModeStarted hook.",
+      "params": {},
+      "returns": []
+    },
+    "exitDeliveryMode": {
+      "desc": "Leaves delivery mode: cancels the transient moves, deletes the cargos in vehicles (changeCargoLocation 'deleted'), applies the abandonment penalty (money/reputation, toast, sound), abandons the vehicle tasks, clears the big map focus, schedules the weight update, clears the tasklist and fires onDeliveryModeStopped.",
+      "params": {},
+      "returns": []
+    },
+    "checkExitDeliveryMode": {
+      "desc": "Leaves delivery mode if there is neither cargo in vehicles nor a vehicle task left.",
+      "params": {},
+      "returns": []
+    },
+    "isDeliveryModeActive": {
+      "desc": "Indicates whether delivery mode is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ]
+    },
+    "getDeliveryModePenalty": {
+      "desc": "Computes the penalty if the player abandons the cargos in vehicles: table of negative attributes (money and <organization>Reputation). Adds the vehicle tasks' fine unless onlyVehIdsAsKeys is provided.",
+      "params": {
+        "onlyVehIdsAsKeys": {
+          "type": "table<integer, boolean>|nil",
+          "desc": "Limits the computation to the listed vehicles."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, number>",
+          "desc": "Penalty per attribute (values <= 0)."
+        }
+      ]
+    },
+    "isAutomaticRouteEnabled": {
+      "desc": "Returns the 'automaticRoute' setting (automatic route to the next destination).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if enabled."
+        }
+      ]
+    },
+    "setAutomaticRoute": {
+      "desc": "Enables/disables the automatic route: when enabled, calls cargoScreen.setBestRoute; when disabled, clears the path of the ground markers and the big map. Notifies the UI (guihooks 'automaticRouteSet').",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": []
+    },
+    "setDetailedDropOff": {
+      "desc": "Sets the detailedDropOff setting and notifies the UI (guihooks 'detailedDropOffSet').",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": []
+    },
+    "onSetBigmapNavFocus": {
+      "desc": "Hook: a manual waypoint placed on the big map disables the automatic route in delivery mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setSetting": {
+      "desc": "Writes a delivery setting (saved in logisticsDatabase.json).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Setting name."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Value."
+        }
+      },
+      "returns": []
+    },
+    "getSettings": {
+      "desc": "Returns the delivery settings table.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Settings (automaticRoute, detailedDropOff…)."
+        }
+      ]
+    },
+    "onPartShoppingStarted": {
+      "desc": "Hook: leaves delivery mode if parts shopping starts.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onCareerPaintingStarted": {
+      "desc": "Hook: leaves delivery mode if painting starts.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onCareerTuningStarted": {
+      "desc": "Hook: leaves delivery mode if tuning starts.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onTeleportedToGarage": {
+      "desc": "Hook: leaves delivery mode if the player is towed to the garage.",
+      "params": {
+        "garageId": {
+          "type": "string",
+          "desc": "Garage id."
+        },
+        "veh": {
+          "type": "any",
+          "desc": "Teleported vehicle (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onAnyMissionChanged": {
+      "desc": "Hook: leaves delivery mode when a mission starts (change == 'started').",
+      "params": {
+        "change": {
+          "type": "string",
+          "desc": "Mission change type."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRepairInGarage": {
+      "desc": "Hook: a vehicle repaired at the garage: deletes its cargos (with penalty) and checks for leaving delivery mode.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory id of the vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onInventoryPreRemoveVehicleObject": {
+      "desc": "Hook: before the vehicle object is removed from the inventory, deletes its cargos (with penalty) and checks for leaving delivery mode.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        },
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"core_vehicleBridge\"}."
+    }
+  }
+}

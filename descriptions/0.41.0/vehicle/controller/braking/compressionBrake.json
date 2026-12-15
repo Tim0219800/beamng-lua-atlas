@@ -1,0 +1,123 @@
+{
+  "path": "lua/vehicle/controller/braking/compressionBrake.lua",
+  "module": "Auxiliary compression engine brake controller (truck \"Jake brake\"). It maintains a coefficient from 0 to 1 and preset levels, passes `setCompressionBrakeCoef` to the engine when the throttle is released, and publishes four electrics (setting, actual value, enabled, level index). It also forces the main controller's driving aggression to 1 while the brake is active.",
+  "usage": "local cb = controller.getControllerSafe(\"compressionBrake\")\ncb.changeCompressionBrakeLevel(1)\ncb.toggleCompressionBrakeState()",
+  "notes": [
+    "Jbeam keys read by init: `controlledEngine` (\"mainEngine\"), `electricsNameActual`, `electricsNameSetting`, `electricsNameIsEnabled`, `electricsNameLevelIndex` (by default `<engine>_compressionBrake_actual|setting|isEnabled|levelIndex`), `compressionBrakeLevels` ({0.33, 0.66, 1.0}), `clutchDisableElectricsName` (\"clutchRatio\").",
+    "Actual value = coefficient × (1 - sign(requestedThrottle)): 0 as soon as the throttle is requested; also forced to 0 if the clutch electrics is below 1.",
+    "If the engine is not found, init logs an error and replaces `updateGFX` with `nop`.",
+    "At startup, the active level is the last (strongest) and the coefficient is 0 (brake off).",
+    "This controller is relocated: the old name `compressionBrake` is redirected to `braking/compressionBrake`.",
+    "State saved under the keys `<name>Coef` and `<name>LevelIndex`."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "setCompressionBrakeCoef": {
+      "desc": "Directly sets the engine brake coefficient (clamped to 0..1) and displays a UI message unless silent.",
+      "params": {
+        "coef": {
+          "type": "number",
+          "desc": "Coefficient 0 to 1."
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "true to not display a message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "changeCompressionBrakeLevel": {
+      "desc": "Goes up or down by a number of levels (clamped) and applies the level's coefficient.",
+      "params": {
+        "indexChange": {
+          "type": "integer",
+          "desc": "Index change (+1, -1...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setCompressionBrakeLevel": {
+      "desc": "Chooses a level by its index (clamped to 1..number of levels) and applies its coefficient.",
+      "params": {
+        "level": {
+          "type": "integer",
+          "desc": "Level index (1 = first)."
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "true to not display a message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "toggleCompressionBrakeState": {
+      "desc": "Turns the brake off if it is active, otherwise activates it at the stored level.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateGFX": {
+      "desc": "Every frame: computes the actual coefficient, passes it to the engine when it changes, handles the main controller's aggression override and updates the electrics.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Forces the next transmission of the coefficient to the engine.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getState": {
+      "desc": "Returns the coefficient and the level index for the state save.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table (keys `<name>Coef`, `<name>LevelIndex`)."
+        }
+      ],
+      "internal": false
+    },
+    "setState": {
+      "desc": "Restores the level index and the coefficient (validated values, silently).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "init": {
+      "desc": "Finds the controlled engine, the electrics names and the levels from the jbeam.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,639 @@
+{
+  "path": "lua/ge/extensions/core/multiseat.lua",
+  "module": "GE extension `core_multiseat`: local multiplayer management (several players on the same PC: keyboard/mouse and controllers). It decides which player (index 0, 1, 2...) controls each input device, either by manual assignment (per device), or by device groups managed by the platform (console user accounts). It maintains the list of 'joined' players (joinedPlayers) with their persona (name, icon, color via core_playerPersonas), places players in vehicles, displays player tags (render_playerTags), colors the devices and emits onLocalParticipantsChanged. Most functions are called by core_input_bindings and by the multiseat UI.",
+  "usage": "if settings.getValue('multiseat') then\n  for _, p in ipairs(core_multiseat.getParticipants()) do\n    log('I','', p.persona.displayName .. ' -> player ' .. p.assignment.playerIndex)\n  end\nend",
+  "notes": [
+    "Vocabulary: 'player' = player index (0-based, at most 64: maxPlayers hardcoded 'to be aligned with the limit of the steering fast path on the C++ side'); 'persona' = identity numbered from 1 (core_playerPersonas); 'participant' = { id, persona, assignment, inputIcon } where assignment = { playerIndex, devices, deviceIds, primaryDeviceId, deviceLabel, connectedDeviceLabel, connectedInputIcon, connected }.",
+    "Input devices: `devices` is the table provided by core_input_bindings: device name -> { guid, productName, pidvid, playerNumber, platformUserNumber } (indices 1 to 5). The keyboard and mouse are grouped as a single 'device' (id 'keyboard-mouse') in the assignment lists.",
+    "Two assignment modes: manual (manuallyAssignedPlayers, one index per device, -1 = unassigned; cycleDevicePlayer cycles through) or platform-managed (Input.getPlatformUserCount() non-nil: platformDeviceGroupPlayers, one index per device group, via assignDeviceGroup). Without a true 'multiseat' setting, all devices belong to player 0.",
+    "normalizePlayerAssignments (internal) renumbers the players so that they are contiguous from 0, in persona number order. getAssignedPlayers does this work on every call from core_input_bindings, stores the assignment, updates activePlayers/joinedPlayers and can place on-foot players in the least occupied vehicle (seatPlayers).",
+    "Configuration editing: beginConfigurationEdit/endConfigurationEdit freeze the real assignments while the UI composes a configuration. applyConfiguration(config) validates it (resolveConfiguration), takes a snapshot (exportConfiguration), applies it via core_input_bindings.applyPlayerAssignments, and restores the snapshot on failure. With config.deferParticipantNotification, the notification is postponed until finalizeConfiguration().",
+    "Emitted hooks: onLocalParticipantsChanged(revision); UI event LocalParticipantsChanged(participants, revision). The 'revision' = internal counter + core_playerPersonas revision.",
+    "Bug/inconsistency: getPlayerMarkersEnabled reads the 'multiseatTags' setting as a boolean and, if the value is not one (for example the string 'always'/'smart'/'never' written by core_multiseatPlayerMarkers), replaces it with true/false in the settings (overwriting the old string). The two modules do not share the same format.",
+    "Inconsistency: at load nextMockPlatformDeviceGroupId is 1 but reset() sets it back to 0 (only affects the debugMockPlatformUsers debug mode).",
+    "M.allowTrafficDebug is set to false and is not used anywhere in this file.",
+    "reset() (called at the end of the level) clears players, personas, assignments and device colors, sets activePlayers = {0} and disables the 'multiseat' setting if this session had enabled it (personaOptInMode or multiseatActive).",
+    "onSerialize only returns a snapshot if multiseatActive is true; otherwise nothing is saved. onDeserialized tries to restore the exported configuration.",
+    "Player tags (render_playerTags) are only displayed if the multiseat setting is true, more than one player is active and split-screen is not loaded (render_splitScreen then handles the tags)."
+  ],
+  "fields": {
+    "allowTrafficDebug": {
+      "type": "boolean",
+      "desc": "false. Not used in this file."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{ 'core_playerPersonas', 'render_playerTags', 'ui_multiseat_assignmentCache' }."
+    }
+  },
+  "functions": {
+    "getAssignedPlayers": {
+      "desc": "Computes which player controls each device, applies it via assignPlayerToDevice and updates the internal state (active players, personas). During a configuration edit, returns 'safe' assignments without modifying them. Called by core_input_bindings.",
+      "params": {
+        "devices": {
+          "type": "table",
+          "desc": "device name -> { guid, productName, pidvid, playerNumber, platformUserNumber }."
+        },
+        "logEnabled": {
+          "type": "boolean|nil",
+          "desc": "Writes the number of players and the assignments to the log."
+        },
+        "seatPlayers": {
+          "type": "boolean|nil",
+          "desc": "If true, makes on-foot players enter the least occupied vehicle and makes those who became inactive exit."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, integer>",
+          "desc": "Device -> player index (-1 = none)."
+        }
+      ],
+      "internal": true
+    },
+    "getPlayers": {
+      "desc": "Fills and returns the ordered list of currently active player indices.",
+      "params": {
+        "result": {
+          "type": "integer[]|nil",
+          "desc": "Table to reuse (cleared then filled)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Player indices."
+        }
+      ],
+      "internal": false
+    },
+    "getDeviceAssignments": {
+      "desc": "Lists, for the UI, the 'devices' (keyboard+mouse grouped, controllers) with their manually assigned player: { id, deviceIds, primaryDeviceId, deviceLabel, inputIcon, playerIndex, connected, deviceMetadata }.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Elements described above, keyboard-mouse first."
+        }
+      ],
+      "internal": false
+    },
+    "getDeviceAssignmentsFor": {
+      "desc": "Parameterized version of getDeviceAssignments for provided devices and assignments.",
+      "params": {
+        "devices": {
+          "type": "table|nil",
+          "desc": "Devices."
+        },
+        "assignedPlayers": {
+          "type": "table<string, integer>|nil",
+          "desc": "Device -> player."
+        },
+        "connectedDevices": {
+          "type": "table|nil",
+          "desc": "Connected devices (nil = all)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Same format as getDeviceAssignments."
+        }
+      ],
+      "internal": false
+    },
+    "getDeviceGroups": {
+      "desc": "Platform device groups (one per user account), with the assigned player; includes assigned but disconnected groups (connected = false).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Elements { id, groupId, playerIndex, label, devices, connected }."
+        }
+      ],
+      "internal": false
+    },
+    "getDeviceGroupsFor": {
+      "desc": "Parameterized version of getDeviceGroups.",
+      "params": {
+        "devices": {
+          "type": "table|nil",
+          "desc": "Devices."
+        },
+        "groupAssignments": {
+          "type": "table<integer, integer>|nil",
+          "desc": "groupId -> player."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Groups sorted by groupId."
+        }
+      ],
+      "internal": false
+    },
+    "assignDeviceGroup": {
+      "desc": "Assigns a platform device group to a player (or -1 to unassign). Refuses if the platform does not manage players, if the group does not exist or if the player is already taken by another group.",
+      "params": {
+        "groupId": {
+          "type": "integer",
+          "desc": "Group identifier."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index >= 0, or -1."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the assignment was made."
+        }
+      ],
+      "internal": false
+    },
+    "getDeviceGroupForPlayer": {
+      "desc": "Returns the device group assigned to a player.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "groupId, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "isPlatformManagingPlayers": {
+      "desc": "Indicates whether the platform (console, Steam...) manages players itself: Input.getPlatformUserCount() non-nil (or debug mode).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if platform-managed."
+        }
+      ],
+      "internal": false
+    },
+    "cycleDevicePlayer": {
+      "desc": "Moves a device (or the keyboard+mouse group) to the next player in the cycle (player 0, -1 unassigned, then previous player...), renumbers the players and updates core_input_bindings. Refused if the platform manages players.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Id of a device."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the assignment changed."
+        }
+      ],
+      "internal": false
+    },
+    "getParticipants": {
+      "desc": "Returns the participants (persona + assignment). With no argument and if there are joined players, these are the joined players; otherwise the active players (with a preview persona if not joined).",
+      "params": {
+        "players": {
+          "type": "integer[]|nil",
+          "desc": "List of player indices."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Participants."
+        }
+      ],
+      "internal": false
+    },
+    "getParticipant": {
+      "desc": "Returns a player's participant.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Participant."
+        }
+      ],
+      "internal": false
+    },
+    "getAvailableParticipants": {
+      "desc": "Participants available for the UI: for each active player, { id = 'local-player:N', assignment, inputIcon, joined, persona (real if joined, otherwise preview) }.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Available participants."
+        }
+      ],
+      "internal": false
+    },
+    "getJoinedParticipants": {
+      "desc": "Participants of the joined players, sorted by player index.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Participants."
+        }
+      ],
+      "internal": false
+    },
+    "getJoinedPlayers": {
+      "desc": "Sorted indices of the players that have joined (with persona).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Player indices."
+        }
+      ],
+      "internal": false
+    },
+    "joinPlayer": {
+      "desc": "Makes an active player join: assigns it the first free persona number (default persona), renumbers and notifies. Returns true if already joined.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Active player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player is not active or there is no room left."
+        }
+      ],
+      "internal": false
+    },
+    "leavePlayer": {
+      "desc": "Removes a joined player: clears its persona and frees its devices or group, then notifies.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player had not joined."
+        }
+      ],
+      "internal": false
+    },
+    "clearJoinedPlayers": {
+      "desc": "Removes all joined players and clears all personas.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there were none."
+        }
+      ],
+      "internal": false
+    },
+    "setPersonaOptInMode": {
+      "desc": "Enables or disables the mode where players must join explicitly (instead of getting a persona automatically). Enabling it clears the joined players.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getParticipantRevision": {
+      "desc": "Returns the participants revision (internal counter + core_playerPersonas revision), to detect changes.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Revision."
+        }
+      ],
+      "internal": false
+    },
+    "getPlayerMarkersEnabled": {
+      "desc": "Indicates whether player tags are enabled ('multiseatTags' boolean setting, default true). Converts an old string value to a boolean ('never' = false). See the notes on the inconsistency with core_multiseatPlayerMarkers.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if enabled."
+        }
+      ],
+      "internal": false
+    },
+    "setPlayerMarkersEnabled": {
+      "desc": "Saves the boolean 'multiseatTags' setting.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setPlayerPersona": {
+      "desc": "Sets the persona of a joined player (name, icon, color, vehicle) and notifies.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "data": {
+          "type": "table",
+          "desc": "{ id, displayName, icon, color, vehicle }"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player has not joined or the data is invalid."
+        }
+      ],
+      "internal": false
+    },
+    "clearPlayerPersona": {
+      "desc": "Resets a joined player's persona to its default values and notifies.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player has not joined."
+        }
+      ],
+      "internal": false
+    },
+    "exportConfiguration": {
+      "desc": "Exports the full multiseat state (assignments, joined players, personas, caches) as a copyable table, used as a snapshot for restoration or Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Snapshot."
+        }
+      ],
+      "internal": false
+    },
+    "resolveConfiguration": {
+      "desc": "Validates and normalizes a configuration proposed by the UI: renumbers the players from 0 according to persona number order and translates the device/group assignments.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "{ participants = [{ playerIndex, personaNumber, persona }], manualAssignments, groupAssignments, platformManagesPlayers, personaOptInMode, manualDeviceMetadata, platformDeviceGroups }."
+        },
+        "devices": {
+          "type": "table|nil",
+          "desc": "Known devices."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Resolved configuration { platformManagesPlayers, personaOptInMode, manualAssignments, groupAssignments, assignments, participants, personas, ... }."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Failure reason: 'invalid_configuration', 'invalid_player_count' or 'invalid_participant'."
+        }
+      ],
+      "internal": false
+    },
+    "applyConfiguration": {
+      "desc": "Applies a multiseat configuration: enables the 'multiseat' setting and the action map, installs the assignments, personas and players, with automatic restoration on error.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "See resolveConfiguration; extra fields: multiseatActive (default true), deferParticipantNotification."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Failure reason."
+        }
+      ],
+      "internal": false
+    },
+    "restoreConfiguration": {
+      "desc": "Restores a snapshot produced by exportConfiguration (protected by pcall, refused during an applyConfiguration) and notifies.",
+      "params": {
+        "snapshot": {
+          "type": "table",
+          "desc": "Snapshot."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if restored."
+        }
+      ],
+      "internal": false
+    },
+    "finalizeConfiguration": {
+      "desc": "Finishes a deferred application: updates the pending assignment cache and emits the participants notification.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there was nothing to finalize."
+        }
+      ],
+      "internal": false
+    },
+    "cachePlayerAssignments": {
+      "desc": "Builds the cache (device/group owners by persona number) from a configuration and stores it in ui_multiseat_assignmentCache.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Configuration with participants and assignments."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the config is invalid."
+        }
+      ],
+      "internal": false
+    },
+    "getCachedPlayerAssignments": {
+      "desc": "Returns the assignment cache stored in ui_multiseat_assignmentCache.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Cache."
+        }
+      ],
+      "internal": false
+    },
+    "isApplyingConfiguration": {
+      "desc": "Indicates whether applyConfiguration is in progress.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if in progress."
+        }
+      ],
+      "internal": false
+    },
+    "beginConfigurationEdit": {
+      "desc": "Starts an editing session: getAssignedPlayers then returns frozen assignments instead of recomputing.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "endConfigurationEdit": {
+      "desc": "Ends the editing, and optionally stores the provided device and assignment state.",
+      "params": {
+        "devices": {
+          "type": "table|nil",
+          "desc": "Devices to store."
+        },
+        "assignments": {
+          "type": "table|nil",
+          "desc": "Assignments to store."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isConfigurationEditActive": {
+      "desc": "Indicates whether a configuration edit is in progress.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if in progress."
+        }
+      ],
+      "internal": false
+    },
+    "previewDeviceColors": {
+      "desc": "Shows on the devices the player colors of a configuration still being edited (core_devices.setPlayerColors).",
+      "params": {
+        "config": {
+          "type": "table|nil",
+          "desc": "Configuration to preview; nil clears the colors."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearDeviceColors": {
+      "desc": "Removes the player colors from the devices, if they had been applied.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setMultiseatActive": {
+      "desc": "Marks multiseat as active (multiseat session in progress).",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isMultiseatActive": {
+      "desc": "Indicates whether multiseat is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook (only when a level is loaded): synchronizes the device colors and displays/updates the player tags (render_playerTags), unless split-screen is loaded.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Elapsed real time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Elapsed simulation time (s), unused."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onLanguageChanged": {
+      "desc": "Language change hook: resynchronizes the joined players, invalidates the personas (translated names) and notifies.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "End of level: resets the whole multiseat state (see notes, reset()).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "On unload: destroys the player tags and removes the device colors.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Before a Lua reload: destroys tags and colors, and returns a snapshot if multiseat is active.",
+      "params": {
+        "reason": {
+          "type": "string|nil",
+          "desc": "Serialization reason (log)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Snapshot, or nil if multiseat is inactive."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "After a Lua reload: restores the configuration from the snapshot.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Snapshot returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

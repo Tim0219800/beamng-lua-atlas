@@ -1,0 +1,259 @@
+{
+  "path": "lua/ge/extensions/ui/pause/providers/vehicleTabInteractions.lua",
+  "module": "Data and action provider for the \"Vehicle\" tab (and vehicle management) of the pause menu. It lists the spawned vehicles (excluding the on-foot \"unicycle\" character, inactive vehicles or vehicles the player cannot use), their controller (player, AI, multiplayer), their AI mode (polled every 8 s via core_vehicleBridge), and builds the action buttons for each vehicle (switch vehicle, exit, AI modes, repair, reset, clone, delete, delete all but this one, open details) taking into account multiplayer permissions and the first-drive state. It also highlights in orange the hovered or selected vehicle with the debugDrawer. Payloads are sent to the UI either by direct call or by stream (guihooks.triggerStream) for asynchronous hydration.",
+  "usage": "local data = ui_pause_providers_vehicleTabInteractions.getSpawnedVehiclesData({mode = \"freeroam\"})\nfor _, v in ipairs(data.vehicles) do print(v.vehicleId, v.label, v.aiMode) end\n-- run an action from its buttonId\nui_pause_providers_vehicleTabInteractions.executeVehicleTabInteractionAction(data.vehicles[1].cardActions.switchToVehicle.buttonId)",
+  "notes": [
+    "Emitted guihooks streams: ui_pause_vehicleTabInteractions_vehicle_state (vehicle state: controllerType, controllingPlayerNums, multiSeatLocal, onlineControlled, aiMode, aiControlled, controllerUiElements), ui_pause_vehicleTabInteractions_spawned_payload and ui_pause_vehicleTabInteractions_spawned_selected_payload (hydrated payloads). UI event: VehicleTabSpawnFinished when a vehicle has spawned.",
+    "Actions are buttons (gridSelectorUtils/buttonModule) cached per vehicle: switchToVehicle, switchToVehicle_p<N> (multi-seat), deleteVehicle, repairVehicleHere, resetVehicle, cloneVehicle, aiModeFlee/Chase/Follow/Random/Traffic/Disable, removeAllOtherVehicles, exitVehicle, openVehicleDetails(Home|Manage), setOtherVehiclesAiMode_<mode>. They are executed by buttonId via executeVehicleTabInteractionAction.",
+    "The flee, chase and follow AI modes send ai.setMode then ai.setTargetObjectID with the player vehicle as target; random sends ai.setState({mode = \"random\"}); traffic sends ai.setMode(\"traffic\"); disable sends ai.setMode(\"disabled\"). The \"disabled\" mode is normalized to \"none\" on the display side.",
+    "Repair, reset and repair during first drive with a foreground mission are blocked; repair uses spawn.safeTeleport at the current position, reset uses requestReset(RESET_PHYSICS) and resetBrokenFlexMesh. Clone temporarily switches the player to the source vehicle (be:enterVehicle) to call core_vehicles.cloneCurrent then returns to the original vehicle; cloning goes through gameplay_lowPerformance.confirmSpawn if it exists.",
+    "Multiplayer permissions are checked by multiplayer_permissions.checkPlayerPermission (removeVehicle, recoverVehicle, resetVehicle, spawnVehicle); without multiplayer everything is allowed.",
+    "Hooks emitted by the actions: trackNewVeh, onVehicleSwitchPerformendByUser (the \"Performend\" typo is in the game's hook name), onVehicleTabInteractionRemoveVehicle(vehicleId), onVehicleTabInteractionRemoveAll(selectedId).",
+    "The module acts (periodic update, highlighting) only when the router's current route is pause or pause.vehicle* / pause.manageVehicles* (flag set by onPauseRouteLifecycle); outside these routes, onUpdate resets hover and deferred requests.",
+    "The asynchronous hydration debug delay (setAsyncHydrationDebugDelay) artificially delays request responses; it is meant for UI review, not for normal use.",
+    "In getSpawnedVehiclesPayload (called by getSpawnedVehiclesData, getSpawnedSelectedVehicleData, etc.), each call resets the state, emits the state stream and restarts the AI mode request: these functions therefore have side effects, not just reads."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'core_vehicleBridge', 'core_locales'}"
+    }
+  },
+  "functions": {
+    "executeVehicleTabInteractionAction": {
+      "desc": "Executes the action button identified by buttonId (buttonId field of the action entries returned in the payloads), with an optional payload.",
+      "params": {
+        "buttonId": {
+          "type": "any",
+          "desc": "Button identifier provided by buttonModule (inferred from code)"
+        },
+        "payload": {
+          "type": "any",
+          "desc": "Data passed to the button callback (inferred from code)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if buttonId is missing, otherwise the button execution result"
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedVehiclesData": {
+      "desc": "Full payload of the spawned vehicles: mode, summary {currentVehicleName, totalCount, aiControlledCount}, selectedVehicleId, aiOtherVehiclesMode, aiModeOptions, vehicles (id, vehicleId, index, displayNumber, label, rawName, isCurrent, controllerType, aiMode, aiControlled, cardActions...), actions (global actions) and lowPerformance. Side effects: resets the state and restarts AI mode polling.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Pause context; only context.mode is read (default \"freeroam\")"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Vehicles payload"
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedVehiclesShellData": {
+      "desc": "\"Skeleton\" version of the payload, without querying the vehicles: asyncHydration and loading are true, empty list, actions disabled. Used to display the screen immediately before hydration.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Pause context (mode)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Loading payload"
+        }
+      ],
+      "internal": false
+    },
+    "requestSpawnedVehiclesPayload": {
+      "desc": "Requests asynchronous hydration: computes the payload and sends it on the ui_pause_vehicleTabInteractions_spawned_payload stream (with asyncHydration, loading = false, requestId). If a debug delay is active, the response is queued and a loading acknowledgment is returned.",
+      "params": {
+        "payload": {
+          "type": "table|nil",
+          "desc": "{requestId, context}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Emitted payload, or loading acknowledgment in debug delay mode"
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedSelectedVehicleShellData": {
+      "desc": "Skeleton of the selected vehicle's details (label, disabled action groups, loading = true), without full computation.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Pause context"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Loading payload"
+        }
+      ],
+      "internal": false
+    },
+    "requestSpawnedSelectedVehiclePayload": {
+      "desc": "Asynchronous version of the selected vehicle's details: emits the result on the ui_pause_vehicleTabInteractions_spawned_selected_payload stream.",
+      "params": {
+        "payload": {
+          "type": "table|nil",
+          "desc": "{requestId, context}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Emitted payload, or loading acknowledgment in debug delay mode"
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedSelectedVehicleData": {
+      "desc": "Details of the selected vehicle: vehicleId, label, rawName, vehicle (list entry) and groups (action groups). The selection comes from the route's vehicleId parameter, otherwise the last chosen vehicle, otherwise the player's vehicle, otherwise the first in the list.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Pause context"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{vehicleId, label, rawName, vehicle, groups}"
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedVehiclesSummaryData": {
+      "desc": "Returns only summary and vehicles from the spawned vehicles payload.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Pause context"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{summary, vehicles}"
+        }
+      ],
+      "internal": false
+    },
+    "setAsyncHydrationDebugDelay": {
+      "desc": "Sets an artificial delay (seconds, minimum 0) before responding to asynchronous requests; 0 disables it and empties the queue.",
+      "params": {
+        "delaySec": {
+          "type": "number",
+          "desc": "Delay in seconds"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Delay actually applied"
+        }
+      ],
+      "internal": false
+    },
+    "getAsyncHydrationDebugDelay": {
+      "desc": "Returns the current asynchronous hydration debug delay, in seconds.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Delay in seconds (0 = disabled)"
+        }
+      ],
+      "internal": false
+    },
+    "onPauseRouteLifecycle": {
+      "desc": "Hook called by routeLifecycleCallbacks on entering and leaving a pause route, with the target route name. Enables or disables tracking (hover, AI polling) and resets vehicle numbering when leaving the pause family.",
+      "params": {
+        "routeName": {
+          "type": "string|nil",
+          "desc": "Target route name"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when the player's vehicle changes: re-emits the vehicle state to the UI and resets the AI polling timer.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitchPerformendByUser": {
+      "desc": "Hook emitted after a vehicle switch requested by the user from the menu: same handling as onVehicleSwitched.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Hook called when a vehicle spawns: recomputes the state if the route requires it and triggers the UI event VehicleTabSpawnFinished.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook called when a vehicle is destroyed: recomputes the vehicle state for the UI if tracking is active.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleHoverStart": {
+      "desc": "Called by the UI when the cursor hovers a vehicle's card: that vehicle will be highlighted in the world.",
+      "params": {
+        "vehicleId": {
+          "type": "number",
+          "desc": "ID of the hovered vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleHoverEnd": {
+      "desc": "Called by the UI when the cursor leaves the card: removes the highlight if it is that vehicle (or if vehicleId is nil).",
+      "params": {
+        "vehicleId": {
+          "type": "number|nil",
+          "desc": "Vehicle id"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame. When tracking is active on a vehicle route: processes deferred requests, restarts AI mode polling every 8 s of simulation time and draws a pulsing white-orange frame (12 edges of the bounding box, thickness 3) around the hovered or detailed vehicle, via debugDrawer.drawLineInstance. Without a box, draws a 2 m vertical line.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time (s)"
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

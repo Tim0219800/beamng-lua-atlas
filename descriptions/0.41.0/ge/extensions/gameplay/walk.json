@@ -1,0 +1,585 @@
+{
+  "path": "lua/ge/extensions/gameplay/walk.lua",
+  "module": "Player \"walking\" mode: leaving the vehicle spawns a special \"unicycle\" vehicle (the character) that the player controls on foot; getting back into a nearby vehicle deactivates it. Manages, per player (including multiseat/split screen), the unicycle, its face (face part) and its color, detects the nearest vehicle within 2 m (distance to the edges of its oriented box), shows the \"walkingmode\" message and exposes a vehicle blacklist. A modder uses it to teleport/place the player, force walking mode or forbid it.",
+  "usage": "gameplay_walk.setWalkingMode(true, vec3(x, y, z), quat(0, 0, 0, 1), true) -- forces walking mode at a position\nif gameplay_walk.isWalking() then gameplay_walk.getInVehicle(veh) end\ngameplay_walk.addVehicleToBlacklist(vehId) -- this vehicle will not be offered for entry",
+  "notes": [
+    "`player` is the player index (0 by default); most functions accept nil and use 0.",
+    "The player is \"on foot\" when their current vehicle has the \"unicycle\" jbeam file (getCurrentUnicycle).",
+    "Toggling: only possible if force, or (parking speed reached and toggling enabled, toggleWalkingMode action not blocked, replay not playing). Speed thresholds: < 5 km/h becomes \"stationary\", > 6 km/h becomes \"moving\" (hysteresis).",
+    "Emitted hook: onBeforeWalkingModeToggled(enabled, vehId|nil, player) before the change; the UI \"Message\" (cameramode category) is cleared when entering walking mode.",
+    "In multiplayer, toggleWalkingMode delegates to multiplayer_vehicleSync.requestWalkingMode.",
+    "If gameplay_seatOccupants exists, entering a vehicle goes through requestEnterBestSeat and exiting through getSeatExitData.",
+    "A debug dump(config) remains in the code: it writes the config to the logs every time a unicycle is created.",
+    "The internal state `active[player]` is only updated by onVehicleSwitched and onDeserialize: setRot does nothing until the player has triggered a vehicle change.",
+    "The restore hook is named onDeserialize (not onDeserialized) in this file, while serialization is named onSerialize: possible naming inconsistency depending on what the extension manager calls (not verified here).",
+    "onClientEndMission clears the unicycle, face and paint memories; onClientStartMission clears the blacklist and re-enables toggling."
+  ],
+  "functions": {
+    "isWalking": {
+      "desc": "Returns whether the player is currently controlling a unicycle.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index (0 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentUnicycle": {
+      "desc": "Returns the unicycle the player is controlling right now, whether or not it is the one stored in unicycleIds.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "Unicycle vehicle object, nil otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "getStoredUnicycleId": {
+      "desc": "Id of the unicycle stored for this player (even if inactive, e.g. while they are driving).",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "getFacePart": {
+      "desc": "Character face. Priority: unicycle part (parts selector), playerCharacterFace setting (per persona in split screen), last known face, random face.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Name of the skin_character_face part."
+        }
+      ],
+      "internal": false
+    },
+    "setFacePart": {
+      "desc": "Changes the face. If the player is on foot, their unicycle is reconfigured; otherwise the stored unicycle is deleted and will be recreated later.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        },
+        "facePart": {
+          "type": "string",
+          "desc": "Face part name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getPaint": {
+      "desc": "Character paint. Priority: persona paint (multiseat), unicycle paint (config menu), last known paint, saved playerCharacterColor color.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Vehicle paint."
+        }
+      ],
+      "internal": false
+    },
+    "isAtParkingSpeed": {
+      "desc": "Returns whether the nearest vehicle (or the player's) is slow enough to allow switching to walking mode.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false only if the speed exceeded 6 km/h without dropping back below 5 km/h."
+        }
+      ],
+      "internal": false
+    },
+    "getDoorsidePosRot": {
+      "desc": "Computes a position near a vehicle's driver door (left or right side depending on the driving side), oriented toward the vehicle's center.",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        {
+          "type": "vec3",
+          "desc": "Forward direction (z = 0)."
+        },
+        {
+          "type": "vec3",
+          "desc": "Up vector (0,0,1)."
+        }
+      ],
+      "internal": false
+    },
+    "getInVehicle": {
+      "desc": "Makes the player enter a vehicle (be:enterVehicle), storing their current unicycle.",
+      "params": {
+        "vehicle": {
+          "type": "userdata",
+          "desc": "Vehicle to enter."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setRot": {
+      "desc": "Orients the camera/on-foot character via the unicycle camera data. Has no effect if the player is not active in walking mode.",
+      "params": {
+        "front": {
+          "type": "vec3",
+          "desc": "Forward direction."
+        },
+        "up": {
+          "type": "vec3",
+          "desc": "Up direction."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "canToggleWalkingMode": {
+      "desc": "Returns whether the player can switch modes: force, or parking speed + toggling enabled + action not blocked + no replay playing.",
+      "params": {
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Ignores all restrictions."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "canSetWalkingMode": {
+      "desc": "Like canToggleWalkingMode, but also requires the requested state to differ from the active state.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Requested state."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Ignores restrictions."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "setWalkingMode": {
+      "desc": "Enables or disables walking mode. On enabling, spawns or reactivates the unicycle at pos (otherwise near the door or at the seat left) and places the player in it. On disabling, enters the nearby vehicle, or simply deactivates the unicycle.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to walk."
+        },
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Spawn position (optional)."
+        },
+        "rot": {
+          "type": "quat|nil",
+          "desc": "Starting orientation (optional)."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Ignores toggle restrictions."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the requested state is reached (false if blocked)."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Current unicycle id."
+        }
+      ],
+      "internal": false
+    },
+    "toggleWalkingMode": {
+      "desc": "Toggles walking mode (called by the input action). Does nothing if the player is walking with no vehicle nearby; in multiplayer, goes through multiplayer_vehicleSync.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index (ignored if negative)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getVehicleInFront": {
+      "desc": "Nearest vehicle (within 2 m) that the on-foot player can enter.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "getPosRot": {
+      "desc": "Unicycle position and camera orientation of the on-foot player.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position."
+        },
+        {
+          "type": "quat|nil",
+          "desc": "Camera rotation."
+        }
+      ],
+      "internal": false
+    },
+    "getPosXYZ": {
+      "desc": "Unicycle position as three numbers (no allocation).",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "x, y, z (nil if the player is not on foot)."
+        }
+      ],
+      "internal": false
+    },
+    "getRotXYZW": {
+      "desc": "On-foot player's camera orientation as four numbers.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "x, y, z, w (nil if the player is not on foot)."
+        }
+      ],
+      "internal": false
+    },
+    "enableToggling": {
+      "desc": "Allows or forbids manual switching between vehicle and walking.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to allow."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isTogglingEnabled": {
+      "desc": "Indicates whether switching is allowed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "addVehicleToBlacklist": {
+      "desc": "Excludes a vehicle from the candidates for entry in walking mode.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeVehicleFromBlacklist": {
+      "desc": "Removes a vehicle from the blacklist.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isVehicleBlacklisted": {
+      "desc": "Tests whether a vehicle is in the blacklist.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true or nil."
+        }
+      ],
+      "internal": false
+    },
+    "clearBlacklist": {
+      "desc": "Clears the blacklist.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getBlacklist": {
+      "desc": "Returns the blacklist table (id -> true), not a copy.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, boolean>",
+          "desc": ""
+        }
+      ],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: for each player, looks for the nearby vehicle, updates the parking speed and shows/removes the \"walkingmode\" message.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Save hook before extensions reload: toggling, blacklist, unicycles, faces, paints.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{togglingEnabled, vehicleBlacklist, unicycleIds, faceParts, paints}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialize": {
+      "desc": "Restores the serialized state and recomputes which players are on foot.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called at the start of a level: clears the blacklist, re-enables toggling.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of a level: forgets unicycles, faces and paints.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSplitScreenChanged": {
+      "desc": "Hook called when split screen changes: reconfigures the unicycle colors.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Split screen active."
+        },
+        "playerCount": {
+          "type": "integer",
+          "desc": "Number of players."
+        },
+        "layout": {
+          "type": "any",
+          "desc": "Layout."
+        },
+        "mode": {
+          "type": "any",
+          "desc": "Mode."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCameraChanged": {
+      "desc": "Hook called when a player's camera changes: hides the unicycle in the player's view when they use the unicycle camera, or when the big map transition moves away from them.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "camName": {
+          "type": "string",
+          "desc": "Camera mode name."
+        },
+        "vid": {
+          "type": "integer|nil",
+          "desc": "Id of the tracked vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when a player switches vehicle: deactivates the previously stored unicycle and updates the active state.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle."
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New vehicle."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleColorChanged": {
+      "desc": "Hook called when a vehicle's color changes: if it is a player's unicycle (outside multiseat), saves the paint in the playerCharacterColor setting.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "index": {
+          "type": "integer",
+          "desc": "Paint index (only 1 is taken into account)."
+        },
+        "paint": {
+          "type": "table",
+          "desc": "Paint."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleReplaced": {
+      "desc": "Hook called when a vehicle is replaced: forgets the corresponding unicycle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook called when a vehicle is destroyed: forgets the corresponding unicycle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,993 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/snaproad.lua",
+  "module": "Rally snaproad: a \"magnetic road\" built on the points of a driveline (PointList). It lets you project a position onto the road (closestSnapResult, with cumulative distance along the road), move forward or backward by a given distance, compute normals, partition the road around the pacenotes (partition, partition_all, filter) and reproject the pacenote waypoints when the road changes. It also contains the debugDrawer drawing functions used by the rally editor and the recce app. The module returns a constructor: Snaproad(driveline).",
+  "usage": "local Snaproad = require('/lua/ge/extensions/gameplay/rally/snaproad')\nlocal sr = Snaproad(pointList)\nlocal loc = sr:closestSnapResult(veh:getPosition())\nprint(loc.distanceAlongRoute, sr:totalRouteLength())",
+  "notes": [
+    "A \"snap result\" (route location) is a table {pos, point, nearestPoint, fromPoint, toPoint, segmentIndex, xnorm, distanceAlongRoute (m), distSq (m²)}.",
+    "The points are tables with pos (vec3), id (sequential index) and prev / next links; the spatial index is a kd-tree rebuilt if the points table changes.",
+    "The useAllPoints argument ignores the active filter (filter) and works on all the driveline's points; otherwise, if a filter is active, only its bounds are used to bound the result.",
+    "minAdjacentWaypointDistance is 2.0 m: the start and end waypoints of a pacenote are pushed apart to respect this gap (_repairPacenoteProjectionEntries).",
+    "Possible inconsistency: rallyManager passes a PointList to the constructor, whereas recce:createPacenotesData calls Snaproad(self) with the Recce object; Snaproad reads driveline().points, so with a Recce the points field does not exist (the driveline is in recce.driveline there).",
+    "groupPointsByCornerCall depends on self.styleData, which is never defined in this file: the function returns an empty table unless external code assigns styleData.",
+    "Several functions set point.partition on the points: this state is stored directly in the driveline's points."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Snaproad object returned by the constructor.",
+      "functions": {
+        "init": {
+          "desc": "Stores the driveline, creates the camera path reader, initializes filter, partition, partition_all, global opacity and the points index.",
+          "params": {
+            "driveline": {
+              "type": "table",
+              "desc": "PointList (points field)"
+            }
+          },
+          "internal": true
+        },
+        "setGlobalOpacity": {
+          "desc": "Sets the global opacity of the debug drawings.",
+          "params": {
+            "globalOpacity": {
+              "type": "number",
+              "desc": "0 to 1"
+            }
+          }
+        },
+        "driveline": {
+          "desc": "Returns the driveline passed to the constructor.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "_allPoints": {
+          "desc": "All the driveline's points (empty table if there is no driveline).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": ""
+            }
+          ],
+          "internal": true
+        },
+        "_operativePoints": {
+          "desc": "The filter's points if active, otherwise all points.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": ""
+            }
+          ],
+          "internal": true
+        },
+        "_rebuildAllPointIndex": {
+          "desc": "Rebuilds the index (kd-tree, cumulative distances) of all points.",
+          "internal": true
+        },
+        "_invalidateFilterPointIndex": {
+          "desc": "Forgets the filtered points index.",
+          "internal": true
+        },
+        "_indexForPoints": {
+          "desc": "Returns the points index (all or filtered), rebuilt if the points table changed.",
+          "params": {
+            "useAllPoints": {
+              "type": "boolean",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{points, kdTree, stableIdIndex, prefixDistances, totalLength}"
+            }
+          ],
+          "internal": true
+        },
+        "minAdjacentWaypointDistance": {
+          "desc": "Minimum gap between adjacent waypoints: 2.0 m.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "meters"
+            }
+          ]
+        },
+        "totalRouteLength": {
+          "desc": "Total length of the road (all points).",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "meters"
+            }
+          ]
+        },
+        "routeLocationForPoint": {
+          "desc": "Builds the snap result corresponding exactly to a driveline point.",
+          "params": {
+            "point": {
+              "type": "table|nil",
+              "desc": "Point with id and pos"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result; nil if the point is unknown"
+            }
+          ]
+        },
+        "compareRouteLocations": {
+          "desc": "Compares two positions on the road according to their distanceAlongRoute.",
+          "params": {
+            "a": {
+              "type": "table",
+              "desc": "Snap result"
+            },
+            "b": {
+              "type": "table",
+              "desc": "Snap result"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|nil",
+              "desc": "-1 if a is before b, 0 if equal (gap < 0.0001 m), 1 if a is after b; nil if data is missing"
+            }
+          ]
+        },
+        "distanceBetweenRouteLocations": {
+          "desc": "Absolute distance between two snap results, along the road.",
+          "params": {
+            "a": {
+              "type": "table",
+              "desc": "Snap result"
+            },
+            "b": {
+              "type": "table",
+              "desc": "Snap result"
+            }
+          },
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "meters"
+            }
+          ]
+        },
+        "normalForSnapResult": {
+          "desc": "Forward normal of a snap result (computed on the fromPoint/toPoint segment, or via the closest point if the segment is degenerate).",
+          "params": {
+            "result": {
+              "type": "table|nil",
+              "desc": "Snap result"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Normal"
+            }
+          ]
+        },
+        "positionAtDistanceAlongRoute": {
+          "desc": "Position on the road at a given cumulative distance (clamped between 0 and the total length), interpolated on the relevant segment.",
+          "params": {
+            "distanceAlongRoute": {
+              "type": "number",
+              "desc": "Distance from the start of the road, in meters"
+            },
+            "useAllPoints": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result; nil if there are no points"
+            }
+          ]
+        },
+        "advanceAlongRoute": {
+          "desc": "Projects pos onto the road then moves forward (fwd = true) or backward by meters along the road, without exceeding the limit points.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Start position"
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance in meters"
+            },
+            "fwd": {
+              "type": "boolean",
+              "desc": "true forward, false backward"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Points the result must not exceed"
+            },
+            "useAllPoints": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result"
+            }
+          ]
+        },
+        "distanceBetweenPositions": {
+          "desc": "Distance along the road between the projections of two positions.",
+          "params": {
+            "posA": {
+              "type": "vec3",
+              "desc": "First position"
+            },
+            "posB": {
+              "type": "vec3",
+              "desc": "Second position"
+            },
+            "useAllPoints": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "meters"
+            }
+          ]
+        },
+        "_snapshotWaypoint": {
+          "desc": "Reads from a snapshot the position, normal and location of a waypoint (cs or ce), falling back to the current waypoint.",
+          "params": {
+            "snapshotPn": {
+              "type": "table|nil",
+              "desc": "Pacenote snapshot entry"
+            },
+            "key": {
+              "type": "string",
+              "desc": "'cs' or 'ce'"
+            },
+            "fallbackWp": {
+              "type": "table",
+              "desc": "Fallback waypoint"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{pos, normal, location}"
+            }
+          ],
+          "internal": true
+        },
+        "_applySnapLocationToWaypoint": {
+          "desc": "Applies the position and normal of a snap result to a waypoint.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "Waypoint"
+            },
+            "loc": {
+              "type": "table",
+              "desc": "Snap result"
+            }
+          },
+          "internal": true
+        },
+        "_repairPacenoteProjectionEntries": {
+          "desc": "Fixes the ordered list of pacenote projections so that each end is at least 2 m after its start and the pacenotes do not overlap, by shifting the distances and staying within the road length.",
+          "params": {
+            "entries": {
+              "type": "table[]",
+              "desc": "Entries {csLoc, ceLoc, ...} modified in place"
+            }
+          },
+          "internal": true
+        },
+        "reprojectPacenoteWaypointsFromSnapshot": {
+          "desc": "Reprojects onto the current road the cs/ce waypoints of all non-missing pacenotes, from a snapshot, repairs overlaps, updates the halfpoints and recomputes the distance calls (autofillDistanceCalls).",
+          "params": {
+            "notebook": {
+              "type": "table",
+              "desc": "Notebook"
+            },
+            "snapshot": {
+              "type": "table",
+              "desc": "{pacenotes = {[pnId] = {cs={pos, normal, location}, ce=...}}}"
+            }
+          }
+        },
+        "reprojectPacenoteWaypoints": {
+          "desc": "Reprojects the pacenote waypoints. Without a snapshot, builds one from the current positions (and from the old snaproad if provided).",
+          "params": {
+            "notebook": {
+              "type": "table",
+              "desc": "Notebook"
+            },
+            "previousSnaproad": {
+              "type": "table|nil",
+              "desc": "Old Snaproad"
+            },
+            "snapshot": {
+              "type": "table|nil",
+              "desc": "Positions snapshot"
+            }
+          }
+        },
+        "closestSnapResult": {
+          "desc": "Projects a position onto the road: finds the closest point (kd-tree) then the best segment in a window of 6 segments around it. If a filter with bounds is active, clamps the result between those bounds.",
+          "params": {
+            "source_pos": {
+              "type": "vec3",
+              "desc": "Position to project"
+            },
+            "useAllPoints": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result; nil if no points"
+            }
+          ]
+        },
+        "closestSnapPoint": {
+          "desc": "Road point closest to a position.",
+          "params": {
+            "source_pos": {
+              "type": "vec3",
+              "desc": "Position"
+            },
+            "useAllPoints": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the filter"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Point"
+            }
+          ]
+        },
+        "closestSnapPos": {
+          "desc": "Position projected onto the road; returns source_pos as is if the projection fails.",
+          "params": {
+            "source_pos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          ]
+        },
+        "normalAlignPoints": {
+          "desc": "Returns (previous, current, next) of a point (delegated to snaproad/normals).",
+          "params": {
+            "point": {
+              "type": "table",
+              "desc": "Point"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "prev"
+            },
+            {
+              "type": "table|nil",
+              "desc": "current"
+            },
+            {
+              "type": "table|nil",
+              "desc": "next"
+            }
+          ]
+        },
+        "forwardNormalVec": {
+          "desc": "Forward normal of a point (delegated to snaproad/normals).",
+          "params": {
+            "point": {
+              "type": "table",
+              "desc": "Point"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Normal"
+            }
+          ]
+        },
+        "pointsBackwards": {
+          "desc": "Moves back a given number of points, stopping before a limit point.",
+          "params": {
+            "fromPoint": {
+              "type": "table",
+              "desc": "Starting point"
+            },
+            "steps": {
+              "type": "integer",
+              "desc": "Number of points"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Points not to be reached"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Point reached"
+            }
+          ]
+        },
+        "pointsForwards": {
+          "desc": "Moves forward a given number of points, stopping before a limit point.",
+          "params": {
+            "fromPoint": {
+              "type": "table",
+              "desc": "Starting point"
+            },
+            "steps": {
+              "type": "integer",
+              "desc": "Number of points"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Points not to be reached"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Point reached"
+            }
+          ]
+        },
+        "distanceBackwards": {
+          "desc": "Moves back point by point until a distance in meters is exceeded, or before a limit point.",
+          "params": {
+            "fromPoint": {
+              "type": "table",
+              "desc": "Starting point"
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Limit points"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Point reached"
+            }
+          ]
+        },
+        "distanceBackwardsResult": {
+          "desc": "Like advanceAlongRoute backward, from a position.",
+          "params": {
+            "fromPos": {
+              "type": "vec3",
+              "desc": "Position"
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Limit points"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result"
+            }
+          ]
+        },
+        "distanceForwards": {
+          "desc": "Moves forward point by point until a distance in meters is exceeded, or before a limit point.",
+          "params": {
+            "fromPoint": {
+              "type": "table",
+              "desc": "Starting point"
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Limit points"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Point reached"
+            }
+          ]
+        },
+        "distanceForwardsResult": {
+          "desc": "Like advanceAlongRoute forward, from a position.",
+          "params": {
+            "fromPos": {
+              "type": "vec3",
+              "desc": "Position"
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance"
+            },
+            "limitPoints": {
+              "type": "table[]|nil",
+              "desc": "Limit points"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snap result"
+            }
+          ]
+        },
+        "firstSnapPoint": {
+          "desc": "First point of the driveline.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Point"
+            }
+          ]
+        },
+        "prevSnapPoint": {
+          "desc": "Point preceding the point closest to srcPos (the point itself at the start).",
+          "params": {
+            "srcPos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Point"
+            }
+          ]
+        },
+        "prevSnapPos": {
+          "desc": "Position of the point returned by prevSnapPoint (error if nil).",
+          "params": {
+            "srcPos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          ]
+        },
+        "nextSnapPoint": {
+          "desc": "Point following the point closest to srcPos (the point itself at the end).",
+          "params": {
+            "srcPos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Point"
+            }
+          ]
+        },
+        "nextSnapPos": {
+          "desc": "Position of the point returned by nextSnapPoint (error if nil).",
+          "params": {
+            "srcPos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          ]
+        },
+        "updateHalfpoint": {
+          "desc": "Computes the midpoint (in distance along the road) between the start and the end of the pacenote and stores it in pn.halfpoint, halfpointLocation, halfpointPos.",
+          "params": {
+            "pn": {
+              "type": "table",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "setPartitionToPacenote": {
+          "desc": "Sets the \"focus\" partition on the portion of road going from the start to the end of the pacenote.",
+          "params": {
+            "pn": {
+              "type": "table",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "clearPartition": {
+          "desc": "Disables and empties the current partition."
+        },
+        "_partitionPoints": {
+          "desc": "Splits the road into before points, focus points (from fromPoint to toPoint) and after points, and marks the focus points with partition.",
+          "params": {
+            "fromPoint": {
+              "type": "table",
+              "desc": "First focus point"
+            },
+            "toPoint": {
+              "type": "table",
+              "desc": "Last focus point"
+            },
+            "fromLoc": {
+              "type": "table|nil",
+              "desc": "Start snap result"
+            },
+            "toLoc": {
+              "type": "table|nil",
+              "desc": "End snap result"
+            }
+          },
+          "internal": true
+        },
+        "clearAll": {
+          "desc": "Disables the partition of all pacenotes, clears the filter and the partitions cached on the points."
+        },
+        "_clearPointCachedPartitions": {
+          "desc": "Sets point.partition to nil on all points.",
+          "internal": true
+        },
+        "partitionAllPacenotes": {
+          "desc": "Splits the whole road between the pacenotes: one partition per interval before each pacenote and one per pacenote. Also fills in _driveline_location and _driveline_point on the waypoints.",
+          "params": {
+            "notebook": {
+              "type": "table",
+              "desc": "Notebook"
+            }
+          }
+        },
+        "clearFilter": {
+          "desc": "Disables the point filter."
+        },
+        "setFilterToAllPartitions": {
+          "desc": "Enables a filter containing all the points of the partitions (requires partitionAllPacenotes first)."
+        },
+        "setFilterPartitionPoint": {
+          "desc": "Enables a filter limited to the partition containing the given point.",
+          "params": {
+            "point": {
+              "type": "table",
+              "desc": "Point with partition field"
+            }
+          }
+        },
+        "setFilter": {
+          "desc": "Enables a filter that limits the movable points of a pacenote waypoint between the neighboring pacenotes (with a 2 m margin).",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "Corner start or end waypoint"
+            }
+          }
+        },
+        "setPartitionToFilter": {
+          "desc": "Sets the \"focus\" partition on the portion of road covered by the active filter."
+        },
+        "measurePartition": {
+          "desc": "Measures the geometry of the current partition's corner (geoPacenotes.measurePartition) on its focus points."
+        },
+        "pointsForCameraPath": {
+          "desc": "List of road points around the current partition for a camera path (40 m before and 20 m after by default).",
+          "params": {
+            "bufferBeforeMeters": {
+              "type": "number|nil",
+              "desc": "Margin before, 40 by default"
+            },
+            "bufferAfterMeters": {
+              "type": "number|nil",
+              "desc": "Margin after, 20 by default"
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Points; nil without an active partition"
+            }
+          ]
+        },
+        "playCameraPath": {
+          "desc": "Starts camera path playback (cameraPathPlayer)."
+        },
+        "stopCameraPath": {
+          "desc": "Stops camera path playback."
+        },
+        "partitionAllEnabled": {
+          "desc": "Indicates whether the partition of all pacenotes is active.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "toggleCornerCalls": {
+          "desc": "Toggles the display of corner calls and recomputes the current pacenote's partition."
+        },
+        "groupPointsByCornerCall": {
+          "desc": "Groups points by corner call according to styleData (see notes: returns {} if styleData is not defined).",
+          "params": {
+            "points": {
+              "type": "table[]",
+              "desc": "Points"
+            }
+          }
+        },
+        "_drawDebugPointPrisms": {
+          "desc": "Draws prisms (debugDrawer:drawSquarePrism) between consecutive points, with color, height and opacity.",
+          "params": {
+            "points": {
+              "type": "table[]",
+              "desc": "Points"
+            },
+            "clr": {
+              "type": "table|nil",
+              "desc": "Color"
+            },
+            "alpha": {
+              "type": "number|nil",
+              "desc": "Alpha"
+            },
+            "adjustH": {
+              "type": "boolean|nil",
+              "desc": "Height adjustment"
+            },
+            "globalOpacity": {
+              "type": "number|nil",
+              "desc": "Global opacity"
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": "Prism width (1.945 by default)"
+            },
+            "fromLocation": {
+              "type": "table|nil",
+              "desc": "Start limited by a snap result"
+            },
+            "toLocation": {
+              "type": "table|nil",
+              "desc": "End limited by a snap result"
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": "Draw on top of the scene"
+            }
+          },
+          "internal": true
+        },
+        "_drawDebugPartitionAllPrisms": {
+          "desc": "Draws the prisms of a partition.",
+          "params": {
+            "partition": {
+              "type": "table",
+              "desc": "Partition"
+            },
+            "clr": {
+              "type": "table",
+              "desc": "Color"
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": "Width"
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          },
+          "internal": true
+        },
+        "_drawDebugPoints": {
+          "desc": "Draws spheres at the given points.",
+          "params": {
+            "points": {
+              "type": "table[]",
+              "desc": "Points"
+            },
+            "clr": {
+              "type": "table|nil",
+              "desc": "Color"
+            },
+            "alpha": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "radius": {
+              "type": "number|nil",
+              "desc": "Radius"
+            },
+            "adjustH": {
+              "type": "boolean|nil",
+              "desc": ""
+            },
+            "globalOpacity": {
+              "type": "number|nil",
+              "desc": ""
+            }
+          },
+          "internal": true
+        },
+        "_drawDebugPointsCyl": {
+          "desc": "Draws cylinders at the given points.",
+          "params": {
+            "points": {
+              "type": "table[]",
+              "desc": "Points"
+            },
+            "clr": {
+              "type": "table|nil",
+              "desc": ""
+            },
+            "alpha": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "radius": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "adjustH": {
+              "type": "boolean|nil",
+              "desc": ""
+            },
+            "globalOpacity": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "h": {
+              "type": "number|nil",
+              "desc": "Height"
+            }
+          },
+          "internal": true
+        },
+        "_drawDebugPartitionsAll": {
+          "desc": "Draws all the partitions (used for Ctrl+click to create a new pacenote, according to the code comment).",
+          "params": {
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          },
+          "internal": true
+        },
+        "drawDebugPartitionsAllWindow": {
+          "desc": "Draws only the partitions that overlap a distance window.",
+          "params": {
+            "window": {
+              "type": "table",
+              "desc": "Window (inferred from code)"
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          }
+        },
+        "_clrSnaproad": {
+          "desc": "Snaproad color (cc.snaproads_clr_recce).",
+          "internal": true
+        },
+        "_drawDebugPartition": {
+          "desc": "Draws the current partition: before, focus, after.",
+          "params": {
+            "adjustH": {
+              "type": "boolean|nil",
+              "desc": ""
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          },
+          "internal": true
+        },
+        "_drawDebugDefault": {
+          "desc": "Draws all the snaproad's points.",
+          "params": {
+            "adjustH": {
+              "type": "boolean|nil",
+              "desc": ""
+            },
+            "clrOverride": {
+              "type": "table|nil",
+              "desc": "Forced color"
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          },
+          "internal": true
+        },
+        "drawDebugSnaproad": {
+          "desc": "Main drawing: the partition if active, otherwise the partition of all pacenotes, otherwise all points.",
+          "params": {
+            "clrOverride": {
+              "type": "table|nil",
+              "desc": "Forced color"
+            },
+            "prismWidth": {
+              "type": "number|nil",
+              "desc": ""
+            },
+            "drawOnTop": {
+              "type": "boolean|nil",
+              "desc": ""
+            }
+          }
+        },
+        "drawDebugRecceApp": {
+          "desc": "Drawing for the recce app: the partition if active, otherwise all points (with height adjustment)."
+        },
+        "drawDebugCameraPlaying": {
+          "desc": "Drawing during camera path playback (pacenote of the current partition)."
+        },
+        "_drawDebugCornerCalls": {
+          "desc": "Draws the partition's corner calls.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

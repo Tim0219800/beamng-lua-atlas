@@ -1,0 +1,83 @@
+{
+  "path": "lua/common/devUtils.lua",
+  "module": "Rarely needed development utilities, defined as global functions: running Lua code with print capture, analysis of a module's upvalues, JSON snapshot of the Lua global state to compare two states, and detection of tables shared in several places of a tree. Mostly useful for debugging table leaks or merges between modules.",
+  "notes": [
+    "The file uses global helpers from other files: tableMerge, tableKeysSorted, tableIsEmpty, deepcopy, flattenTable, jsonWriteFile, writeFile.",
+    "executeLuaSandboxed is not a real sandbox (the code still runs in the file's environment and hidden objects can be reached); only print is redirected.",
+    "Bug: _createGraphviz (local, unused, call commented out in createGlobalSnapshot) references an undefined variable k; it would not work if enabled.",
+    "createGlobalSnapshot calls gui.reset() if available before capturing, to clear temporary caches."
+  ],
+  "fields": {},
+  "functions": {
+    "executeLuaSandboxed": {
+      "desc": "Compiles then runs the string cmd with xpcall, temporarily replacing print to capture output. On a syntax or runtime error, returns a string starting with 'Error: '.",
+      "params": {
+        "cmd": {
+          "type": "string",
+          "desc": "Lua code to execute."
+        },
+        "source": {
+          "type": "string|nil",
+          "desc": "Chunk name for error messages (default 'executeLuaSandboxed')."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Execution result (1st value returned by the chunk), or the string 'Error: ...'."
+        },
+        {
+          "type": "string[]|nil",
+          "desc": "Lines captured by print; nil on error."
+        }
+      ],
+      "internal": false
+    },
+    "getModuleLocals": {
+      "desc": "Returns the local variables (upvalues) used by a module's functions, recursively walking the functions, their upvalues and the metatable. Ignores globals, module fields, the module itself and ___locals.",
+      "params": {
+        "moduleTbl": {
+          "type": "table",
+          "desc": "Module table to inspect."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, any>",
+          "desc": "Upvalue name to value."
+        }
+      ],
+      "internal": false
+    },
+    "createGlobalSnapshot": {
+      "desc": "Writes as JSON a snapshot of the global variables, the modules (contents and locals) and the loaded extensions. Functions and userdata are removed, tables flattened (flattenTable).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Output JSON file (via jsonWriteFile)."
+        }
+      },
+      "internal": false
+    },
+    "tableFindRecursion": {
+      "desc": "Walks tbl and detects sub-tables reached through several paths (shared references or cycles).",
+      "params": {
+        "tbl": {
+          "type": "table",
+          "desc": "Table to analyze."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Number of tables seen more than once; nil if tbl is not a table."
+        },
+        {
+          "type": "table<string, string[]>",
+          "desc": "For each duplicated table (address as text), the list of its paths."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

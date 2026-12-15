@@ -1,0 +1,102 @@
+{
+  "path": "lua/ge/extensions/editor/driftDataEditor.lua",
+  "module": "Drift Data Editor (Gameplay > Drift Data Editor menu): two-tab window for drift mode data. \"Drift stunt zones editor\" creates, moves and reorders stunt zones (donut, driftThrough, hitPole, nearPole) with their score, and saves them as JSON (by default in /gameplay/temp/). \"Drift spots editor\" edits the drift spots of the current level (lines with position, rotation, scale, entry direction, big map teleport point, objective info) loaded via gameplay_drift_saveLoad. Requires a loaded level.",
+  "notes": [
+    "Proposed zone types and score tiers: driftThrough 1000/1500/2000 (max points), donut 250/500/750 (fixed points), hitPole and nearPole 500/1000/1500 (max points). The default score comes from gameplay_drift_scoring.getScoreOptions().defaultPoints.",
+    "Positions, rotations and scales read from a JSON are converted to vec3/quat on load.",
+    "Only donut, driftThrough and hitPole have a transform gizmo in selectStuntZone; nearPole has none.",
+    "Probable bug: the variable logTag used in loadDriftData is not declared in this file (nil): the file-not-found error message is logged without a tag.",
+    "onSerialize/onDeserialized keep the current file, the zones and the selected index across a reload; the selection is restored later via autoSelectElement.",
+    "M.drawAxisBox is a duplicate of the box drawing utilities of the other editors."
+  ],
+  "functions": {
+    "clearStuntZonesEditor": {
+      "desc": "Resets the stunt zones tab: current file reset to /gameplay/temp/ with no name, empty data ({stuntZones = {}}). Also called when the Drift spots tab is displayed.",
+      "params": {},
+      "internal": true
+    },
+    "drawAxisBox": {
+      "desc": "Draws a solid box as debug (front/back face triangles and black edges) from a corner and three edge vectors.",
+      "params": {
+        "corner": {
+          "type": "vec3",
+          "desc": "corner"
+        },
+        "x": {
+          "type": "vec3",
+          "desc": "X edge"
+        },
+        "y": {
+          "type": "vec3",
+          "desc": "Y edge"
+        },
+        "z": {
+          "type": "vec3",
+          "desc": "Z edge"
+        },
+        "clr": {
+          "type": "ColorF",
+          "desc": "color"
+        }
+      }
+    },
+    "drawElementDetail": {
+      "desc": "Draws the editing UI of the selected zone: updates pos/rot/scl from the gizmo (transformUtil), the cooldown delay if present, and the score via a tier list depending on the type.",
+      "params": {
+        "elem": {
+          "type": "table|nil",
+          "desc": "stunt zone (type, pos, rot, scl, score, cooldown)"
+        }
+      }
+    },
+    "selectStuntZone": {
+      "desc": "Selects a stunt zone and creates the gizmo suited to its type (donut: position and uniform scale; driftThrough: position, rotation, scale; hitPole: position).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "index (1-based) in driftData.stuntZones"
+        }
+      },
+      "internal": true
+    },
+    "show": {
+      "desc": "Clears the object selection and shows the driftDataEditor window.",
+      "params": {}
+    },
+    "onEditorInitialized": {
+      "desc": "Hook: registers the window (1500x700), the Gameplay menu entry and creates empty data if needed.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Per-frame hook: draws the tabs if a level is loaded, otherwise a message asking to load a level.",
+      "params": {},
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Pre-reload hook: returns selectedStuntZoneIndex, currentFileDir, currentFileName and driftData.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "state to keep"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Post-reload hook: restores the file, the data and the index to reselect.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "table produced by onSerialize"
+        }
+      },
+      "internal": true
+    },
+    "updateMouseInfo": {
+      "desc": "Updates the local mouse table (camera ray, raycast, click/hold/release and associated positions) used by the gizmos.",
+      "params": {}
+    }
+  }
+}

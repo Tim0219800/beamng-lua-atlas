@@ -1,0 +1,234 @@
+{
+  "path": "lua/ge/extensions/editor/util/transformUtil.lua",
+  "module": "Editor utility class: a \"transform helper\" (position vec3, rotation quat, scale vec3 or number) with axis gizmo, imgui fields, dedicated edit mode and helper buttons (place on terrain, place in front of the camera, align to the slope, teleport the player vehicle...). Useful to an editor tool that needs to edit an object's transform. The module returns a constructor: `local t = require('editor/util/transformUtil')(editName, objectName)`.",
+  "usage": "local tu = require('editor/util/transformUtil')('Mon outil', 'Marker')\ntu:set(vec3(0,0,0), quat(0,0,0,1), vec3(1,1,1))\n-- in onEditorGui:\nlocal changed = tu:update(mouseInfo)\nif changed then print(tu.pos, tu.rot, tu.scl) end",
+  "notes": [
+    "Each instance gets a unique id and registers an edit mode `editor.editModes[\"<editName> (<id>)\"]`; Escape or a click outside the gizmo returns to objectSelect mode.",
+    "Shift + click-drag = Quick Edit: sets the position to the targeted point and orients (quatFromDir) in the direction of the drag; the 1D scale follows the length of the drag.",
+    "If the scale is 1D (setOneDimensionalScale(true)), self.scl is a number; otherwise a vec3. set() converts automatically.",
+    "While the gizmo is dragged, 2000 m lines (red/green/blue) are drawn along the local axes.",
+    "Inconsistency: contextMenu() tests self.hasPos / self.hasRot which are never initialized in init() (so nil unless assigned externally): the context menu then only shows the separator.",
+    "getValidButtons() uses `break`: as soon as a button is incompatible with allowTranslate/allowRotate, the following ones are also ignored.",
+    "Rotations are quaternions (x, y, z, w); distances in meters. 'Move before Camera' places the point 15 m in front of the camera.",
+    "The module calls `editor.*` without checking everywhere that it exists; init() exits early if `editor.editModes` is absent."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Object returned by the module constructor. Notable public fields: pos (vec3), rot (quat), scl (vec3|number), allowTranslate/allowRotate/allowScale (booleans), oneDimensionalScale, showWidgets, showGizmo, widgetSettings.width, switchRotationForMouse, isDragging.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: creates the state (pos 0, identity rot, scl 1), the imgui fields and registers the editor edit mode.",
+          "params": {
+            "editName": {
+              "type": "string",
+              "desc": "Name of the edit mode (a unique id is appended)."
+            },
+            "objectName": {
+              "type": "string|nil",
+              "desc": "Label of the object in the UI, 'Object' by default."
+            }
+          },
+          "internal": true
+        },
+        "setOneDimensionalScale": {
+          "desc": "Switches between scalar scale and vec3 scale and recreates the corresponding input field.",
+          "params": {
+            "ods": {
+              "type": "boolean",
+              "desc": "true for a single-value scale."
+            }
+          }
+        },
+        "start": {
+          "desc": "Enters this helper's edit mode if not already in it."
+        },
+        "stop": {
+          "desc": "Exits the edit mode (editor.selectEditMode(nil)) if it is active."
+        },
+        "set": {
+          "desc": "Sets position, rotation and scale; nil arguments are ignored. Updates the gizmo transform and the input fields.",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "New position."
+            },
+            "rot": {
+              "type": "quat|nil",
+              "desc": "New rotation."
+            },
+            "scl": {
+              "type": "vec3|number|nil",
+              "desc": "New scale (converted according to oneDimensionalScale)."
+            }
+          }
+        },
+        "updateTransform": {
+          "desc": "Recomputes the gizmo matrix from pos/rot (local or world orientation depending on the gizmo alignment) and applies it if this edit mode is active."
+        },
+        "updateInputFields": {
+          "desc": "Copies pos, rot and scl into the imgui arrays (inputPos, inputRot, inputScl)."
+        },
+        "shiftUpdate": {
+          "desc": "Handles the Quick Edit (Shift + mouse): sets the position at the targeted point and orients the object according to the drag.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Editor mouse info (rayCast, down, hold, up, valid)."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if an edit took place during the hold."
+            }
+          ]
+        },
+        "update": {
+          "desc": "To be called every frame: handles clicks, help messages and the Quick Edit when the edit mode is active, then draws the widgets (combinedWidget).",
+          "params": {
+            "mouseInfo": {
+              "type": "table|nil",
+              "desc": "Editor mouse info."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the transform changed."
+            }
+          ]
+        },
+        "enableEditing": {
+          "desc": "Activates this helper's edit mode, with a delay of a few frames before processing clicks.",
+          "params": {
+            "cooldown": {
+              "type": "integer|nil",
+              "desc": "Number of frames to wait (1 by default)."
+            }
+          }
+        },
+        "helperFocus": {
+          "desc": "Centers the editor view on the position (editor.fitViewToSelectionSmooth)."
+        },
+        "helperPositionToCamera": {
+          "desc": "Sets the position to the camera's."
+        },
+        "helperPositionInFrontOfToCamera": {
+          "desc": "Places the position 15 m in front of the camera."
+        },
+        "helperPositionDownToTerrain": {
+          "desc": "Sets the position to the terrain height (no effect if there is no terrain)."
+        },
+        "helperRotationToCamera": {
+          "desc": "Copies the camera rotation."
+        },
+        "helperCameraToPosition": {
+          "desc": "Switches to the free camera and moves the camera to the position, keeping its orientation."
+        },
+        "helperCameraToRotation": {
+          "desc": "Switches to the free camera and applies the rotation to the camera, keeping its position."
+        },
+        "helperCameraToPositionRotation": {
+          "desc": "Switches to the free camera and applies position and rotation to the camera."
+        },
+        "helperMoveToTransform": {
+          "desc": "Teleports the player vehicle (spawn.safeTeleport) to the position/rotation."
+        },
+        "helperAlignWithTerrain": {
+          "desc": "Aligns the up axis to the smoothed terrain normal while keeping the projected forward direction (no effect without terrain)."
+        },
+        "helperRotateWithCamera": {
+          "desc": "Copies the camera rotation (identical to helperRotationToCamera; the button tooltip says 'face away from the camera')."
+        },
+        "contextMenu": {
+          "desc": "Draws the help context menu (position/rotation to camera, camera to position, etc.).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if an action modified the transform."
+            }
+          ]
+        },
+        "combinedWidget": {
+          "desc": "Draws the combined interface (gizmo, help buttons, fields) in the available width.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the transform changed."
+            }
+          ]
+        },
+        "getValidButtons": {
+          "desc": "Returns the list of help buttons compatible with allowTranslate/allowRotate (stops at the first incompatible one).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of button definitions."
+            }
+          ]
+        },
+        "gizmo": {
+          "desc": "Draws the 'Edit <object>' / 'Exit Editing' button, the axis gizmo in edit mode, and the '...' menu.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the gizmo or the menu modified the transform."
+            }
+          ]
+        },
+        "widget": {
+          "desc": "Draws the Position, Rotation (quaternion) and Scale input fields according to the permissions.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if a value was modified."
+            }
+          ]
+        },
+        "widgetCondensed": {
+          "desc": "Compact version of widget() (labels Pos, Rot, Scl).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if a value was modified."
+            }
+          ]
+        },
+        "beginDrag": {
+          "desc": "Start of the gizmo drag: remembers the starting pos/rot/scl.",
+          "internal": true
+        },
+        "dragging": {
+          "desc": "During the drag: updates pos, rot or scl according to the gizmo mode (translation, rotation, scale) and draws the axes.",
+          "internal": true
+        },
+        "endDragging": {
+          "desc": "End of the gizmo drag.",
+          "internal": true
+        },
+        "resetDragging": {
+          "desc": "Clears the drag start values (manual call)."
+        },
+        "correctEditMode": {
+          "desc": "Tells whether the editor's active edit mode is that of this helper.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if active."
+            }
+          ]
+        },
+        "onActivate": {
+          "desc": "Edit mode callback: clears the object selection and resets via set().",
+          "internal": true
+        },
+        "onDeactivate": {
+          "desc": "Edit mode callback: clears the object selection.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

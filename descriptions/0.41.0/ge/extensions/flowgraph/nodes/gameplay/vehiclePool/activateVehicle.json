@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/vehiclePool/activateVehicle.lua",
+  "module": "Flowgraph node \"Activate Vehicle\" (once_instant). Activates or deactivates a vehicle in the pool (pool:setVeh(vehId, activate), default true). Requires the core_vehicleActivePooling module; the pool object comes from the Create Vehicle Pool node.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls setVeh(vehId, activate) if pool and vehId are defined.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

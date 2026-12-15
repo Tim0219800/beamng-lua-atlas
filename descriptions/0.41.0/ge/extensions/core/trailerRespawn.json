@@ -1,0 +1,300 @@
+{
+  "path": "lua/ge/extensions/core/trailerRespawn.lua",
+  "module": "GE extension `core_trailerRespawn`: remembers which vehicles tow which trailer (registry `trailerReg`) from coupling events, and repositions the trailer behind the towing vehicle when the latter is reset or reactivated. Depends on core_vehicles (vehsCouplerOffset, vehsCouplerTags, couplerTagsOptions) and on spawn.placeTrailer. Useful to query the composition of a road train (getVehicleTrain, getVehicleTrainHead).",
+  "notes": [
+    "trailerReg[towVehicleId] = {trailerId, trailerNode, node}: a vehicle can only tow one trailer in this registry. Couplings with a 'Prop' type vehicle are ignored; coupling loops are refused.",
+    "A vehicle's type ('Trailer', 'Prop', ...) comes from the aggregates.Type field of its config, otherwise from the model's Type (getConfigType).",
+    "setEnabled(false) replaces M.onCouplerAttached and M.onCouplerDetached with `nop`: the registry is then no longer updated (the engine calls the hooks through the M table, so the change is taken into account). onVehicleResetted/onVehicleActiveChanged keep acting on the existing registry. Inconsistency: the setEnabled parameter shadows the module's local variable `enabled`, which is therefore never updated by setEnabled; getEnabled() returns the value restored by resetData/onDeserialized (true initially), not the last requested state.",
+    "onVehicleResetted is marked in the code 'TODO: Remove this when trailer respawn is disabled': core_vehicles contains a commented-out version of the same mechanism.",
+    "In multiplayer (multiplayer_vehicleSync), repositioning on reset is disabled and the trailers' active state is delegated to multiplayer_vehicleSync.requestTrailerActiveFollow."
+  ],
+  "fields": {
+    "debugEnabled": {
+      "type": "boolean",
+      "desc": "false by default; the debug display of coupling nodes (debugUpdate) is not hooked up (M.onPreRender is commented out)."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'core_vehicleBridge'}"
+    }
+  },
+  "functions": {
+    "onSerialize": {
+      "desc": "Hook: saves the registry and the enabled state before a Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{trailerReg, enabled}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: restores the registry and reapplies setEnabled.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "data from onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetData": {
+      "desc": "Clears the trailer registry and re-enables the system.",
+      "params": {},
+      "returns": []
+    },
+    "getTrailerData": {
+      "desc": "Returns the internal registry trailerReg (not a copy).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, {trailerId: integer, trailerNode: integer, node: integer}>",
+          "desc": "[towVehicleId] = coupling info"
+        }
+      ]
+    },
+    "getPreviousAttachedVehicleId": {
+      "desc": "Returns the vehicle that tows vehId (the one whose registered trailer is vehId).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "trailer identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "tow vehicle identifier, nil if there is none"
+        }
+      ]
+    },
+    "getVehicleTrainHead": {
+      "desc": "Walks up the coupling chain to the first vehicle (head of the train).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "starting vehicle"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "train head identifier (vehId itself if it is not towed)"
+        }
+      ]
+    },
+    "getVehicleTrain": {
+      "desc": "Returns all vehicles connected to vehId, forward and backward.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "starting vehicle"
+        },
+        "res": {
+          "type": "table|nil",
+          "desc": "accumulator table (internal use, leave nil)"
+        },
+        "forward": {
+          "type": "boolean|nil",
+          "desc": "true: only toward the tow vehicle; false: only toward the trailers; nil: both"
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, boolean>",
+          "desc": "set [vehId] = true"
+        }
+      ]
+    },
+    "getConfigType": {
+      "desc": "Returns a vehicle's type ('Car', 'Trailer', 'Prop'...), from its config (aggregates.Type) or, failing that, its model's Type.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "vehicle identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "type"
+        }
+      ]
+    },
+    "getAttachedNonTrailer": {
+      "desc": "Walks up the couplings to find the non-trailer vehicle that tows the chain containing vehId.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "starting vehicle"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|false",
+          "desc": "identifier of the first non-trailer vehicle, false if the chain only contains trailers"
+        }
+      ]
+    },
+    "isVehicleCoupledToTrailer": {
+      "desc": "Indicates whether trailerId is part of the chain towed by vehId.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "tow vehicle"
+        },
+        "trailerId": {
+          "type": "integer",
+          "desc": "trailer searched for"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if connected (directly or through a chain)"
+        }
+      ]
+    },
+    "placeTrailer": {
+      "desc": "Repositions the registered trailer of vehId behind it (spawn.placeTrailer, from coupler offsets).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "tow vehicle"
+        }
+      },
+      "returns": []
+    },
+    "coupleTrailer": {
+      "desc": "If the coupler tag is of type 'autoCouple' (core_vehicles.couplerTagsOptions), runs beamstate.activateAutoCoupling(tag) on the tow vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "tow vehicle"
+        }
+      },
+      "returns": []
+    },
+    "setEnabled": {
+      "desc": "Enables or disables coupling recording (replaces onCouplerAttached/onCouplerDetached with the empty function nop if false).",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "desired state"
+        }
+      },
+      "returns": []
+    },
+    "getEnabled": {
+      "desc": "Returns the module's `enabled` variable (see notes: not updated by setEnabled).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true as long as resetData/onDeserialized have not changed it"
+        }
+      ]
+    },
+    "onCouplerAttached": {
+      "desc": "Hook: a coupling closes. Records the tow/trailer direction in trailerReg (the non-trailer tows), ignores Props and loops, then emits onTrailerAttached(objId1, objId2).",
+      "params": {
+        "objId1": {
+          "type": "integer",
+          "desc": "first vehicle"
+        },
+        "objId2": {
+          "type": "integer",
+          "desc": "second vehicle"
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "node of the first"
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "node of the second"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook: a coupling opens. Only removes the record if breakForce is 0 (voluntary detachment), with a one-frame delay (job) so as not to prevent the trailer's reset.",
+      "params": {
+        "objId1": {
+          "type": "integer",
+          "desc": "first vehicle"
+        },
+        "objId2": {
+          "type": "integer",
+          "desc": "second vehicle"
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "node of the first"
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "node of the second"
+        },
+        "breakForce": {
+          "type": "number|nil",
+          "desc": "break force; ignored if nil or > 0"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleActiveChanged": {
+      "desc": "Hook: a vehicle is activated/deactivated. Aligns the active state of its trailer and, on activation, repositions it behind the vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "active": {
+          "type": "boolean",
+          "desc": "new state"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Hook: a vehicle spawns; clears its old coupling records.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook: a vehicle is reset; repositions its trailer behind it (disabled in multiplayer).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: a vehicle is destroyed; clears its coupling records.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

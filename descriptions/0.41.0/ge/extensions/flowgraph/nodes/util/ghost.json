@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/ghost.lua",
+  "module": "Hidden node \"GHOST\" (category logic, hidden=true). Serves as a replacement when a flowgraph project references a node type that no longer exists: it keeps the original data (ghostData) so it is not lost on save, displays the original type and marks an error \"Node ... doesn't exist!\". Does nothing at runtime.",
+  "notes": [
+    "The displayed name is built with the %a+ pattern, so it keeps only the last group of letters of the type (digits split the word)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes formerNodeType to \"NOT GHOST\".",
+          "internal": true
+        },
+        "work": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the original node type and a \"Dump ghost data\" button that prints ghostData to the console.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Editor node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        },
+        "__onSerialize": {
+          "desc": "Returns the original data (ghostData) as is so that the node is saved again identically.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Records the error, stores the original type, renames the node \"[GHOST]<last word of the type>\" and keeps nodeData in ghostData.",
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved data of the original node."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

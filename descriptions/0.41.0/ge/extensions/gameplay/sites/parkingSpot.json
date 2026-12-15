@@ -1,0 +1,294 @@
+{
+  "path": "lua/ge/extensions/gameplay/sites/parkingSpot.lua",
+  "module": "\"ParkingSpot\" class of a sites set: an oriented rectangle (position, rotation, dimensions scl = width X, length Y, height Z) representing a parking spot. Allows testing whether a vehicle fits in it, whether it is parked in it, whether it is occupied, and teleporting a vehicle into it. Can generate several side-by-side spots (\"multi-spot\"). The module returns a constructor.",
+  "usage": "local ok, corners = spot:checkParking(vehId, 0.8, 5, 1)\nif spot:vehicleFits(vehId) and not spot:hasAnyVehicles(vehId) then\n  spot:moveResetVehicleTo(vehId, false, false, nil, nil, true)\nend",
+  "notes": [
+    "Local axes: X = width, Y = direction of the spot (front), Z = height; scl holds the total dimensions.",
+    "Multiple spots (isMultiSpot) are expanded by generateMultiSpots during finalizeSites: the copies are marked isProcedural and have no debug drawing of their own.",
+    "multiSpotData.spotDirection is 'Left', 'Right', 'Front' or 'Back'. If another value is given, the offset stays that of the last computation (shared temporary variable).",
+    "checkParking: speeds are compared to the square of the speed norm (m/s). Defaults: drivingSpeed 5 m/s, parkingSpeed 1 m/s, precision 0.8.",
+    "moveResetVehicleTo in non-safeTeleport mode always multiplies the final quaternion by backwardsQuat (180° rotation around Z), even if backwards is false; the returned quaternion is modified in place by this multiplication."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Parking spot object. Fields: sites, id, name, color, vertices (4 2D corners), pos, rot, scl, isMultiSpot, multiSpotData {spotAmount, spotOffset, spotDirection, spotRotation}, wasGenerated, isProcedural, customFields.",
+      "functions": {
+        "init": {
+          "desc": "Constructor. Default name \"Parking <id>\".",
+          "params": {
+            "sites": {
+              "type": "table",
+              "desc": "Parent sites object."
+            },
+            "name": {
+              "type": "string|nil",
+              "desc": "Name."
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "Imposed identifier."
+            }
+          },
+          "internal": true
+        },
+        "onSerialize": {
+          "desc": "Serializes the spot (position, original rotation, dimensions, multi-spot parameters, color, custom fields).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "JSON-compatible data."
+            }
+          ]
+        },
+        "onDeserialized": {
+          "desc": "Restores the spot from the data and recalculates the corners.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data from onSerialize."
+            }
+          }
+        },
+        "set": {
+          "desc": "Changes position, rotation and/or dimensions (nil values ignored) and recalculates the corners.",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "Center position."
+            },
+            "rot": {
+              "type": "quat|nil",
+              "desc": "Rotation."
+            },
+            "scl": {
+              "type": "vec3|nil",
+              "desc": "Dimensions (width, length, height)."
+            }
+          }
+        },
+        "getPath": {
+          "desc": "Text identifier of the spot: folder + file of the sites set + \"#\" + name.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path of the form dir..filename#name."
+            }
+          ]
+        },
+        "drawDebug": {
+          "desc": "Draws the spot in debug (surface, direction, name depending on the mode). Ignores procedural spots.",
+          "params": {
+            "drawMode": {
+              "type": "string|nil",
+              "desc": "'none', 'faded', 'normal' or 'highlight'."
+            },
+            "clr": {
+              "type": "table|nil",
+              "desc": "Color {r,g,b}."
+            },
+            "customHeight": {
+              "type": "number|nil",
+              "desc": "Custom drawing height."
+            },
+            "drawDirection": {
+              "type": "boolean|nil",
+              "desc": "Draw the direction arrow (default true)."
+            }
+          }
+        },
+        "drawSide": {
+          "desc": "Draws a vertical side of the spot between two points (debug aid).",
+          "params": {
+            "a": {
+              "type": "vec3",
+              "desc": "First point."
+            },
+            "b": {
+              "type": "vec3",
+              "desc": "Second point."
+            },
+            "z": {
+              "type": "number",
+              "desc": "Side height."
+            },
+            "clrI": {
+              "type": "any",
+              "desc": "ColorI color (inferred from code)."
+            }
+          },
+          "internal": true
+        },
+        "generateMultiSpots": {
+          "desc": "For a multi-spot, creates the additional spots (name \"<name>.<n>\") offset according to spotDirection/spotOffset, with the spotRotation rotation, and copies tags and custom fields. Acts only once (wasGenerated).",
+          "params": {
+            "parkingSpotList": {
+              "type": "table",
+              "desc": "Sorted list (sites.parkingSpots) in which to create the spots."
+            },
+            "skipSort": {
+              "type": "boolean|nil",
+              "desc": "Do not re-sort on each creation."
+            }
+          }
+        },
+        "calcVerts": {
+          "desc": "Recalculates the 4 2D corners (vertices) from pos, rot and scl."
+        },
+        "containsPoint": {
+          "desc": "Tests whether a point is inside the spot's volume (oriented box, with a quick radius check).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "World point."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if inside the spot."
+            }
+          ]
+        },
+        "checkParking": {
+          "desc": "Checks whether a vehicle is correctly parked: low speed, aligned with the spot's axis (|cos| >= 0.707) and the corners of its bounding box inside. With precision <= 0, only the vehicle's center is tested.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "Vehicle identifier."
+            },
+            "precision": {
+              "type": "number|nil",
+              "desc": "Fraction (0..1) from the center toward each corner to test; default 0.8."
+            },
+            "drivingSpeed": {
+              "type": "number|nil",
+              "desc": "Max speed (m/s) to test; default 5."
+            },
+            "parkingSpeed": {
+              "type": "number|nil",
+              "desc": "Max speed (m/s) to be valid; default 1."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if parked."
+            },
+            {
+              "type": "boolean[]",
+              "desc": "State of the 4 corners (order depends on front/back)."
+            }
+          ]
+        },
+        "boxFits": {
+          "desc": "Tests whether a box of given dimensions fits in the spot's dimensions (per-axis comparison, no rotation).",
+          "params": {
+            "extentsX": {
+              "type": "number",
+              "desc": "Width."
+            },
+            "extentsY": {
+              "type": "number",
+              "desc": "Length."
+            },
+            "extentsZ": {
+              "type": "number",
+              "desc": "Height."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if it fits."
+            }
+          ]
+        },
+        "vehicleFits": {
+          "desc": "Tests whether the vehicle fits (initial node bounding box, initialNodePosBB).",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "Vehicle identifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if it fits; false if the vehicle does not exist."
+            }
+          ]
+        },
+        "hasAnyVehicles": {
+          "desc": "Indicates whether an active vehicle occupies the spot (bounding box center inside it; for vehicles tracked by map, edges are also tested).",
+          "params": {
+            "playerId": {
+              "type": "integer|nil",
+              "desc": "Identifier of a vehicle to ignore."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if at least one vehicle."
+            },
+            {
+              "type": "integer[]",
+              "desc": "Identifiers of the vehicles present (may contain duplicates)."
+            }
+          ]
+        },
+        "moveResetVehicleTo": {
+          "desc": "Places a vehicle on the spot, aligned to its rotation. With useSafeTeleport, goes through spawn.safeTeleport; otherwise computes the bounding box offset, positions the vehicle, resets the flexmesh and calls autoplace.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "Vehicle identifier."
+            },
+            "lowPrecision": {
+              "type": "boolean|nil",
+              "desc": "To use if the vehicle has just been loaded on the first frame (invalid OOBB): places the vehicle 2 m behind and 0.5 m above."
+            },
+            "backwards": {
+              "type": "boolean|nil",
+              "desc": "Orient the vehicle in the opposite direction."
+            },
+            "addedOffsetPos": {
+              "type": "vec3|nil",
+              "desc": "Position offset (vehicle frame, x/y)."
+            },
+            "addedOffsetRot": {
+              "type": "quat|nil",
+              "desc": "Additional rotation."
+            },
+            "useSafeTeleport": {
+              "type": "boolean|nil",
+              "desc": "Use spawn.safeTeleport."
+            },
+            "removeTraffic": {
+              "type": "boolean|nil",
+              "desc": "Passed to safeTeleport."
+            },
+            "resetVehicleInSafeTeleport": {
+              "type": "boolean|nil",
+              "desc": "Passed to safeTeleport."
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "Options; skipVehicleIntersectionCheck is passed to safeTeleport."
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "New position (nil if vehicle not found)."
+            },
+            {
+              "type": "quat",
+              "desc": "Applied rotation."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

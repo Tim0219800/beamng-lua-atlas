@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/client/postFx/fog.lua",
+  "module": "Post-processing fog. Creates the PostEffect \"FogPostFx\" (shader fog.cs.hlsl, priority 5, enabled, excluded from reflection passes) and the PostEffect \"UnderwaterFogPostFx\" (underwaterFog.cs.hlsl, priority 4, oneFrameOnly) with their shaders and state blocks. The underwater effect's callbacks enable/disable the caustics PostEffect.",
+  "notes": [
+    "The callbacks are published on the global UnderwaterFogPostFxCallbacks (via rawset)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "underwaterFogPostFxCallbacks": {
+      "desc": "Callbacks called by the engine for UnderwaterFogPostFx.",
+      "functions": {
+        "onEnabled": {
+          "desc": "Enables CausticsPFX if it exists and returns true.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        },
+        "onDisabled": {
+          "desc": "Disables CausticsPFX if it exists.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

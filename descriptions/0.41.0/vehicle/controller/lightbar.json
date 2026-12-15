@@ -1,0 +1,87 @@
+{
+  "path": "lua/vehicle/controller/lightbar.lua",
+  "module": "Auxiliary lightbar (beacon lights) controller with configurable modes (type \"auxiliary\"). Each mode defines, per electrics value name, a sequence of states (duration, value) repeated in a loop as long as the main electrics value (by default \"lightbar\") is > 0; a single-state sequence becomes a static value. The electrics values produced are multiplied by the intensity of the main value (0..1). A \"Lightbar Modes\" radial menu allows changing the mode.",
+  "usage": "-- jbeam (excerpt)\n-- \"modes\": [[\"name\", \"config\"],\n--   [\"Police\", [[\"electric\",\"duration\",\"value\"], [\"lightbar_left\",0.1,1], [\"lightbar_left\",0.1,0]]]]",
+  "notes": [
+    "jbeam keys (default): lightbarElectricsName (\"lightbar\"), modes (header table with name and config; config is a header table electric/duration/value), defaultModeIndex (1), resetTriggerElectricNames (list of electrics names whose change resets the sequences to zero; lightbarElectricsName is added to it).",
+    "Durations are in seconds. The mode change displays an interface message.",
+    "Inconsistency: init adds lightbarElectricsName into the jbeamData.resetTriggerElectricNames table itself (modifying the jbeam table, which accumulates at each init if the table is reused).",
+    "reset(jbeamData) reapplies defaultModeIndex; setState/applyRemoteModeIndex changes mode without a message or cutting the output values."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Builds the modes (animated sequences and static values), registers the radial menu entry if several modes exist.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Restores the default mode.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Advances the sequences of each electrics value according to dt and writes electrics.values.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "toggleMode": {
+      "desc": "Switches to the next mode (returns to the first after the last).",
+      "params": {},
+      "returns": []
+    },
+    "setModeIndex": {
+      "desc": "Activates the mode at the given index: resets the sequences to zero, applies the static values and displays a message. Does nothing if the index does not exist.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Index 1..n in modes."
+        }
+      },
+      "returns": []
+    },
+    "getState": {
+      "desc": "Returns the current mode index.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table (reused)."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Applies the mode index from a state table if valid.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": []
+    }
+  }
+}

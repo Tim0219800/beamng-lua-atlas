@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/setupParkedCars.lua",
+  "module": "Flowgraph node \"Setup Parking System\" (once_instant). Enables the parking spot placement system: gameplay_parking.setState(true), optional sitesData via setSites, then traffic:activateParkedCars(vehicleIds). On reset: deactivateParkedCars and setSites() with no argument.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Deactivates the parked cars and resets the parking system's sites.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Enables parking, applies the sites if provided and activates the parked cars for the id list.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

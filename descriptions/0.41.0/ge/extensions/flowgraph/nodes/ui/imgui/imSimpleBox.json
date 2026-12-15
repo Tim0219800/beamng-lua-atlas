@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/imSimpleBox.lua",
+  "module": "Flowgraph node \"im Simple Text Box\" (category repeat_instant, tag imgui): minimal imgui window with a title and a text. Inputs: \"title\" (default 'Some Title'), \"text\" (default 'Some Text').",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "drawMiddle": {
+          "desc": "Empty central area.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle() opens the central area)."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Node display style provided by the editor."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Opens an imgui window, displays the text and closes it.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

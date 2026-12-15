@@ -1,0 +1,36 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/waypointTypes.lua",
+  "module": "Constants for the waypoint types of a rally pacenote: corner start (\"cornerStart\") and corner end (\"cornerEnd\"). Also provides a function that abbreviates these types to \"Cs\" / \"Ce\" for display in the editor.",
+  "usage": "local wpt = require('gameplay_rally_notebook_waypointTypes')\nprint(wpt.shortenWaypointType(wpt.wpTypeCornerStart)) -- \"Cs\"",
+  "notes": [
+    "shortenWaypointType returns nil for any type other than cornerStart/cornerEnd."
+  ],
+  "fields": {
+    "wpTypeCornerStart": {
+      "type": "string",
+      "desc": "Value \"cornerStart\": corner start waypoint."
+    },
+    "wpTypeCornerEnd": {
+      "type": "string",
+      "desc": "Value \"cornerEnd\": corner end waypoint."
+    }
+  },
+  "functions": {
+    "shortenWaypointType": {
+      "desc": "Returns the abbreviation of a waypoint type: \"Cs\" for cornerStart, \"Ce\" for cornerEnd, nil otherwise.",
+      "params": {
+        "wpType": {
+          "type": "string",
+          "desc": "Waypoint type (wpTypeCornerStart or wpTypeCornerEnd)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Abbreviation, or nil if the type is unknown."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

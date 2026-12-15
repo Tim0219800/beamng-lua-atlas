@@ -1,0 +1,209 @@
+{
+  "path": "lua/common/guihooks.lua",
+  "module": "Lua gateway to the HTML/JS interface (CEF). Allows triggering JS hooks on the UI side (guihooks.trigger) and sending high-frequency data streams to UI apps. Present in the GE VM (via `be`) and in the vehicle VM (via `obj`); both send through queueHookJS/queueStreamDataJS. A modder uses it to show a message, update a UI app or plot values in the 'Generic Graph' app.",
+  "usage": "guihooks.trigger('MyUiHook', {speed = 12.5, gear = 'D'})  -- JS side: $scope.$on('MyUiHook', function(ev, data) ... end)\nguihooks.message('Hello', 5, 'myCategory')\nguihooks.graph({'speed', speed, 100, 'm/s'}, {'rpm', rpm, 8000})",
+  "notes": [
+    "nil arguments are removed from the list sent to JS by trigger and triggerClient (arguments are compacted, no holes). trigger sends '[]' if there are no non-nil arguments.",
+    "trigger uses the execution context identifier execCtxWebId (global) as target, 0 by default; triggerClient lets you target a specific client identifier (targetDsmId).",
+    "In the vehicle VM, queueStream only writes to the cache if M.updateStreams is true; reset() sets it back to false. On the GE side, queueStream always sets M.updateStreams to true. The cache is sent by sendStreams.",
+    "sendStreams() must be called from the vehicle's onGraphicsStep (stated in the code): in the vehicle VM it also calls streams.update() and triggers VehicleChange/VehicleReset if v.data changed.",
+    "M.queueStream and M.send are defined fields (aliases): automatic extraction wrongly reports them as nil, the local variable queueStream is a function (nop if neither obj nor be exists).",
+    "The code comment plans for this module to be reviewed: 'todo replace ui_message'. guihooks.message does nothing if the player is not seated (playerInfo.firstPlayerSeated false).",
+    "graph() returns the normalized values table (key, value, scale, unit, renderNegatives, RGBA color from jetColor). graphWithCSV keeps a CSV file open at module level: the first call sets the columns."
+  ],
+  "fields": {
+    "updateStreams": {
+      "type": "boolean",
+      "desc": "Tells whether streams must be cached. false after reset; true on the GE side as soon as a stream is queued. Set by reset()/queueStream, not at init."
+    },
+    "queueStream": {
+      "type": "function",
+      "desc": "queueStream(key, value): caches the stream data `key` for later sending by sendStreams (vehicle VM: only if updateStreams is true). nop if neither `obj` nor `be` exists."
+    },
+    "send": {
+      "type": "function",
+      "desc": "Alias of queueStream."
+    }
+  },
+  "functions": {
+    "trigger": {
+      "desc": "Triggers the JS hook `hookName` on the UI side with the given arguments (JSON-encoded in an array). nil values are ignored. Garbage-collector sensitive (reuses a temporary table): do not modify it lightly.",
+      "params": {
+        "hookName": {
+          "type": "string",
+          "desc": "JS hook name"
+        },
+        "...": {
+          "type": "any",
+          "desc": "JSON-serializable arguments (nil ignored)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "triggerClient": {
+      "desc": "Like trigger but for a specific UI client identified by targetDsmId.",
+      "params": {
+        "targetDsmId": {
+          "type": "integer",
+          "desc": "target client/UI identifier"
+        },
+        "hookName": {
+          "type": "string",
+          "desc": "JS hook name"
+        },
+        "...": {
+          "type": "any",
+          "desc": "arguments (nil ignored)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "triggerRawJS": {
+      "desc": "Triggers a JS hook by passing raw JS (inserted as is between brackets, no escaping or JSON encoding). To be used only with trusted text.",
+      "params": {
+        "hookName": {
+          "type": "string",
+          "desc": "JS hook name"
+        },
+        "rawJs": {
+          "type": "any",
+          "desc": "raw JS code converted with tostring"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "triggerStream": {
+      "desc": "Immediately sends stream data to the UI under the name streamName (JSON-encoded).",
+      "params": {
+        "streamName": {
+          "type": "string",
+          "desc": "stream name"
+        },
+        "streamData": {
+          "type": "any",
+          "desc": "JSON-serializable data"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "sendStreams": {
+      "desc": "Sends to the UI all streams cached by queueStream then empties the cache. Called by the engine (vehicle VM: from onGraphicsStep; must not be called from GE according to the code comment).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Sets updateStreams back to false, empties the stream cache and sends the 'VehicleReset' hook if the first player is seated. Called on a vehicle/VM reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "message": {
+      "desc": "Displays a message in the UI via the 'Message' hook (data {msg, ttl, category, icon, availableOptionsCount, currentOptionIndex}). Does nothing if playerInfo.firstPlayerSeated is false.",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "text (possibly a translation key, inferred from the UI code)"
+        },
+        "ttl": {
+          "type": "number|nil",
+          "desc": "display duration in seconds, default 5"
+        },
+        "category": {
+          "type": "string|nil",
+          "desc": "message category, default ''"
+        },
+        "icon": {
+          "type": "string|nil",
+          "desc": "icon"
+        },
+        "availableOptionsCount": {
+          "type": "integer|nil",
+          "desc": "number of options (choice menus)"
+        },
+        "currentOptionIndex": {
+          "type": "integer|nil",
+          "desc": "current option"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "messageForSeatedPlayers": {
+      "desc": "Sends the 'Message' hook once for each seated player (playerInfo.seatedPlayers), with the field data.player. Accepts either the same arguments as message, or a single table {msg=..., ...} passed as the first argument (ttl nil).",
+      "params": {
+        "msg": {
+          "type": "string|table",
+          "desc": "text or data table with a msg field"
+        },
+        "ttl": {
+          "type": "number|nil",
+          "desc": "duration, default 5"
+        },
+        "category": {
+          "type": "string|nil",
+          "desc": "category, default ''"
+        },
+        "icon": {
+          "type": "string|nil",
+          "desc": "icon"
+        },
+        "availableOptionsCount": {
+          "type": "integer|nil",
+          "desc": "number of options"
+        },
+        "currentOptionIndex": {
+          "type": "integer|nil",
+          "desc": "current option"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "graph": {
+      "desc": "Feeds the 'Generic Graph' UI app (stream 'genericGraphSimple'). Each argument is a table {key, value, scale, unit, renderNegatives, color}; defaults: key '#i', value 0, scale 1, unit '', renderNegatives false, color RGBA jet gradient. Returns the normalized list. Example: graph({'foo',foo}, {'bar',bar,100}, {'baz',baz,nil,'m/s',false,nil}).",
+      "params": {
+        "a": {
+          "type": "table|nil",
+          "desc": "first graph {key, value, scale, unit, renderNegatives, color} (ignored if nil/false)"
+        },
+        "...": {
+          "type": "table",
+          "desc": "other graphs, same format"
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "list of graphs with default values filled in"
+        }
+      ],
+      "internal": false
+    },
+    "graphWithCSV": {
+      "desc": "Like graph, and also records each call as a row of an in-memory CSV (csvlib). The first call creates the file and sets the columns (key + unit). Write to disk with graphWithCSVWrite().",
+      "params": {
+        "filename": {
+          "type": "string|nil",
+          "desc": "CSV file name (taken at the first call; default graphcsv.<date>.csv)"
+        },
+        "...": {
+          "type": "table",
+          "desc": "graphs, same arguments as graph"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "graphWithCSVWrite": {
+      "desc": "Writes the CSV accumulated by graphWithCSV to the file; logs an error if no CSV exists.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

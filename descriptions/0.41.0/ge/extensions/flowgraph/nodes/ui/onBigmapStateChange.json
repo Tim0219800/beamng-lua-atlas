@@ -1,0 +1,49 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/onBigmapStateChange.lua",
+  "module": "Flowgraph node \"On Bigmap State Change\" (category repeat_instant): detects the opening and closing of the big map. Pulse outputs: \"enteredStart\", \"enteredEnd\", \"exitedStart\", \"exitedEnd\" (start/end of transition).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the flags.",
+          "internal": true
+        },
+        "onActivateBigMapCallback": {
+          "desc": "Hook: end of the map opening.",
+          "internal": true
+        },
+        "onBigmapStartTransition": {
+          "desc": "Hook: start of transition; activate true = enter, false = exit.",
+          "params": {
+            "activate": {
+              "type": "boolean",
+              "desc": "true if the big map opens, false if it closes."
+            },
+            "esc": {
+              "type": "boolean",
+              "desc": "Closing via the Escape key (inferred from code, unused)."
+            }
+          },
+          "internal": true
+        },
+        "onDeactivateBigMapCallback": {
+          "desc": "Hook: end of the map closing.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Resets the pulses to false and applies the received flags.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "Optional argument (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

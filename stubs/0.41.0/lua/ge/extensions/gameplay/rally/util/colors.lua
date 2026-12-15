@@ -1,0 +1,91 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/gameplay/rally/util/colors.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Color palette and display constants (alphas, radii, widths) shared by the rally tools: snaproads, pacenotes, waypoints and the editor cursor. Contains no functions, only fields. The colors are {r, g, b} tables between 0 and 1, except clr_error and clr_no_error which are ImVec4 (ui_imgui).
+--- Access: extension `gameplay_rally_util_colors`: `extensions.load("gameplay_rally_util_colors")`, then the global `gameplay_rally_util_colors`
+---@class gameplay_rally_util_colors
+---@field cam_last_pos_alpha number Alpha of this sphere (0.8).
+---@field cam_last_pos_radius number Radius of the last camera position sphere: snaproads_radius x 2 = 1.4 m.
+---@field clr_aqua number[] {0, 0.8, 0.8}.
+---@field clr_black number[] {0, 0, 0}.
+---@field clr_blue number[] {0, 0, 1}.
+---@field clr_blue_light number[] {0.392, 0.612, 1}.
+---@field clr_error ImVec4 Error red for imgui (1, 0.2, 0.2, 1).
+---@field clr_green number[] {0, 1, 0}.
+---@field clr_green_dark number[] {0, 0.5, 0}.
+---@field clr_green_pastel number[] {0.718, 1, 0.455}.
+---@field clr_grey number[] {0.5, 0.5, 0.5}.
+---@field clr_grey_dark number[] {0.2, 0.2, 0.2}.
+---@field clr_grey_light number[] {0.75, 0.75, 0.75}.
+---@field clr_grey_light_2 number[] {0.8, 0.8, 0.8}.
+---@field clr_light_green number[] {0.5, 1, 0.5}.
+---@field clr_light_red number[] {1, 0.5, 0.5}.
+---@field clr_lime_green number[] {0.66, 1, 0}.
+---@field clr_no_error ImVec4 "No error" green for imgui (0.2, 1, 0.2, 1).
+---@field clr_orange number[] {1, 0.64, 0}.
+---@field clr_pink number[] {1, 0, 1} (magenta).
+---@field clr_purple number[] {0.73, 0, 1}.
+---@field clr_red number[] {1, 0, 0}.
+---@field clr_red_dark number[] {0.5, 0, 0}.
+---@field clr_red_pastel number[] {1, 0.494, 0.635}.
+---@field clr_teal number[] {0, 0.76, 0.55}.
+---@field clr_teal_2 number[] {0, 1, 0.58}.
+---@field clr_white number[] {1, 1, 1}.
+---@field clr_yellow number[] {1, 1, 0}.
+---@field new_pacenote_cursor_alpha number Alpha of the new pacenote cursor in the editor (0.8).
+---@field new_pacenote_cursor_clr_ce number[] Color of the cursor's end point (CE): clr_light_red.
+---@field new_pacenote_cursor_clr_cs number[] Color of the cursor's start point (CS): clr_light_green.
+---@field new_pacenote_cursor_clr_link any
+---@field new_pacenote_cursor_linkFromWidth number
+---@field new_pacenote_cursor_linkHeightRadiusShinkFactor number
+---@field new_pacenote_cursor_linkToWidth number
+---@field pacenote_adjacent_radius_factor number
+---@field pacenote_alpha_interlink number
+---@field pacenote_alpha_recce number
+---@field pacenote_alpha_text_selected number
+---@field pacenote_base_alpha_background number
+---@field pacenote_base_alpha_next number
+---@field pacenote_base_alpha_no_sel number
+---@field pacenote_base_alpha_prev number
+---@field pacenote_base_alpha_selected number
+---@field pacenote_clr_cs_to_ce_direct any
+---@field pacenote_clr_interlink any
+---@field pacenote_clr_interlink_txt any
+---@field pacenote_clr_link_bg any
+---@field pacenote_clr_link_fg any
+---@field pacenote_linkFromWidth number
+---@field pacenote_linkHeightRadiusShinkFactor number
+---@field pacenote_linkToWidth number
+---@field pacenote_shapeAlpha_factor number
+---@field recce_alpha any
+---@field recce_cut_clr any
+---@field recce_driveline_clr any
+---@field snaproads_alpha number
+---@field snaproads_alpha_cameraPoint number
+---@field snaproads_alpha_driving number
+---@field snaproads_clr_recce any
+---@field snaproads_clr_route any
+---@field snaproads_radius number
+---@field snaproads_radius_driving number
+---@field snaproads_radius_recce number
+---@field waypoint_alpha_selected number
+---@field waypoint_alpha_shape_background number
+---@field waypoint_alpha_text_background number
+---@field waypoint_clr_background any
+---@field waypoint_clr_ce any
+---@field waypoint_clr_ce_adjacent any
+---@field waypoint_clr_ce_adjacent_bg any
+---@field waypoint_clr_cs any
+---@field waypoint_clr_cs_adjacent any
+---@field waypoint_clr_cs_adjacent_bg any
+---@field waypoint_clr_sphere_hover any
+---@field waypoint_clr_sphere_selected any
+---@field waypoint_clr_txt_bg any
+---@field waypoint_clr_txt_fg any
+---@field waypoint_planeAlphaFactor number
+---@field waypoint_shapeAlpha_hover number
+---@field waypoint_shapeAlpha_intersectPlane number
+---@field waypoint_textAlpha_hover number
+gameplay_rally_util_colors = {}
+

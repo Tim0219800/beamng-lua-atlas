@@ -1,0 +1,12 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/environment/getTimeOfDay.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_environment_getTimeOfDay_C
+local flowgraph_nodes_environment_getTimeOfDay_C = {}
+
+--- Every frame, writes time and dayLength to the outputs.
+---Source: lua/ge/extensions/flowgraph/nodes/environment/getTimeOfDay.lua:21
+function flowgraph_nodes_environment_getTimeOfDay_C:work() end
+

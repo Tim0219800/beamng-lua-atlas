@@ -1,0 +1,76 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecals/selection.lua",
+  "module": "Manages the selection of layers of the Dynamic Decals tool. selectLayer copies the layer into `editor.selection[\"dynamicDecalLayer\"][uid]` (what the inspector reads) and configures the gizmo: starting transform and translate/rotate/scale callbacks depending on the type (decal, brushStroke, path, group). deselectLayer clears the selection and disables the gizmo.",
+  "notes": [
+    "The selection stores a deep copy (deepcopy) of the layer: modifying it does not modify the layer stack; you must go through api.setLayer.",
+    "Rotation and scale are only handled for decals; brushStroke, path and group only handle translation (via api.moveLayerLocalPos).",
+    "For a group, the gizmo is placed on the first draggable child. getDraggableChildLayer returns on the first child (the `return` is inside the loop): only the first child is examined.",
+    "Without addToSelection, `editor.selection` is entirely reset to {} (all editor selections are lost).",
+    "deselectLayer resets toolMode to tool.toolModes.decal."
+  ],
+  "functions": {
+    "selectLayer": {
+      "desc": "Selects the layer `uid` (replaces the selection, unless addToSelection) and prepares the gizmo (type \"drag\", objectType, transform, callbacks).",
+      "params": {
+        "uid": {
+          "type": "string|integer",
+          "desc": "Layer identifier; a warning is logged if it is nil."
+        },
+        "addToSelection": {
+          "type": "boolean|nil",
+          "desc": "If true, adds to the existing selection."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deselectLayer": {
+      "desc": "Removes the layer `uid` from the selection, or the whole selection if uid is nil. Disables the gizmo (mode none, callbacks and data reset).",
+      "params": {
+        "uid": {
+          "type": "string|integer|nil",
+          "desc": "Layer to deselect."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "registerEditorPreferences": {
+      "desc": "Declares no preference (body commented out).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "editorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes. Does nothing here.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setup": {
+      "desc": "Called by the tool: gets the tool, the API and the gizmo module.",
+      "params": {
+        "tool_in": {
+          "type": "table",
+          "desc": "Reference to the editor_dynamicDecalsTool tool."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

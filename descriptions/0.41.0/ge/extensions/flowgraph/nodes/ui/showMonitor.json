@@ -1,0 +1,20 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/showMonitor.lua",
+  "module": "Flowgraph node \"Show Monitor\" (category once_instant, author BeamNG): enables the flowgraph monitor (small window) and hides the editor. Hidden inputs: \"showStates\" (States section), \"showLog\" (Log section).",
+  "notes": [
+    "workOnce calls dumpz(self.mgr.fgEditor, 1) before and after (debug traces)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "workOnce": {
+          "desc": "Switches the editor to a small window (switchToSmallWindow) and forces the States/Log sections open.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

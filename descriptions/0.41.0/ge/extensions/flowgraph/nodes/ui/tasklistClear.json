@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/tasklistClear.lua",
+  "module": "Flowgraph node \"Clear Goals\" (category once_instant, author BeamNG): clears all objectives from the task list ('ClearTasklist' hook). No pins.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "workOnce": {
+          "desc": "guihooks.trigger('ClearTasklist').",
+          "internal": true
+        }
+      }
+    }
+  }
+}

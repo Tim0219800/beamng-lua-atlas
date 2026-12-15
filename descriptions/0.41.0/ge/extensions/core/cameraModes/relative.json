@@ -1,0 +1,204 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/relative.lua",
+  "module": "\"Vehicle-relative\" free camera (disabled by default): a flying camera whose position is expressed in the vehicle's frame (ref/left/back nodes), so it accompanies the moving vehicle. Keyboard/mouse movement and look (speed x5 far from the vehicle), manual zoom, 10 memorizable position/rotation/FOV slots (shortcut keys, \"Relative Camera\" radial menu), attached point light (0 / 500 / 2500 / 5000 lm) and nearClip presets (level, 0.5 mm, 1 cm, 10 cm). Can be preinitialized by named slots defined in the jbeam (numbered elements with .name). Returns a constructor.",
+  "notes": [
+    "Creates on demand a PointLight object 'relativecameralight' (canSave = false, radius 20 m) in scenetree.",
+    "If the ref/left/back nodes are missing, uses nodes 0, 1, 2 (debug log). After a vehicle model change, the camera is recomputed one frame later.",
+    "The extracted page says hotkey(modifier) but the code is hotkey(hotkey, modifier); modifier 0 = load the slot, 1 = save it. loadSlot accepts a slot number or name.",
+    "The light is turned off (storeLightInfo) when the camera loses focus and restored (restoreLightInfo) when it regains it."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Relative mode. Fields: pos (vec3 vehicle frame), rot (vec3 degrees), slots, lightIntensity, nearClip (nil = level), manualzoom, camMaxDist.",
+      "functions": {
+        "init": {
+          "desc": "Default values (resetCameraOnVehicleReset = false, disabledByDefault, canUseVehicleTriggerCrosshair) then onVehicleCameraConfigChanged and reset.",
+          "internal": true
+        },
+        "onVehicleCameraConfigChanged": {
+          "desc": "Hook: guarantees refNodes (default 0,1,2) and schedules the camera recomputation.",
+          "internal": true
+        },
+        "_updateLight": {
+          "desc": "Applies an intensity (>= 0) to the camera light, creating it if needed.",
+          "params": {
+            "intensity": {
+              "type": "number|nil",
+              "desc": "lumens; nil = keeps the current value"
+            }
+          },
+          "internal": true
+        },
+        "sendMenus": {
+          "desc": "Adds the quickAccess radial menu entries (light, nearClip, slots) while the camera has focus.",
+          "internal": true
+        },
+        "restoreLightInfo": {
+          "desc": "Restores the light stored by storeLightInfo."
+        },
+        "storeLightInfo": {
+          "desc": "Stores the intensity and turns the light off."
+        },
+        "saveSlot": {
+          "desc": "Saves position, rotation and FOV in the given slot.",
+          "params": {
+            "slot": {
+              "type": "integer",
+              "desc": "slot number (1 to 10)"
+            }
+          }
+        },
+        "loadSlot": {
+          "desc": "Loads a slot; UI message if empty.",
+          "params": {
+            "slot": {
+              "type": "integer|string",
+              "desc": "slot number or name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if loaded"
+            }
+          ]
+        },
+        "hotkey": {
+          "desc": "Slot keyboard shortcut; ignored without focus.",
+          "params": {
+            "hotkey": {
+              "type": "integer",
+              "desc": "slot number"
+            },
+            "modifier": {
+              "type": "integer",
+              "desc": "0 = load, 1 = save"
+            }
+          }
+        },
+        "setFOV": {
+          "desc": "Sets the manual zoom FOV.",
+          "params": {
+            "fov": {
+              "type": "number",
+              "desc": "degrees"
+            }
+          }
+        },
+        "setRotation": {
+          "desc": "Sets the camera rotation.",
+          "params": {
+            "rot": {
+              "type": "vec3",
+              "desc": "x yaw, y pitch, z roll in degrees"
+            }
+          }
+        },
+        "setOffset": {
+          "desc": "Sets the camera position in the vehicle frame.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "relative position"
+            }
+          }
+        },
+        "setMaxDistance": {
+          "desc": "Limits the distance from the ref node.",
+          "params": {
+            "d": {
+              "type": "number|nil",
+              "desc": "meters, nil = unlimited"
+            }
+          }
+        },
+        "serialize": {
+          "desc": "State for video stream views: pos, rot, fov, light, nearClip.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "state"
+            }
+          ]
+        },
+        "deserialize": {
+          "desc": "Restores the state from serialize.",
+          "params": {
+            "s": {
+              "type": "table",
+              "desc": "serialize table"
+            }
+          }
+        },
+        "listParams": {
+          "desc": "UI settings: light, nearClip, slots, fov.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "descriptors"
+            }
+          ]
+        },
+        "setParam": {
+          "desc": "Changes light, nearClip, fov or slots (saves or loads the given slot).",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "light, nearClip, fov, slots"
+            },
+            "value": {
+              "type": "any",
+              "desc": "new value"
+            }
+          }
+        },
+        "onCameraChanged": {
+          "desc": "Hook: on focus gain, adds the menus and turns the light back on; on loss, turns the light off.",
+          "params": {
+            "focused": {
+              "type": "boolean",
+              "desc": "true if the mode takes focus"
+            }
+          },
+          "internal": true
+        },
+        "reset": {
+          "desc": "Returns to the initial position and rotation and recreates the smoothers."
+        },
+        "setRefNodes": {
+          "desc": "Sets the vehicle's reference nodes.",
+          "params": {
+            "centerNodeID": {
+              "type": "integer",
+              "desc": "center node"
+            },
+            "leftNodeID": {
+              "type": "integer",
+              "desc": "left node"
+            },
+            "backNodeID": {
+              "type": "integer",
+              "desc": "rear node"
+            }
+          }
+        },
+        "update": {
+          "desc": "Integrates the inputs, moves the camera in the vehicle frame and writes data.res (pos, rot, nearClip); positions the light.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the nodes are degenerate, otherwise true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

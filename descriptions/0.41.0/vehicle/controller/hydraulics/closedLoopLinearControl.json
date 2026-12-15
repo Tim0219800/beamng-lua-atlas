@@ -1,0 +1,60 @@
+{
+  "path": "lua/vehicle/controller/hydraulics/closedLoopLinearControl.lua",
+  "module": "Closed-loop regulator of a linear hydraulic cylinder (type \"auxiliary\"). A PID compares the average extension of the cylinders (powertrain hydraulic consumers) to a target and writes the valve command into electrics.values. A modder sets the target with setCylinderTargetExtendPercent.",
+  "usage": "local c = controller.getControllerSafe('hydraulics/closedLoopLinearControl')\nc.setCylinderTargetExtendPercent(0.5)",
+  "notes": [
+    "jbeam keys (default): cylinders (list of hydraulic consumer names), cylinderValveElectricsName (\"cylinderValve\"), cylinderPositionMin (0), cylinderPositionMax (1), targetExtendPercentInitial (0), cylinderPIDKp (0.5), cylinderPIDKi (0.3), cylinderPIDKd (0.01).",
+    "PID output bounded to -1..1 and reset to 0 below 0.001. If no cylinder is found, updateFixedStep is set to nil."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Creates the PID, finds the cylinders and reads the parameters.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the valve to 0, the target to the initial value and the PID to zero.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFixedStep": {
+      "desc": "Computes the valve command from the average extension of the cylinders and writes it into electrics.values.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setCylinderTargetExtendPercent": {
+      "desc": "Sets the target extension of the cylinders.",
+      "params": {
+        "extendPercent": {
+          "type": "number",
+          "desc": "Extension 0..1, bounded by cylinderPositionMin/Max."
+        }
+      },
+      "returns": []
+    }
+  }
+}

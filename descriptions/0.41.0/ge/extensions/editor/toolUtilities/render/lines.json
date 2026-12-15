@@ -1,0 +1,470 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/render/lines.lua",
+  "module": "Debug line drawing for the editor's spline editing tools (from the old monolithic render.lua). Each function draws a segment p0-p1 with the style (color, thickness) matching a use: spline, wireframe, elevation drop line, normal, navigation, etc. Leaf module: depends on utils/debugDraw, the shared style and util (blue-to-red color ramp).",
+  "usage": "local rLines = require('editor/toolUtilities/render/lines')\nrLines.drawSplineLine(vec3(0,0,10), vec3(5,0,10))",
+  "notes": [
+    "The \"culled\" variants only draw if BOTH endpoints are within 600 m of the camera; drawSplineLine, drawArcSegment, drawJoinLine and drawLineImmediate are not filtered.",
+    "Colors are packed integers (color() function) coming from editor/toolUtilities/style.",
+    "drawWireFrameLine modifies p0.z and p1.z by +0.05 (side effect on the arguments) while its copies offsetP0/offsetP1 are drawn without the offset: the intended offset is not applied to the drawing."
+  ],
+  "functions": {
+    "drawLineImmediate": {
+      "desc": "Draws a line without distance filtering (debugDraw.drawLineInstance_MinArg).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "thickness": {
+          "type": "number",
+          "desc": "Thickness."
+        },
+        "col": {
+          "type": "integer",
+          "desc": "Packed color."
+        }
+      },
+      "returns": []
+    },
+    "drawLineCulled": {
+      "desc": "Draws a line only if both endpoints are within 600 m of the camera.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "thickness": {
+          "type": "number",
+          "desc": "Thickness."
+        },
+        "col": {
+          "type": "integer",
+          "desc": "Packed color."
+        }
+      },
+      "returns": []
+    },
+    "drawForegroundLine": {
+      "desc": "Draws a line over the geometry (no depth test) via debugDrawer:drawLine.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "col": {
+          "type": "integer",
+          "desc": "Packed color."
+        }
+      },
+      "returns": []
+    },
+    "drawSplineLineForeground": {
+      "desc": "Foreground spline line (color colourSplineForegroundF).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawWireFrameLine": {
+      "desc": "Layer wireframe (colourLayerWire, thickness 2).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawWireFrameLine2": {
+      "desc": "Second layer wireframe (colourLayerWire2).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawWireFrameLine3": {
+      "desc": "Third layer wireframe (colourLayerWire3).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawPreviewWireLine": {
+      "desc": "Preview wireframe (colourPreviewWire).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawRibLine": {
+      "desc": "Rib line: halo pass (colourRibGlow) then core pass (colourRibLine).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawActiveSegLine": {
+      "desc": "Active segment (colourLayerWire, thickness 2).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawGroundLine": {
+      "desc": "Ground line (colourGround).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawGroundLineDull": {
+      "desc": "Dimmed ground line (colourGroundDull).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawDropLine": {
+      "desc": "Elevation drop line colored according to value v on the blue-to-red ramp between 0 and lim.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value to represent."
+        },
+        "lim": {
+          "type": "number",
+          "desc": "Maximum value of the ramp."
+        }
+      },
+      "returns": []
+    },
+    "drawDropLineThick": {
+      "desc": "Like drawDropLine with thickness dropThicknessThicker.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "lim": {
+          "type": "number",
+          "desc": "Maximum of the ramp."
+        }
+      },
+      "returns": []
+    },
+    "drawDropLineDull": {
+      "desc": "Dimmed drop line (colourDropDull).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawElevDropLine": {
+      "desc": "Soft, thin, translucent drop line (alpha 110), for selected nodes or junction centers. Hue according to |v| / lim (lim is 100 by default).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value (absolute value used)."
+        },
+        "lim": {
+          "type": "number|nil",
+          "desc": "Maximum of the ramp, default 100."
+        }
+      },
+      "returns": []
+    },
+    "drawSquareCornerLine": {
+      "desc": "Right-angle mark line (colourSquareCorner).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawSquareCornerLineForeground": {
+      "desc": "Foreground right-angle mark (colourSquareCornerF).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawNormalLine": {
+      "desc": "Normal line (colourNormal).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawRefNormalLine": {
+      "desc": "Reference normal line (colourRefNormal).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawNavLine": {
+      "desc": "Navigation graph line (colourNav).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawPathLine": {
+      "desc": "Path line (colourPath).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawBarCeilingLine": {
+      "desc": "Bar ceiling line, colored according to v on the blue-to-red ramp.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "lim": {
+          "type": "number",
+          "desc": "Maximum of the ramp."
+        }
+      },
+      "returns": []
+    },
+    "drawSplineLineLinked": {
+      "desc": "Spline line linked to another (colourSplineLinked).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawSplineLineDull": {
+      "desc": "Dimmed spline line (colourSplineDull).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawSplineLineUnselected": {
+      "desc": "Unselected spline line (colourSplineDull, thickness 2).",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawSplineLine": {
+      "desc": "Selected spline line: halo (thickness 4) then core (thickness 2). Not filtered by distance.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawArcSegment": {
+      "desc": "Arc segment (colourArcSeg, thickness arcSegThickness). Not filtered by distance.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    },
+    "drawJoinLine": {
+      "desc": "Junction/loop line with thickness pulsing over time (os.clock, loopPulseHz). Not filtered by distance.",
+      "params": {
+        "p0": {
+          "type": "vec3",
+          "desc": "Start."
+        },
+        "p1": {
+          "type": "vec3",
+          "desc": "End."
+        }
+      },
+      "returns": []
+    }
+  }
+}

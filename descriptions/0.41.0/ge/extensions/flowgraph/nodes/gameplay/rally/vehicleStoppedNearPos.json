@@ -1,0 +1,98 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/vehicleStoppedNearPos.lua",
+  "module": "Flowgraph node \"Stopped Near Position?\" (category repeat, timer icon, once + duration behavior, tag rally). Checks that a vehicle is stopped (speed < 0.1 m/s) within radius meters of a position for at least duration seconds. Inputs: flow, reset (pulse), vehId, pos (vec3 or table), duration (0.5 s by default), radius (4 m by default). Outputs: flow (true once the duration is reached), impulse (pulse at that moment). The timer advances with dtReal and restarts from zero if the vehicle moves within the zone. Every frame broadcasts the proximity state to the UI via onRallyDataUpdated (activeState vehicleProximity with isNear, distance, isStopped, timer, duration).",
+  "notes": [
+    "The distance is measured from the vehicle's front center (RallyUtil.getVehFrontCenter).",
+    "Target position and radius are cached on first read.",
+    "With the 'stopZones' debug flag of gameplay_rallyLoop, draws the zone (sphere) and the vehicle's guide point."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes timer, target and hook interval (0.1 s, unused afterwards).",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets timer, state and cache to zero.",
+          "internal": true
+        },
+        "updateTimer": {
+          "desc": "Advances the timer (dtReal); when the duration is reached, stops the timer and emits the pulse.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays a progress bar of the timer.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Style."
+            }
+          },
+          "internal": true
+        },
+        "updateVehicleData2": {
+          "desc": "Updates the front position and speed of the tracked vehicle from map.objects.",
+          "internal": true
+        },
+        "isStopped": {
+          "desc": "True if the vehicle speed is below 0.1 m/s.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Vehicle stopped."
+            }
+          ]
+        },
+        "isNearPosition": {
+          "desc": "Tests whether the vehicle's front center is within the radius of the target position.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "In the zone."
+            },
+            {
+              "type": "number|nil",
+              "desc": "Distance in m."
+            }
+          ]
+        },
+        "drawDebugStopZone": {
+          "desc": "Draws the stop zone sphere if the stopZones debug flag is active.",
+          "internal": true
+        },
+        "drawDebugVehiclePoint": {
+          "desc": "Draws the vehicle's guide point (color depending on inside/outside) if stopZones is active.",
+          "params": {
+            "inside": {
+              "type": "boolean",
+              "desc": "Vehicle in the zone."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Handles reset and timer, broadcasts the proximity to the UI and updates flow/impulse.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

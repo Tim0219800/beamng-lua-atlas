@@ -1,0 +1,123 @@
+{
+  "path": "lua/ge/extensions/core/audio.lua",
+  "module": "GE extension (core_audio) that loads the game's FMOD banks. On the first update, it scans /art/sound/fmod/<platform> (and the mods subfolder, plus the _headphones folder if headphone mode is enabled), groups the .bank files into bank sets (assets/strings/streams/meta), sorts them (strings first, then 'preload', then by size) and creates an SFXFMODProject per set. It also handles hot-reloading of banks and the FMOD parameter g_GamePause. A modder uses it to register a bank or force a reload.",
+  "usage": "core_audio.registerBaseBank('/art/sound/fmod/monmod/macollection.bank')\ncore_audio.triggerBankHotloading()",
+  "notes": [
+    "Bug: in registerBaseBank, the variable is declared `inLevelOrLoadingOrLoading` but tested under the name `inLevelOrLoading` (nil global): the \"not during a level or loading\" guard never has any effect.",
+    "In registerBaseBank, paths are lowercased and prefixed with '/'; before the first load they are remembered in registeredBanks, but the loop that used them (loadBankSets) is commented out: these banks are then never loaded through this list. After init, the bank is loaded immediately via SFXFMODProject.loadBaseBank (only once thanks to loadedBankCache).",
+    "Hot reload: onFilesChanged marks any modified .bank bank as not loaded and only triggers triggerBankHotloading when all known banks are marked as not loaded (waits for the end of the rebuild).",
+    "The fields M.keepLoadedBanks and M.prevReplayState/M.prevReplayPaused are created dynamically (not declared in the module at load time).",
+    "Pause: onPhysicsPaused / onPhysicsUnpaused set the global FMOD parameter g_GamePause to 1 / 0; onReplayStateChanged updates it from simTimeAuthority.getPause()."
+  ],
+  "fields": {
+    "keepLoadedBanks": {
+      "type": "boolean|nil",
+      "desc": "Filled by onDeserialized after a Lua reload: if true, onFirstUpdate does not reload the banks."
+    },
+    "prevReplayState": {
+      "type": "any",
+      "desc": "Last replay state seen by onReplayStateChanged (created on the fly)."
+    },
+    "prevReplayPaused": {
+      "type": "boolean|nil",
+      "desc": "Last 'paused' value seen by onReplayStateChanged (created on the fly)."
+    }
+  },
+  "functions": {
+    "registerBaseBank": {
+      "desc": "Registers a base FMOD bank (see notes for the behavior before/after initialization).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Path of the .bank file, with or without a leading '/' (lowercased)"
+        }
+      },
+      "returns": []
+    },
+    "triggerBankHotloading": {
+      "desc": "Deletes the created FMOD projects, clears the caches, notifies SFXFMODProject (hotloadingTriggered), rescans and reloads all banks then signals completion (hotloadingCompleted).",
+      "params": {},
+      "returns": []
+    },
+    "onFirstUpdate": {
+      "desc": "Hook called on the GE's first update: scans and loads the banks (populateBankSets then loadBankSets), unless keepLoadedBanks is true (Lua reload: nothing is done).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientPreStartMission": {
+      "desc": "Hook called before a level starts. Only adds profiler events (level bank loading is commented out).",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of a level. Does nothing (empty body, with a comment).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPhysicsPaused": {
+      "desc": "Hook called when physics is paused: SFXSystem.setGlobalParameter('g_GamePause', 1).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPhysicsUnpaused": {
+      "desc": "Hook called when physics resumes: g_GamePause = 0.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onReplayStateChanged": {
+      "desc": "Hook called when the replay state changes: sets g_GamePause according to simTimeAuthority.getPause(), only if state or paused changed since last time.",
+      "params": {
+        "newState": {
+          "type": "table",
+          "desc": "Table with the fields state and paused"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before a Lua reload: returns keepLoadedBanks=true, levelProjectsCache and loadedBankCache.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{keepLoadedBanks, levelProjectsCache, loadedBankCache}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restore hook after a Lua reload.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFilesChanged": {
+      "desc": "Hook called when watched files change: handles hot reloading of .bank files (see notes).",
+      "params": {
+        "files": {
+          "type": "table<integer, table>",
+          "desc": "List of entries with the filename field (without leading '/')"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

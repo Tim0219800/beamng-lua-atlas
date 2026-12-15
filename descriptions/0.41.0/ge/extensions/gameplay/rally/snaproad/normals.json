@@ -1,0 +1,46 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/snaproad/normals.lua",
+  "module": "Small normal computation utility for the points of a rally snaproad. From a point with prev/next links, it computes the \"forward\" normal vector using the available neighbors (rallyUtil.calculateForwardNormal).",
+  "functions": {
+    "normalAlignPoints": {
+      "desc": "Returns the triplet (previous point, current point, next point) of a point; returns nil, nil, nil if the point is nil.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Point with prev and next fields (and pos)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "point.prev"
+        },
+        {
+          "type": "table|nil",
+          "desc": "the point itself"
+        },
+        {
+          "type": "table|nil",
+          "desc": "point.next"
+        }
+      ],
+      "internal": false
+    },
+    "forwardNormalVec": {
+      "desc": "Computes the point's forward normal. Uses prev→next if both exist, otherwise current→next, otherwise prev→current; returns nil if no neighbor exists.",
+      "params": {
+        "point": {
+          "type": "table",
+          "desc": "Point with pos, prev and next"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Normal vector built from the x, y, z of the result of rallyUtil.calculateForwardNormal"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

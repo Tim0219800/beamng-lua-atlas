@@ -1,0 +1,95 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/cornerHandles.lua",
+  "module": "Viewport handles for the turns of the 'engineered' geometry of the editor's road tools: a radius button (on the outside of the turn, anchored at the apex) and a move handle on the curve when the PI node is far from its turn. Handles hover, click, drag and the recording of an undoable history action via the context provided by the tool.",
+  "notes": [
+    "The group g must have g.nodes (>= 3 points {x,y,z}), g.corners, and optionally g.discMap, g.divPoints, g.cornerR, g.engRadiusM.",
+    "Default radius 40 m, cap 300 m; SHIFT divides the sensitivity by 10.",
+    "The move handle only appears if the PI is more than 25 m from the apex.",
+    "Nodes take priority: if the cursor is on a node, the handles do not take the mouse."
+  ],
+  "functions": {
+    "update": {
+      "desc": "Draws the inner turn handles (radius button + move handle) and handles their click/drag. Returns (consumed, hovering): consumed = it owns the mouse this frame; hovering = mere hover (the caller must disable node addition but continue its event pass).",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Group/road (nodes, corners, discMap, divPoints...)."
+        },
+        "ctx": {
+          "type": "table",
+          "desc": "{ selGroupIdx, selNodeIdx, setSelNode(i), minRadius(g)->number, deepCopy(g)->snapshot, undo, redo, ensureOverride(g,i)->ov }"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "consumed"
+        },
+        {
+          "type": "boolean|nil",
+          "desc": "hovering (absent when nothing is hovered)."
+        }
+      ]
+    },
+    "apex": {
+      "desc": "Apex of inner turn i on the actual road: the sample at the middle of the arc anchored at discMap[i]. Stays close to the road even if the PI is very far (~180 degree hairpin). Falls back to the node before construction.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Group (discMap, divPoints, nodes)."
+        },
+        "i": {
+          "type": "integer",
+          "desc": "Index of the inner node."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Point {x,y,z} of the apex (or node i)."
+        }
+      ]
+    },
+    "moveHandle": {
+      "desc": "Move handle on the curve for turn i (like Civil3D's midpoint handle): exists only when the PI is more than 25 m from its turn; otherwise the node is on the road and is moved directly.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Group."
+        },
+        "i": {
+          "type": "integer",
+          "desc": "Index of the inner node."
+        },
+        "ap": {
+          "type": "table|nil",
+          "desc": "Already computed apex (avoids a search)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Handle position (apex, z+0.15) or nil."
+        }
+      ]
+    },
+    "isDragging": {
+      "desc": "true while a turn handle drag is in progress (the tool uses it to hide the road and defer the rebuild).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ]
+    },
+    "draggingGroupIdx": {
+      "desc": "Index of the group that owns the current drag (to know which road to hide), or nil.",
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": ""
+        }
+      ]
+    }
+  }
+}

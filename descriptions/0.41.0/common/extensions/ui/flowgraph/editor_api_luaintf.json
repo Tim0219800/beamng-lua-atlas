@@ -1,0 +1,298 @@
+{
+  "path": "lua/common/extensions/ui/flowgraph/editor_api_luaintf.lua",
+  "module": "Lua interface layer to the C++ node editor (Engine.fge, an \"imgui-node-editor\" style graph editor). The file returns a function that receives a table M (that of ui_flowgraph_editor) and adds to it: identifier constructors (NodeIdPtr, LinkIdPtr, PinIdPtr), enums (StyleColor_*, StyleVar_*, PinKind_*, FlowDirection_*, IconType_*, Dirty_*), and wrappers of the fge functions (current editor, styles, nodes, pins, links, selection, creation/deletion, navigation, shortcuts, context menus, screen/canvas conversion). It is not a loadable extension by itself.",
+  "notes": [
+    "Begin() adjusts the ImGui scale: SetWindowFontScale(1/FontGlobalScale) and sets im.uiscale[0] to 1; End() restores im.uiscale[0] and resets the font scale to 1.",
+    "GetSelectedNodes/GetSelectedLinks are deprecated: they log an error and fill a 0-based array from GetSelectedNodeIds/GetSelectedLinkIds.",
+    "M.setDebugEnabled is assigned to fge.getDebugEnabled (not to a setter): probable copy-paste bug, setDebugEnabled reads instead of writing.",
+    "Default values are applied by the wrappers: Link (white color, thickness 1, isShortcut false), BeginCreate, QueryNewLink2/QueryNewNode2/AcceptNewItem2/RejectNewItem2 (thickness 1), AcceptDeletedItem (deleteDependencies true), SelectNode/SelectLink (id 0, append false), NavigateToContent (duration -1), NavigateToSelection (zoomIn false, duration -1).",
+    "M.ctx is initialized with fge.GetCurrentEditor() if an editor exists; SetCurrentEditor also updates M.ctx."
+  ],
+  "functions": {
+    "PtrToId": {
+      "desc": "Returns the numeric identifier of a NodeId/LinkId/PinId pointer object (calls obj:id()).",
+      "params": {
+        "obj": {
+          "type": "userdata",
+          "desc": "NodeId, LinkId or PinId object."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Identifier."
+        }
+      ]
+    },
+    "NodeIdPtr": {
+      "desc": "Creates a NodeId object initialized to 0.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "NodeId."
+        }
+      ]
+    },
+    "LinkIdPtr": {
+      "desc": "Creates a LinkId object initialized to 0.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "LinkId."
+        }
+      ]
+    },
+    "PinIdPtr": {
+      "desc": "Creates a PinId object initialized to 0.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "PinId."
+        }
+      ]
+    },
+    "SetCurrentEditor": {
+      "desc": "Sets the current editor (M.ctx and fge.SetCurrentEditor).",
+      "params": {
+        "ctx": {
+          "type": "userdata",
+          "desc": "Editor context created by CreateEditor."
+        }
+      },
+      "returns": []
+    },
+    "PopStyleColor": {
+      "desc": "Pops editor style colors (1 by default).",
+      "params": {
+        "count": {
+          "type": "integer|nil",
+          "desc": "Number to pop, 1 if nil."
+        }
+      },
+      "returns": []
+    },
+    "PopStyleVar": {
+      "desc": "Pops editor style variables (1 by default).",
+      "params": {
+        "count": {
+          "type": "integer|nil",
+          "desc": "Number to pop, 1 if nil."
+        }
+      },
+      "returns": []
+    },
+    "Begin": {
+      "desc": "Opens the node editor canvas (fge.Begin) and neutralizes the ImGui UI scale for the duration of the editing.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "ImGui identifier of the canvas."
+        },
+        "size": {
+          "type": "ImVec2|nil",
+          "desc": "Size, (0,0) by default."
+        },
+        "readOnly": {
+          "type": "boolean|nil",
+          "desc": "Read-only, false by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of fge.Begin."
+        }
+      ]
+    },
+    "End": {
+      "desc": "Closes the canvas (fge.End) and restores the UI scale.",
+      "params": {},
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of fge.End."
+        }
+      ]
+    },
+    "Link": {
+      "desc": "Declares a link between two pins.",
+      "params": {
+        "id": {
+          "type": "any",
+          "desc": "Link id."
+        },
+        "startPinId": {
+          "type": "any",
+          "desc": "Start pin."
+        },
+        "endPinId": {
+          "type": "any",
+          "desc": "End pin."
+        },
+        "color": {
+          "type": "ImVec4|nil",
+          "desc": "Color, white by default."
+        },
+        "thickness": {
+          "type": "number|nil",
+          "desc": "Thickness, 1.0 by default."
+        },
+        "isShortcut": {
+          "type": "boolean|nil",
+          "desc": "Shortcut link, false by default."
+        },
+        "shortCutLabel": {
+          "type": "string|nil",
+          "desc": "Shortcut label."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of fge.Link."
+        }
+      ]
+    },
+    "Flow": {
+      "desc": "Animates a flow on a link.",
+      "params": {
+        "linkId": {
+          "type": "any",
+          "desc": "Link id."
+        },
+        "direction": {
+          "type": "integer|nil",
+          "desc": "FlowDirection_Forward by default."
+        }
+      },
+      "returns": []
+    },
+    "BeginCreate": {
+      "desc": "Starts the interactive link/node creation section.",
+      "params": {
+        "color": {
+          "type": "ImVec4|nil",
+          "desc": "Color, white by default."
+        },
+        "thickness": {
+          "type": "number|nil",
+          "desc": "Thickness, 1.0 by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of fge.BeginCreate."
+        }
+      ]
+    },
+    "AcceptDeletedItem": {
+      "desc": "Accepts the deletion of the queried item.",
+      "params": {
+        "deleteDependencies": {
+          "type": "boolean|nil",
+          "desc": "Also deletes dependencies, true by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of fge.AcceptDeletedItem."
+        }
+      ]
+    },
+    "SelectNode": {
+      "desc": "Selects a node (id 0 if nil).",
+      "params": {
+        "nodeId": {
+          "type": "any|nil",
+          "desc": "Node id."
+        },
+        "append": {
+          "type": "boolean|nil",
+          "desc": "Adds to the selection, false by default."
+        }
+      },
+      "returns": []
+    },
+    "SelectLink": {
+      "desc": "Selects a link (id 0 if nil).",
+      "params": {
+        "linkId": {
+          "type": "any|nil",
+          "desc": "Link id."
+        },
+        "append": {
+          "type": "boolean|nil",
+          "desc": "Adds to the selection, false by default."
+        }
+      },
+      "returns": []
+    },
+    "NavigateToContent": {
+      "desc": "Centers the view on all the content.",
+      "params": {
+        "duration": {
+          "type": "number|nil",
+          "desc": "Animation duration, -1.0 by default."
+        }
+      },
+      "returns": []
+    },
+    "NavigateToSelection": {
+      "desc": "Centers the view on the selection.",
+      "params": {
+        "zoomIn": {
+          "type": "boolean|nil",
+          "desc": "Zooms in, false by default."
+        },
+        "duration": {
+          "type": "number|nil",
+          "desc": "Duration, -1.0 by default."
+        }
+      },
+      "returns": []
+    },
+    "GetSelectedNodes": {
+      "desc": "Deprecated: logs an error; fills nodes (0-based) with the selected ids.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Filled array."
+        },
+        "size": {
+          "type": "integer",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of nodes."
+        }
+      ]
+    },
+    "GetSelectedLinks": {
+      "desc": "Deprecated: logs an error; fills links (0-based) with the selected ids.",
+      "params": {
+        "links": {
+          "type": "table",
+          "desc": "Filled array."
+        },
+        "size": {
+          "type": "integer",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of links."
+        }
+      ]
+    }
+  }
+}

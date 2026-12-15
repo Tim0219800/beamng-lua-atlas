@@ -1,0 +1,81 @@
+{
+  "path": "lua/ge/extensions/debug/vehicleDebug.lua",
+  "module": "Debug display above each active vehicle: when enabled, onUpdate draws with debugDrawer the vehicle's id, its position and the rotation (quaternion) of its reference node, above its bounding box. The state change is signaled to the UI through the guihook vehicleDebugInfoEnabledChanged. The state is kept across a Lua reload.",
+  "usage": "debug_vehicleDebug.setDebugEnabled(true)",
+  "notes": [
+    "The three lines of text are drawn at the same position (textPos) with drawTextAdvanced: they may overlap depending on the engine implementation (inferred from code, no vertical offset is applied).",
+    "bdebugRequestViewportSize sends the size of the main ImGui window to the bdebug module on the vehicle side."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'ui_imgui'}."
+    }
+  },
+  "functions": {
+    "toggleDebugEnabled": {
+      "desc": "Toggles the display state and notifies the UI (vehicleDebugInfoEnabledChanged).",
+      "internal": false
+    },
+    "getDebugEnabled": {
+      "desc": "Returns the display state.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if enabled."
+        }
+      ],
+      "internal": false
+    },
+    "setDebugEnabled": {
+      "desc": "Enables or disables the display and notifies the UI.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "internal": false
+    },
+    "bdebugRequestViewportSize": {
+      "desc": "Sends the vehicle the size of the main window (bdebug.receiveViewportSize(width, height)). No effect if the vehicle does not exist.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Update hook: draws each active vehicle's debug information if the display is enabled.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Lua reload hook: returns {debugEnabled}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State to keep."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Lua reload hook: restores debugEnabled.",
+      "params": {
+        "serializedData": {
+          "type": "table|nil",
+          "desc": "State returned by onSerialize."
+        }
+      },
+      "internal": true
+    }
+  }
+}

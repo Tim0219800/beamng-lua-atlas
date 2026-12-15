@@ -1,0 +1,55 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/imVehicleSelect.lua",
+  "module": "Flowgraph node \"im Vehicle Selector\" (category once_instant, tags imgui/vehicle/config): imgui vehicle selection window based on editor/util/vehicleSelectUtil. Outputs: \"selected\" (flow after the Select button), \"model\", \"config\", \"configPath\" and, hidden, \"paintName1/2/3\". Options in data: enableConfigs (true), enablePaints (false), enableCustomConfig (false).",
+  "notes": [
+    "The window is 480 x 300 px.",
+    "The \"selected\" flow is reset to false only when the node is reset."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Creates the selection utility with the data options.",
+          "internal": true
+        },
+        "displayWindow": {
+          "desc": "Draws the \"Vehicle Select\" window (widget, Select and Reset buttons) and updates the outputs.",
+          "internal": false
+        },
+        "drawMiddle": {
+          "desc": "Empty central area.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle() opens the central area)."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Node display style provided by the editor."
+            }
+          },
+          "internal": true
+        },
+        "init": {
+          "desc": "Default data options.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Closes the window and resets selected to false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Displays the window if open.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Opens the window.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

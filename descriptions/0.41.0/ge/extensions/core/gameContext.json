@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/core/gameContext.lua",
+  "module": "GE extension `core_gameContext`: small relay to `gameplay_markerInteraction` (current game context) and to the UI (foreground mission change). Also provides the \"experimental\" warning label displayed for the career and rally missions.",
+  "notes": [
+    "getGameContext loads gameplay_markerInteraction on demand and returns its context; returns {} if the extension is not available. The content of the context is defined in gameplay_markerInteraction.",
+    "toggleMenues is an empty function (empty body): probably leftover code.",
+    "getWIPWarningLabel assumes gameplay_missions_missionManager, gameplay_missions_missions and career_career are loaded (otherwise Lua error)."
+  ],
+  "functions": {
+    "getGameContext": {
+      "desc": "Returns the game context provided by gameplay_markerInteraction.getGameContext(...), loading the extension if needed.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed as is to gameplay_markerInteraction.getGameContext."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Game context, or {} if the extension is unavailable."
+        }
+      ]
+    },
+    "getWIPWarningLabel": {
+      "desc": "Translation key of the \"experimental\" banner: 'ui.rally.experimentalWarning' if the foreground mission is of type rallyStage, rallyLoop or rallyLoop2 and the rallyHideExperimentalBanner setting is false; 'ui.career.experimentalWarning' if career is active; otherwise nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Translation key or nil."
+        }
+      ]
+    },
+    "onAnyMissionChanged": {
+      "desc": "Hook called when a mission's state changes: forwards the guihooks event 'onAnyMissionChanged' (state, mission id) to the UI.",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "New state of the mission (value defined by the mission manager)."
+        },
+        "mission": {
+          "type": "table|nil",
+          "desc": "Mission concerned; only mission.id is sent."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "toggleMenues": {
+      "desc": "Does nothing (empty function).",
+      "params": {},
+      "returns": []
+    }
+  }
+}

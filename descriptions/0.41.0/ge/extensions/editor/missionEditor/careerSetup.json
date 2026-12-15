@@ -1,0 +1,137 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/careerSetup.lua",
+  "module": "Career setup section of the Mission Editor (mission.careerSetup): choice of the modes where the mission appears (Freeroam, Career), associated skill (Skill, among the career branches), registration fee (Entry Fee) and utilities for rewards (attribute key, amount, copy/paste). Loads career_branches to list the possible attributes (money, vouchers and each branch's key). The module returns a constructor.",
+  "notes": [
+    "The attribute options are money, vouchers, then branch.attributeKey for each branch returned by career_branches.getSortedBranches().",
+    "The input buffers are in a local table (inputBuffers) cleared at each setMission.",
+    "getMissionIssues detects no issue: always returns an empty list.",
+    "setMission assumes that mission.careerSetup exists and that the mission instance is found (missionInstance.sortedStarKeys); otherwise error."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Career setup sub-window.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: loads career_branches and builds the attribute lists (attributeOptions) and skill lists (skillOptions, sorted, with \"(none)\").",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "editor_missionEditor module."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Selects the mission: reads careerSetup (showInCareer, showInFreeroam), gets the star keys, clears the buffers and links the mission type's edit helper to the \"mission\" container.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Mission data."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "getMissionIssues": {
+          "desc": "Calls setMission then returns the list of issues (always empty).",
+          "params": {
+            "m": {
+              "type": "table",
+              "desc": "Mission data."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Empty list."
+            }
+          ],
+          "internal": false
+        },
+        "attributeDropdown": {
+          "desc": "Draws a small \"...\" dropdown of the possible attribute keys.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Key chosen during this frame, otherwise nil."
+            }
+          ],
+          "internal": false
+        },
+        "drawAttributeInput": {
+          "desc": "Draws the text field for a reward's attribute key with the choice list; updates re.attributeKey and marks the mission _dirty.",
+          "params": {
+            "re": {
+              "type": "table",
+              "desc": "Reward entry (attributeKey, rewardAmount)."
+            },
+            "idx": {
+              "type": "integer",
+              "desc": "Index of the reward (used to name the buffer)."
+            },
+            "key": {
+              "type": "string",
+              "desc": "Key of the rewards list."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "drawRewardAmount": {
+          "desc": "Draws the integer field for the reward amount; writes re.rewardAmount and re._originalRewardAmount and marks the mission _dirty.",
+          "params": {
+            "re": {
+              "type": "table",
+              "desc": "Reward entry."
+            },
+            "idx": {
+              "type": "integer",
+              "desc": "Index of the reward."
+            },
+            "key": {
+              "type": "string",
+              "desc": "Key of the rewards list."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "drawAddReward": {
+          "desc": "Draws the area for adding a reward (key field, + button, choice list) and the copy and paste buttons of the rewards list.",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "Key of the rewards list."
+            },
+            "rewards": {
+              "type": "table",
+              "desc": "Rewards list to complete."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "drawEntryFee": {
+          "desc": "Draws the editing of the mission's registration fees (one line per fee with a \"Rem\" button to remove it).",
+          "params": {},
+          "returns": [],
+          "internal": false
+        },
+        "drawCareerSetup": {
+          "desc": "Draws the main table: Freeroam and Career checkboxes, Skill list and Entry Fee; each modification writes into mission.careerSetup and marks _dirty.",
+          "params": {},
+          "returns": [],
+          "internal": false
+        },
+        "draw": {
+          "desc": "Draw entry point: calls drawCareerSetup.",
+          "params": {},
+          "returns": [],
+          "internal": false
+        }
+      }
+    }
+  }
+}

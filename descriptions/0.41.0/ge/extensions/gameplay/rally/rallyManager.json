@@ -1,0 +1,902 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/rallyManager.lua",
+  "module": "Manager of a loaded rally mission (special stage or road section). A RallyManager object groups the notebook (pacenotes), the race path (race.json), the recorded driveline (DrivelineV3 / DrivelineRoute), vehicle tracking (VehicleTracker), the audio manager, the pacenote queue, the stage observer (StageObserver) and the timer (StageTimingState). It triggers the audio and visual pacenotes, handles vehicle recoveries, split times and the stage state for the UI. It is created and owned by the gameplay_rally extension (gameplay_rally.getRallyManager()). The module returns a constructor.",
+  "usage": "local rm = gameplay_rally.getRallyManager()\nif rm then\n  local data = rm:getActiveStageData()\n  print(data.currentSSTime, data.completion.distPct)\nend",
+  "notes": [
+    "The constructor is called with (missionDir, missionId); the resources (notebook, driveline, audio) are only built by rebuildAssets.",
+    "The pacenote queue (dequeue) can contain the special value 'HOLD': while it is at the head, no pacenote is played. It is used for slow corners (slowCorner) and released by clearQueueHold.",
+    "The activation parameters are read from settings: rallyAudioPacenotes and rallyVisualPacenotes. A notebook in custom audio mode does not emit visual pacenotes.",
+    "Timer authority modes: 'shadow' (default, source = 'race' race data) or 'tracker' (source = crossing observer). Any other value falls back to 'shadow'.",
+    "Vehicle recoveries call extensions.hook('onVehicleTeleportedToLastRoad', vehId); recoverVehicleToRouteDeparture also calls extensions.hook('onRallyRouteRecoveryComplete', {vehId, repairVehicle, recoveryData}).",
+    "getActiveStageData always returns the same reused table (module local variable): copy the values if they must be kept between two calls.",
+    "Potential bug: several methods do not check that drivelineRoute exists (getPointDistanceFromStartMeters/Km, getRaceCompletionData) and raise an error on nil before loading; getTimeAllocationSecs divides by drivelineV3:getSpeedLimitKph() without testing for a nil or zero value; codriver and closestPacenoteToVehicle assume notebook / vehicleTracker are non-nil.",
+    "addRecoveryRaceTime always uses the penalties of a special stage (\"Single stages are always a special stage\", code comment) and ignores the non-special-stage penalties table of recoveryClockAdvance."
+  ],
+  "classes": {
+    "C": {
+      "desc": "RallyManager object returned by the module's constructor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes all fields (pacenote queue, notebook, racePath, driveline, audio nil, StageObserver, StageTimingState, authority mode 'shadow') for the given mission.",
+          "params": {
+            "missionDir": {
+              "type": "string",
+              "desc": "Mission folder"
+            },
+            "missionId": {
+              "type": "string",
+              "desc": "Mission identifier"
+            }
+          },
+          "internal": true
+        },
+        "getVoicepackPick": {
+          "desc": "Session voicepack choice; {type='preferences'} by default.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{type='preferences'} or {type='voicepack', id, scope, dirname}"
+            }
+          ]
+        },
+        "getVoicepackPickWritesSettings": {
+          "desc": "Indicates whether the voicepack choice is written to the settings (true unless explicitly disabled).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "_refreshNotebookForVoicepackPick": {
+          "desc": "Invalidates the notebook's voicepack and custom audio caches and notifies it of a settings change.",
+          "internal": true
+        },
+        "setVoicepackPick": {
+          "desc": "Sets the session voicepack (type 'auto' converted to 'preferences'), adds it to the MRU list if needed, then refreshes the notebook unless deferNotebookRefresh.",
+          "params": {
+            "pick": {
+              "type": "table|nil",
+              "desc": "Voicepack choice"
+            },
+            "opts": {
+              "type": "table|nil",
+              "desc": "{writeSettings=boolean, deferNotebookRefresh=boolean}"
+            }
+          }
+        },
+        "getErrorMsgForUser": {
+          "desc": "Last error message intended for the user (missing race.json, invalid notebook, etc.).",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "message"
+            }
+          ]
+        },
+        "getPacenoteProcessingEnabled": {
+          "desc": "Indicates whether pacenote queue processing is active.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "setPacenoteProcessingEnabled": {
+          "desc": "Enables or suspends pacenote queue processing.",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "true to process the queue"
+            }
+          }
+        },
+        "getMissionId": {
+          "desc": "Mission identifier.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": ""
+            }
+          ]
+        },
+        "getMissionDir": {
+          "desc": "Mission folder.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": ""
+            }
+          ]
+        },
+        "getNotebookPath": {
+          "desc": "Loaded notebook (NotebookPath object), nil before rebuildAssets.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getAudioManager": {
+          "desc": "Audio manager, nil before rebuildAssets.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getRacePath": {
+          "desc": "Race path loaded from race.json.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getRaceData": {
+          "desc": "Current race data (vehicle states, times), provided by setRaceData.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "setRaceData": {
+          "desc": "Stores the current race data.",
+          "params": {
+            "raceData": {
+              "type": "table|nil",
+              "desc": "Race data (states, time...)"
+            }
+          }
+        },
+        "getStartPositionByName": {
+          "desc": "Looks for a start position of the race path by its name.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Position name (e.g. TC_in)"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Starting position or nil"
+            }
+          ]
+        },
+        "getTCInPos": {
+          "desc": "Start position named \"TC_in\" (time control entry).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getTCOutPos": {
+          "desc": "Start position named \"TC_out\" (time control exit).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getSSStartLinePos": {
+          "desc": "Start position named \"SS_start_line\" (special stage start line).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getSSStopControlPos": {
+          "desc": "Start position named \"SS_stop_control\" (stop control).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getMissionName": {
+          "desc": "Translated name of the mission, computed once then cached.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": ""
+            }
+          ]
+        },
+        "getMissionStartTrigger": {
+          "desc": "Start trigger (startTrigger) of the mission in gameplay_missions_missions; nil and a logged error if the mission is not found.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "table with pos, rot, level..."
+            }
+          ]
+        },
+        "triggerPacenote": {
+          "desc": "Plays a pacenote if playback is allowed: sends it to the audio (rallyAudioPacenotes setting) and triggers the visual display (rallyVisualPacenotes setting, except for a custom audio notebook).",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Notebook pacenote"
+            }
+          }
+        },
+        "_playbackAllowed": {
+          "desc": "Calls pacenote:playbackAllowed(); on error, the error is logged and playback is allowed.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Pacenote"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if playback is allowed"
+            }
+          ],
+          "internal": true
+        },
+        "setupDrivelineRouteHooks": {
+          "desc": "Wires up the DrivelineRoute callbacks (CsDynamic, CsImmediate, CsStatic, CeStatic, -40 offsets for Cs and -5 for Ce, corner percentage 0.5): they queue the pacenote, add a HOLD for slow corners, clear the visual pacenote and release the HOLD according to the pacenote's rule.",
+          "internal": true
+        },
+        "codriver": {
+          "desc": "Selected co-driver of the notebook.",
+          "returns": [
+            {
+              "type": "any",
+              "desc": "result of notebook:selectedCodriver()"
+            }
+          ]
+        },
+        "getPointDistanceFromStartMeters": {
+          "desc": "Distance of the point from the start along the road, in meters.",
+          "params": {
+            "point": {
+              "type": "any",
+              "desc": "Road point or position (inferred from code)"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "meters"
+            }
+          ]
+        },
+        "getPointDistanceFromStartKm": {
+          "desc": "Distance of the point from the start along the road, in kilometers.",
+          "params": {
+            "point": {
+              "type": "any",
+              "desc": "Road point or position (inferred from code)"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "kilometers"
+            }
+          ]
+        },
+        "getTimeAllocationSecs": {
+          "desc": "Time allocated in seconds to travel the road at the driveline's speed limit (distance / speed).",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "seconds; nil if road/driveline absent or negative distance"
+            }
+          ]
+        },
+        "getTimeAllocationString": {
+          "desc": "Allocated time rounded up to the next minute, in the format \"Xh Ym\".",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "text, or \"N/A\" if unavailable"
+            }
+          ]
+        },
+        "getSplitDataList": {
+          "desc": "List of the DrivelineRoute's splits data.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getSplitDataIndex": {
+          "desc": "Index of the splits by pathnodeId.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "getPathnodeObservationList": {
+          "desc": "List ordered by distance of the pathnodes to observe (splits, finish).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "resolveAndLoadNotebook": {
+          "desc": "Chooses the active voicepack (exact choice or preferences/MRU) then loads the mission's matching notebook. If none exists, returns an empty in-memory notebook (\"Route Preview\") to preview a route without pacenotes.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Notebook"
+            }
+          ]
+        },
+        "rebuildAssets": {
+          "desc": "Builds the whole runtime context: VehicleTracker, race.json, notebook, AudioManager, driveline (DrivelineV3) and DrivelineRoute, notebook snaproad, compiled pacenotes, then runtimeResync. On failure, errorMsgForUser is set.",
+          "params": {
+            "options": {
+              "type": "table|nil",
+              "desc": "{assets=false to only resync, deferRuntime=boolean (default true)}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if everything went well"
+            }
+          ]
+        },
+        "reloadVoicepackAssets": {
+          "desc": "Changes the voicepack then rebuilds all the compositor-derived states (including the distance calls).",
+          "params": {
+            "pick": {
+              "type": "table|nil",
+              "desc": "Voicepack choice"
+            },
+            "opts": {
+              "type": "table|nil",
+              "desc": "{writeSettings=boolean}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result of rebuildAssets"
+            }
+          ]
+        },
+        "resetStageRuntime": {
+          "desc": "Resets the stage tracking state: timer, observer, end flags, and reapplies the authority mode to the observer."
+        },
+        "resetPacenoteRuntime": {
+          "desc": "Clears the visual pacenotes, the audio queue and the pacenote queue."
+        },
+        "resyncAfterTeleport": {
+          "desc": "Resynchronizes the state after a vehicle move: empties the queues, forgets the observer's footprint and asks the DrivelineRoute to recompute (immediately if deferRuntime == false, otherwise at the next onUpdate).",
+          "params": {
+            "options": {
+              "type": "table|nil",
+              "desc": "{deferRuntime=boolean, preserveRecoveryTracker=boolean}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ]
+        },
+        "clearResolvedAudioObjs": {
+          "desc": "Asks the notebook to forget the resolved audio objects."
+        },
+        "runtimeResync": {
+          "desc": "Clears the resolved audio, resets the stage timer, then calls resyncAfterTeleport.",
+          "params": {
+            "options": {
+              "type": "table|nil",
+              "desc": "Same options as resyncAfterTeleport"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result of resyncAfterTeleport"
+            }
+          ]
+        },
+        "onSettingsChanged": {
+          "desc": "Called when the rally settings change: notifies the notebook and empties the audio queue.",
+          "internal": true
+        },
+        "setPreserveRecoveryTrackerOnNextVehicleReset": {
+          "desc": "Indicates that the next vehicle reset must preserve the recovery's static tracking.",
+          "params": {
+            "val": {
+              "type": "boolean",
+              "desc": "true to preserve (only the strict value true counts)"
+            }
+          }
+        },
+        "onVehicleResetted": {
+          "desc": "Called when the vehicle is put back in place: clears the resolved audio and resyncs (preserving the recovery tracker once only if requested).",
+          "internal": true
+        },
+        "triggerShowVisualPacenote": {
+          "desc": "Sends the compiled pacenote to the UI via guihooks 'showVisualPacenote2'. Ignored if it has no visual event or no icon (empty visualPacenotes).",
+          "params": {
+            "pacenote": {
+              "type": "table|nil",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "triggerClearVisualPacenote": {
+          "desc": "Clears one visual pacenote (guihooks 'clearOneVisualPacenote' with visualSerialNo).",
+          "params": {
+            "pacenote": {
+              "type": "table|nil",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "triggerClearAllVisualPacenotes": {
+          "desc": "Clears all visual pacenotes (guihooks 'clearAllVisualPacenotes')."
+        },
+        "drawPacenotesForDriving": {
+          "desc": "Debug-draws the next pacenote: the corner start waypoint with the compiled text.",
+          "internal": false
+        },
+        "onUpdate": {
+          "desc": "Called every frame by gameplay_rally: updates the tracker, the DrivelineRoute, the timer (advances by dtSim), the split observations, the audio, then processes the pacenote queue.",
+          "params": {
+            "dtReal": {
+              "type": "number",
+              "desc": "Real time elapsed (s)"
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulation time elapsed (s)"
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "Raw time elapsed (s)"
+            }
+          },
+          "internal": true
+        },
+        "clearQueueHold": {
+          "desc": "Removes the HOLD at the head of the pacenote queue, if it is there."
+        },
+        "enqueuePacenote": {
+          "desc": "Adds a pacenote to the end of the queue.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "enqueueHold": {
+          "desc": "Adds a HOLD value to the end of the queue: the following pacenotes wait for its release."
+        },
+        "processPacenoteQueue": {
+          "desc": "If processing is active and the head is not HOLD, dequeues a pacenote and plays it via triggerPacenote.",
+          "internal": true
+        },
+        "closestPacenoteToVehicle": {
+          "desc": "Pacenote closest to the tracked vehicle's position.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Pacenote"
+            }
+          ]
+        },
+        "getNextPacenotes": {
+          "desc": "List containing the driveline's next pacenote (a single element, possibly nil).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{pacenote}"
+            }
+          ]
+        },
+        "enqueueRandomSystemPacenote": {
+          "desc": "Picks a random system pacenote by name, reads the audio duration from its metadata (+ audioLenOffset) and sends it to the AudioManager. Logs an error if the name, the audio file or the duration are invalid.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "System pacenote name"
+            },
+            "audioLenOffset": {
+              "type": "number|nil",
+              "desc": "Seconds added to the audio duration (0 by default)"
+            }
+          }
+        },
+        "enqueuePauseSecs": {
+          "desc": "Adds a pause to the audio queue.",
+          "params": {
+            "secs": {
+              "type": "number",
+              "desc": "Duration in seconds"
+            }
+          }
+        },
+        "sendPacenoteToAudioManager": {
+          "desc": "Sends the pacenote to the AudioManager for audio playback.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Pacenote"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if there is no AudioManager"
+            }
+          ]
+        },
+        "playFirstPacenote": {
+          "desc": "Plays (audio) the notebook's first sorted pacenote and stores it as the last played."
+        },
+        "getDrivelineRoute": {
+          "desc": "DrivelineRoute object.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "setLastPlayedPacenote": {
+          "desc": "Stores the last played pacenote, its name and its index in the notebook's sorted list.",
+          "params": {
+            "pacenote": {
+              "type": "table|nil",
+              "desc": "Pacenote"
+            }
+          }
+        },
+        "getLastPlayedPacenote": {
+          "desc": "Last played pacenote (retrieved by its index in the notebook if it exists).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Pacenote"
+            }
+          ]
+        },
+        "getLastPlayedPacenoteRecoveryPose": {
+          "desc": "Computes a recovery position and rotation placed before the last played pacenote.",
+          "params": {
+            "distanceBefore": {
+              "type": "number",
+              "desc": "Distance before the pacenote, in meters (inferred from code)"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Position"
+            },
+            {
+              "type": "quat|nil",
+              "desc": "Rotation"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Reason for the failure"
+            },
+            {
+              "type": "table|nil",
+              "desc": "Pacenote used"
+            },
+            {
+              "type": "vec3|nil",
+              "desc": "Forward direction"
+            }
+          ]
+        },
+        "recoverVehicleToLastPlayedPacenote": {
+          "desc": "Teleports the vehicle 10 m (or options.distanceBefore) before the last played pacenote, resyncs then triggers the onVehicleTeleportedToLastRoad hook.",
+          "params": {
+            "veh": {
+              "type": "userdata|nil",
+              "desc": "Vehicle (player 0 by default)"
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "{distanceBefore=number, resetVehicle=boolean, unlimitedSafeSpawnRange=boolean}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if successful"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Reason for the failure"
+            },
+            {
+              "type": "table|nil",
+              "desc": "Pacenote used"
+            }
+          ]
+        },
+        "getRouteDepartureRecoveryPose": {
+          "desc": "Computes the recovery pose after leaving the road (DrivelineRoute:vehiclePlacementPosAndRotForRecovery).",
+          "params": {
+            "options": {
+              "type": "table|nil",
+              "desc": "{backoffDistance=number, tangentLookAhead=number}"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Position"
+            },
+            {
+              "type": "quat|nil",
+              "desc": "Rotation"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Reason for the failure"
+            },
+            {
+              "type": "table|nil",
+              "desc": "{fwd, distToTarget, trackerState}"
+            }
+          ]
+        },
+        "recoverVehicleToRouteDeparture": {
+          "desc": "Teleports the vehicle to the road's resume point, with repair according to options.repairVehicle / resetVehicle / gameplay_rally.getRecoveryRepairVehicle (true by default), then triggers the onVehicleTeleportedToLastRoad and onRallyRouteRecoveryComplete hooks.",
+          "params": {
+            "veh": {
+              "type": "userdata|nil",
+              "desc": "Vehicle (player 0 by default)"
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "{repairVehicle, resetVehicle, backoffDistance, tangentLookAhead, unlimitedSafeSpawnRange}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if successful"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Reason for the failure"
+            },
+            {
+              "type": "table|nil",
+              "desc": "recoveryData"
+            }
+          ]
+        },
+        "getRecoveryDestinationPos": {
+          "desc": "Destination position of a recovery: the resume pose, otherwise the road point ahead of the vehicle.",
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Position"
+            }
+          ]
+        },
+        "resetAudioQueue": {
+          "desc": "Empties the AudioManager's audio queue."
+        },
+        "getSpeedLimitKph": {
+          "desc": "Driveline speed limit in km/h.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "km/h"
+            }
+          ]
+        },
+        "getLiaisonAllocatedTimeSecs": {
+          "desc": "Time allocated for the road section in seconds.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "hasAnyPacenotes": {
+          "desc": "Indicates whether the notebook contains pacenotes.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "getStartAndFinishStartPositions": {
+          "desc": "Returns the start position (SS_start_line, otherwise TC_in) and the last pathnode (flying finish, not the stop control).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Start position"
+            },
+            {
+              "type": "table|nil",
+              "desc": "Last pathnode"
+            }
+          ]
+        },
+        "getRaceDistanceMeters": {
+          "desc": "Race distance between start and finish along the driveline.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "meters"
+            }
+          ]
+        },
+        "getRaceCompletionData": {
+          "desc": "Race progress: distM (distance in m) and distPct (0 to 1); the code also reads totalDistM.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{distM, distPct, totalDistM}"
+            }
+          ]
+        },
+        "setStageRuntimeAuthorityMode": {
+          "desc": "Sets the timer authority mode ('tracker' or 'shadow') and passes it to the observer.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'tracker' or 'shadow'"
+            }
+          }
+        },
+        "getStageRuntimeAuthorityMode": {
+          "desc": "Current authority mode ('shadow' by default).",
+          "returns": [
+            {
+              "type": "string",
+              "desc": ""
+            }
+          ]
+        },
+        "getStageObserverState": {
+          "desc": "State of the stage observer (StageObserver:getState).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "setStageRuntimeActive": {
+          "desc": "Starts or stops the stage timer; does not start if the stage is already finished.",
+          "params": {
+            "active": {
+              "type": "boolean",
+              "desc": "true to start"
+            }
+          }
+        },
+        "getStageRuntimeTime": {
+          "desc": "Special stage time in seconds: the tracker's finish time if it exists, otherwise the timer's time.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "getStageTimingState": {
+          "desc": "Snapshot of the timer state (StageTimingState:getState).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": ""
+            }
+          ]
+        },
+        "addRecoveryRaceTime": {
+          "desc": "Adds a recovery's penalty to the timer (RecoveryClockAdvance.getSpecialStageSeconds).",
+          "params": {
+            "recoveryType": {
+              "type": "string",
+              "desc": "\"recovery\" or \"flip\""
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if time was added (false if 0 s or timer inactive)"
+            }
+          ]
+        },
+        "sampleRaceStageTime": {
+          "desc": "Special stage time for a vehicle: the timer's if active or finished by the tracker, otherwise that of the race data (finish time if finished).",
+          "params": {
+            "vehId": {
+              "type": "integer|nil",
+              "desc": "Vehicle id"
+            }
+          },
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "getTrackerStageTime": {
+          "desc": "Special stage time as seen by the tracker: observer, otherwise tracker finish, active timer, or race time.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "updateTrackerSplitObservations": {
+          "desc": "Calls StageObserver:update with the static tracker, the observation nodes and the frame times, then copies the stage end and ends the timer if the observer detected the finish.",
+          "internal": true
+        },
+        "getActiveStageData": {
+          "desc": "Builds the special stage state for the UI: currentSSTime (seconds to the tenth), isActive, isComplete, splits, authorityMode, source ('race', 'tracker' or 'trackerFallback'), completion {distPct, totalDistM}. Depends on the authority mode and the observer state.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Reused shared table; nil without vehicleTracker"
+            }
+          ]
+        },
+        "recordSplit": {
+          "desc": "Records a race's time for a split (via the observer, or directly in splitData).",
+          "params": {
+            "pathnodeId": {
+              "type": "integer",
+              "desc": "Id of the split's pathnode"
+            },
+            "time": {
+              "type": "number",
+              "desc": "Time in seconds"
+            }
+          }
+        },
+        "clearSplitTimes": {
+          "desc": "Clears all the splits' times and observation markers then resets the stage timer."
+        },
+        "getLoopPrefabPath": {
+          "desc": "Path of the loopPrefab.prefab.json file in the mission folder.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": ""
+            }
+          ]
+        }
+      }
+    }
+  }
+}

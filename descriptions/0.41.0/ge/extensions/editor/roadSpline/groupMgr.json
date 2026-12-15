@@ -1,0 +1,493 @@
+{
+  "path": "lua/ge/extensions/editor/roadSpline/groupMgr.lua",
+  "module": "Manager of the \"groups\" of the Road Spline tool: a group = a road (nodes, widths, normals, layers, automatic layer options, terrain painting, locking) with its SimGroup folder in MissionGroup. Handles creation/deletion, rebuilding of dirty groups (updateDirtyGroups: Catmull-Rom sampling or \"engineered\" geometry, rib points, then layers), deep copy, cutting/joining, serialization (buffer or session JSON table), undo/redo and linking with the Master Spline. A modder uses it to create or modify roads by script.",
+  "usage": "local gm = require('editor/roadSpline/groupMgr')\ngm.addNewGroup('Ma route')\nlocal g = gm.getGroups()[#gm.getGroups()]\ng.nodes = {vec3(0,0,0), vec3(50,0,0), vec3(100,20,0)}\ng.widths = {8, 8, 8}\ng.nmls = {vec3(0,0,1), vec3(0,0,1), vec3(0,0,1)}\ng.isDirty = true -- rebuilt on the next updateDirtyGroups()",
+  "notes": [
+    "Group fields used in the code: name, id (UUID), isLoop, sceneTreeFolderId, isEnabled (false = locked), isDirty, isLink/linkId, nodes (vec3[]), widths, nmls, layers, corners, geometryMode, roadLength, ribPoints, divPoints, divWidths, tangents, binormals, normals, discMap, chunkStartIndices/chunkEndIndices/numChunks, isPainting + paint*.",
+    "The exported name convertPathsToRoadGroups corresponds to the local function convertPathsToRoadSplines.",
+    "convertPathsToRoadGroups creates the group (addNewGroup) BEFORE testing the path size: a path that is too small leaves an empty group, and the \"paths too small\" log message counts #paths - #groups, so always 0.",
+    "A locked group (isEnabled = false) whose DecalRoads exist is not rebuilt (keepLocked): the tool no longer moves them and does not repaint the terrain.",
+    "Group ids are UUIDs (strings); groupMap maps id -> index and must be recomputed after any insertion/removal (util.computeIdToIdxMap)."
+  ],
+  "functions": {
+    "getGroups": {
+      "desc": "Returns the live array of the tool's groups (roads).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of groups, modifiable in place."
+        }
+      ],
+      "internal": false
+    },
+    "getIdToIdxMap": {
+      "desc": "Returns the table group id -> index in getGroups().",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, integer>",
+          "desc": "Live table."
+        }
+      ],
+      "internal": false
+    },
+    "getToolPrefixStr": {
+      "desc": "Returns the tool's name prefix (\"Road Spline\").",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"Road Spline\""
+        }
+      ],
+      "internal": false
+    },
+    "getEditModeKey": {
+      "desc": "Returns the tool's edit mode key (\"roadSplineEditor\").",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"roadSplineEditor\""
+        }
+      ],
+      "internal": false
+    },
+    "addGroupToGroupArray": {
+      "desc": "Adds an already built group to the list, with a unique name; creates its SimGroup folder (cansave = false) in MissionGroup if it does not exist yet.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group to add."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeGroup": {
+      "desc": "Deletes the group at the given index: undoes the terrain painting, deletes its layers (DecalRoads) and its scene folder, then recomputes the id -> index table.",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index in the list of groups."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "findGroup": {
+      "desc": "Looks up a group by id.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "UUID of the group."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The group or nil."
+        }
+      ],
+      "internal": false
+    },
+    "release": {
+      "desc": "Before a Lua reload: returns, by layer id, the DecalRoad ids of the locked group, so that adopt() takes them back afterwards (roads, folder and painting stay in the scene).",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ [layerId] = {id = decalRoadId, ids = {...}} }"
+        }
+      ],
+      "internal": true
+    },
+    "adopt": {
+      "desc": "Takes back the DecalRoads listed by release() (only those still present in the scene) and sets the applied lock state.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Recreated group."
+        },
+        "ids": {
+          "type": "table",
+          "desc": "Value returned by release()."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "removeLinkedRoadSpline": {
+      "desc": "Deletes a linked spline by its id (called when the corresponding Master Spline layer is removed).",
+      "params": {
+        "splineId": {
+          "type": "string",
+          "desc": "UUID of the group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeAllGroups": {
+      "desc": "Deletes the groups. With isIncludeDisabled, deletes everything and empties the list; otherwise only the enabled and unlinked groups (locked and linked ones stay).",
+      "params": {
+        "isIncludeDisabled": {
+          "type": "boolean|nil",
+          "desc": "true to delete everything, including locked and linked ones."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateDirtyGroups": {
+      "desc": "Rebuilds the groups marked dirty (isDirty): ignores groups with fewer than 2 nodes (layers deleted), snaps the nodes to the terrain (vertical raycast), samples the spline (Catmull-Rom, or clothoid in engineered mode), computes the rib points and the length, repaints the terrain if active, regenerates the automatic layers and updates the DecalRoads. Also updates the individual layers marked dirty. During a handle drag, only the sampling is done and the group stays dirty.",
+      "params": {
+        "dragging": {
+          "type": "boolean|nil",
+          "desc": "true during a live drag (heavy rebuild deferred)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setFixedWidth": {
+      "desc": "Sets the same width on every node of the group and marks it dirty.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        },
+        "width": {
+          "type": "number",
+          "desc": "Width in meters."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "recreateAutoGeneratedLayers": {
+      "desc": "Deletes the hidden (automatic) layers then recreates those whose group option is active (tire marks, repairs, cracks, patches, damaged asphalt, centerline, edge/lane lines, edge fades 1 to 3), and marks the group dirty.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addNewGroup": {
+      "desc": "Creates a new empty group (unique name, UUID, transient SimGroup folder under MissionGroup, initial automatic layers) and adds it to the list.",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "Base name; default \"Road Spline N\"."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "copyGroupProfile": {
+      "desc": "Copies the \"profile\" of a group: its non-hidden layers (serializeLayer, without scene ids) and its automatic layer options/settings (widths and offsets of lines and fades).",
+      "params": {
+        "sourceGroup": {
+          "type": "table",
+          "desc": "Source group."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Profile ready for pasteGroupProfile or JSON."
+        }
+      ],
+      "internal": false
+    },
+    "pasteGroupProfile": {
+      "desc": "Applies a profile to the target group: deletes its layers, recreates those of the profile, copies the options (default values if absent), then regenerates the automatic layers and marks the group dirty.",
+      "params": {
+        "targetGroup": {
+          "type": "table",
+          "desc": "Target group."
+        },
+        "profile": {
+          "type": "table",
+          "desc": "Profile from copyGroupProfile."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deepCopyGroup": {
+      "desc": "Deep copy of a group via string.buffer; empties the derived geometry (divPoints, divWidths, tangents, binormals, normals, discMap, divCurv) which will be recomputed.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Independent copy."
+        }
+      ],
+      "internal": false
+    },
+    "deepCopyAllGroups": {
+      "desc": "Deep copy of all groups (for the undo history).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of copies."
+        }
+      ],
+      "internal": false
+    },
+    "splitGroup": {
+      "desc": "Cuts a group at the given node. A loop becomes a reordered open road; an open road is replaced by two new groups \"name (1)\" and \"name (2)\" (new UUIDs). The per-corner settings (corners) follow.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group to cut."
+        },
+        "groupIdx": {
+          "type": "integer",
+          "desc": "Group index."
+        },
+        "selectedNodeIdx": {
+          "type": "integer",
+          "desc": "Index of the cut node."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "joinRoadSplines": {
+      "desc": "Joins two non-looped roads into one: group1 is modified, group2 is deleted. Does nothing if a group is not found or if the node indices are invalid.",
+      "params": {
+        "groupIdx1": {
+          "type": "integer",
+          "desc": "Index of the first group."
+        },
+        "nodeIdx1": {
+          "type": "integer",
+          "desc": "End node of the first group."
+        },
+        "groupIdx2": {
+          "type": "integer",
+          "desc": "Index of the second group."
+        },
+        "nodeIdx2": {
+          "type": "integer",
+          "desc": "End node of the second group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "convertPathsToRoadGroups": {
+      "desc": "Converts paths from a bitmap into Road Splines: grid points converted to world coordinates via the terrain, normals taken from the terrain; a path whose smallest dimension is less than or equal to 10 m is not imported.",
+      "params": {
+        "paths": {
+          "type": "table[]",
+          "desc": "List of {points = {{x=,y=},...}, widths = {...}} in grid coordinates."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "serializeGroup": {
+      "desc": "Serializes a group into a string.buffer blob: undoes the terrain painting if enabled and empties the derived tables before encoding.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Encoded data."
+        }
+      ],
+      "internal": false
+    },
+    "serializeGroupToTable": {
+      "desc": "Serializes a group into a portable table for a JSON session file: without derived geometry or scene handles, layers reduced to the authoring fields (serializeLayer). The live group is not modified.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Group."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "JSON-compatible table."
+        }
+      ],
+      "internal": false
+    },
+    "deserializeGroup": {
+      "desc": "Deserializes a group, either from a blob (string) or from a JSON table: guarantees all tables, rehydrates the layers and vec3s, fills in the default values of the edge decor and creates the scene folder if requested (unless a kept folder still exists). Marks the group dirty.",
+      "params": {
+        "data": {
+          "type": "string|table",
+          "desc": "string.buffer blob or session table."
+        },
+        "isCreateObject": {
+          "type": "boolean",
+          "desc": "true to create the SimGroup folder in MissionGroup."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The group ready to be added."
+        }
+      ],
+      "internal": false
+    },
+    "singleGroupEditUndo": {
+      "desc": "Undo of an edit of a single group: restores data.old (layers copied back, all fields of the road, painting, folder name if renamed).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{ old = group, new = group }"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "singleGroupEditRedo": {
+      "desc": "Redo of an edit of a single group: restores data.new.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{ old = group, new = group }"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "transGroupEditUndo": {
+      "desc": "Undo of an edit touching several groups: deletes all groups and reinserts the copies of groupsData.old.",
+      "params": {
+        "groupsData": {
+          "type": "table",
+          "desc": "{ old = groups[], new = groups[] }"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "transGroupEditRedo": {
+      "desc": "Redo of a multi-group edit: reinserts the copies of groupsData.new.",
+      "params": {
+        "groupsData": {
+          "type": "table",
+          "desc": "{ old = groups[], new = groups[] }"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "recomputeIdMap": {
+      "desc": "Recomputes the id -> index table (called by the session helper after a load that adds roads).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getCurrentRoadSplineList": {
+      "desc": "Lists the active Road Splines (isEnabled), for the link menus of other tools.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Elements { name, id, type = \"Road Spline\" }."
+        }
+      ],
+      "internal": false
+    },
+    "isLinked": {
+      "desc": "Indicates whether the road is linked to a Master Spline.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "UUID of the group."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if linked (false if unknown)."
+        }
+      ],
+      "internal": false
+    },
+    "setLink": {
+      "desc": "Enables or disables the link of a road with another spline (linkId field) and marks it dirty.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "UUID of the road."
+        },
+        "groupId": {
+          "type": "string",
+          "desc": "UUID of the master spline (ignored if isLink is false)."
+        },
+        "isLink": {
+          "type": "boolean",
+          "desc": "true to link."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateLinkedRoadSpline": {
+      "desc": "Replaces the geometry (nodes, widths, normals, loop) of a linked road and marks it dirty.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "UUID of the linked road."
+        },
+        "points": {
+          "type": "vec3[]",
+          "desc": "New nodes."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths in m."
+        },
+        "nmls": {
+          "type": "vec3[]",
+          "desc": "Normals."
+        },
+        "isLoop": {
+          "type": "boolean",
+          "desc": "Loop state of the master."
+        },
+        "isConformToTerrain": {
+          "type": "boolean",
+          "desc": "Received but not used in the code."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "unlinkAll": {
+      "desc": "Detaches all linked roads (isLink = false, linkId = nil) and marks all groups dirty.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/liveEditor/veJBeamPicker.lua",
+  "module": "'JBeam Picker' window of the live Vehicle Editor: lets you choose nodes and beams of the vehicle (with the mouse, or by typing an ID/name with suggestions) and follow their data live. 'Nodes' / 'Beams' tab: tree of the chosen elements, choice of the data to display (node: velocity, relative velocity, force; beam: length, speed, force, stress, damping), filter by beam type (NORMALTYPE, BEAM_ANISOTROPIC, BEAM_BOUNDED, BEAM_PRESSURED, BEAM_LBEAM, BEAM_BROKEN, BEAM_HYDRO, BEAM_SUPPORT) and graphs (1000 points). Picking uses the game's Node/Beam debug modes (Ctrl+M / Ctrl+B).",
+  "notes": [
+    "The beam type values (0 to 7) correspond to the C++ engine constants and must not be changed.",
+    "The dynamic data (force, velocity, stress...) is requested from the vehicle VM via be:queueObjectFastLua and returned in the tables M.nodeDataFromVELua[id][name] and M.beamDataFromVELua[id][name] by obj:queueGameEngineLua; it therefore arrives one frame late and is 0 before the first reply.",
+    "The graphs advance by one sample per frame only when the simulation is running (be:getEnabled()).",
+    "Units: m, m/s, N."
+  ],
+  "fields": {
+    "menuEntry": {
+      "type": "string",
+      "desc": "'JBeam Picker'."
+    },
+    "nodeDataFromVELua": {
+      "type": "table<integer, table<string, any>>",
+      "desc": "Node data returned by the vehicle VM, keyed by node ID then data name (e.g. force)."
+    },
+    "beamDataFromVELua": {
+      "type": "table<integer, table<string, any>>",
+      "desc": "Beam data returned by the vehicle VM, keyed by beam ID then data name (speed, force, stress, damping)."
+    }
+  },
+  "functions": {
+    "requestDrawnNodesCallback": {
+      "desc": "Callback of the drawn-nodes request: remembers the list of nodes available for picking and their display scale (selection radius = 2 x scale).",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Nodes available for picking."
+        },
+        "scale": {
+          "type": "number",
+          "desc": "Drawing scale of the nodes."
+        }
+      },
+      "internal": true
+    },
+    "requestDrawnBeamsCallback": {
+      "desc": "Callback of the drawn-beams request: remembers the available beams and their scale (selection radius = 5 x scale).",
+      "params": {
+        "beams": {
+          "type": "table",
+          "desc": "Beams available for picking."
+        },
+        "scale": {
+          "type": "number",
+          "desc": "Drawing scale of the beams."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleEditorRenderJBeams": {
+      "desc": "Render hook emitted by editor_veMain: draws the chosen elements and runs the node or beam picking depending on the state.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Called every frame: draws the Nodes/Beams tabbed window and advances the graph offset.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta."
+        }
+      },
+      "internal": true
+    },
+    "open": {
+      "desc": "Opens the window.",
+      "internal": false
+    },
+    "onEditorInitialized": {
+      "desc": "Called at editor initialization: creates the beam type checkboxes.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Returns {windowOpen}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores the open state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "path": "lua/ge/extensions/gameplay/markers/invisibleMarker.lua",
+  "module": "\"Null\" marker: implements the entire play mode marker interface (init, setup, update, show, hide, clearObjects, interactInPlayMode...) with empty methods, except setup which stores the cluster. Serves as the default marker for POIs that have no visible representation or interaction. The module directly returns a constructor: require(...)(options) returns the instance.",
+  "notes": [
+    "This module does not provide a cluster function: it groups no POIs.",
+    "All methods are empty shells, except setup (self.cluster = cluster)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "No-op marker, instance returned by the module's constructor.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "update": {
+          "desc": "Does nothing (called every frame by the marker manager).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Frame data (ignored)."
+            }
+          },
+          "internal": true
+        },
+        "setup": {
+          "desc": "Stores the cluster in self.cluster.",
+          "params": {
+            "cluster": {
+              "type": "table",
+              "desc": "Associated cluster."
+            }
+          },
+          "internal": true
+        },
+        "createObjects": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "setHidden": {
+          "desc": "Does nothing.",
+          "params": {
+            "value": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "hide": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "show": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "clearObjects": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "instantFade": {
+          "desc": "Does nothing.",
+          "params": {
+            "visible": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "interactInPlayMode": {
+          "desc": "Does nothing: adds no interactive element.",
+          "params": {
+            "interactData": {
+              "type": "table",
+              "desc": "Ignored."
+            },
+            "interactableElements": {
+              "type": "table[]",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

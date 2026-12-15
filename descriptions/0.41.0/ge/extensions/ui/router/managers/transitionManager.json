@@ -1,0 +1,332 @@
+{
+  "path": "lua/ge/extensions/ui/router/managers/transitionManager.lua",
+  "module": "Manages the lifecycle of the UI router's route transitions: a single transition at a time, transition session (progress milestones, phase, elapsed time per phase and total, route change resends), validation of the frameworks' acknowledgments and classification of timeouts. The module has no side effects on the router: update() returns events (resendRouteChange or timeout) that router.lua handles. Time is accumulated from dtReal provided by onGuiUpdate (not os.clock).",
+  "notes": [
+    "Two timeout regimes. Flat (Angular/legacy, session.phase == nil): a single Config.Timeout delay (3 s) on elapsedTime; on expiry, the TRANSITION_TIMEOUT hook is emitted once ({type=\"hard\", context}) and update returns {type=\"timeout\", reason=\"timeout_reached\"}. Phased (Vue): phases startup, routeCommit, mountReady, done.",
+    "Startup phase: returns {type=\"resendRouteChange\", entry=pendingEntry} every Config.PhaseTimeouts.startupResendInterval seconds, never expiring; the phase ends when routeNavigationStarted is received (totalElapsed is then reset to 0). Following phases: routeCommit and mountReady budgets, then total cap; classifications: route_change_not_completed, route_mounted_not_acknowledged, transition_total_timeout.",
+    "An acknowledgment is valid if a transition is active, if transitionId (when provided) matches, and if routeName (when provided) matches the expected name (pending entry, otherwise session name, otherwise target route). Failure reasons: no_active_transition, transition_id_mismatch, route_mismatch (complete returns route_name_mismatch).",
+    "The transition identifier is generated in the form \"transition_<counter>_<UUID>\" (Engine.generateUUID).",
+    "Minor inconsistency: the comment of start() announces \"@return transitionId, success\" whereas the function returns (success, transitionId); router.lua does use the order (success, id).",
+    "isTimeoutReached only concerns the flat regime (elapsedTime >= Config.Timeout); in the phased regime elapsedTime is not incremented."
+  ],
+  "functions": {
+    "getStatus": {
+      "desc": "Returns the current state: \"idle\", \"transitioning\" or \"cancelled\" (transient).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Constants.TransitionStatus."
+        }
+      ],
+      "internal": false
+    },
+    "isTransitioning": {
+      "desc": "Indicates whether a transition is in progress.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if status == transitioning."
+        }
+      ],
+      "internal": false
+    },
+    "getTransitionId": {
+      "desc": "Returns the identifier of the active transition.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Identifier or nil if no transition."
+        }
+      ],
+      "internal": false
+    },
+    "getElapsedTime": {
+      "desc": "Elapsed time (seconds) since the start of the flat transition, accumulated from dtReal.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds."
+        }
+      ],
+      "internal": false
+    },
+    "isTimeoutReached": {
+      "desc": "Indicates whether the flat regime delay (Config.Timeout) is reached.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if elapsedTime >= Config.Timeout."
+        }
+      ],
+      "internal": false
+    },
+    "getKind": {
+      "desc": "Returns the transition type (context.kind, \"navigate\" by default).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Type or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getToRoute": {
+      "desc": "Returns the destination route of the active transition.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Resolved route."
+        }
+      ],
+      "internal": false
+    },
+    "getFromRoute": {
+      "desc": "Returns the origin route of the active transition.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Origin route (compat view)."
+        }
+      ],
+      "internal": false
+    },
+    "getTransitionContext": {
+      "desc": "Returns a snapshot of the transition context.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{transitionId, kind, toRoute, fromRoute}."
+        }
+      ],
+      "internal": false
+    },
+    "validateAcknowledgement": {
+      "desc": "Validates a framework acknowledgment against the active transition (see notes).",
+      "params": {
+        "routeName": {
+          "type": "string|nil",
+          "desc": "Acknowledged route (optional)."
+        },
+        "transitionId": {
+          "type": "string|nil",
+          "desc": "Transition identifier returned by the UI (optional)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success=true} or {success=false, reason}."
+        }
+      ],
+      "internal": false
+    },
+    "getSession": {
+      "desc": "Returns the active transition session created by router.lua (routeName, routeData, navigationContext, pendingEntry, skipOnMount, mounted, routeChangeCommitted, expectsMountAck, phase, phaseElapsed, totalElapsed, timeSinceLastEmit, handoffAttempts, progress, milestoneAt, protectionToken...).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Session or nil if inactive."
+        }
+      ],
+      "internal": false
+    },
+    "markProgress": {
+      "desc": "Records a progress milestone reported by the framework after validation of the acknowledgment.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Acknowledged route."
+        },
+        "milestone": {
+          "type": "string",
+          "desc": "routeChangeReceived or routeNavigationStarted."
+        },
+        "transitionId": {
+          "type": "string|nil",
+          "desc": "Transition identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success=true} or {success=false, reason}."
+        }
+      ],
+      "internal": false
+    },
+    "markCommitted": {
+      "desc": "Marks the session as committed (routeChangeComplete promoted the entry). Validation and promotion are done by the router.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Committed route (unused, for symmetry)."
+        },
+        "transitionId": {
+          "type": "string|nil",
+          "desc": "Transition identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success=true} or {success=false, reason=no_active_transition|transition_id_mismatch}."
+        }
+      ],
+      "internal": false
+    },
+    "markMounted": {
+      "desc": "Marks the session as mounted (routeMounted acknowledgment handled).",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Mounted route (unused)."
+        },
+        "transitionId": {
+          "type": "string|nil",
+          "desc": "Transition identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success=true} or {success=false, reason}."
+        }
+      ],
+      "internal": false
+    },
+    "getTimeoutInfo": {
+      "desc": "Timing snapshot for the router's timeout handler; the classification is inferred from the progress milestones if not provided.",
+      "params": {
+        "classification": {
+          "type": "string|nil",
+          "desc": "Already computed classification (phased path)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{transitionId, classification, phase, phaseElapsed, totalElapsed, handoffAttempts}."
+        }
+      ],
+      "internal": false
+    },
+    "update": {
+      "desc": "Advances the timing of the active transition; called by router.onGuiUpdate. Returns nil if there is nothing to report.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{type=\"resendRouteChange\", entry} or {type=\"timeout\", reason, classification?}."
+        }
+      ],
+      "internal": true
+    },
+    "canStartTransition": {
+      "desc": "Indicates whether a new transition can start (none in progress).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if status ~= transitioning."
+        }
+      ],
+      "internal": false
+    },
+    "start": {
+      "desc": "Starts a transition: generates the identifier, records target/origin route and session, switches to transitioning. Fails if a transition is already in progress or without a target route.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "{toRoute (or resolved), fromRoute?, kind?, session?}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if started; false otherwise."
+        },
+        {
+          "type": "string",
+          "desc": "Transition identifier, or reason (transition_already_in_progress, no_target_route) on failure."
+        }
+      ],
+      "internal": false
+    },
+    "complete": {
+      "desc": "Ends the transition successfully after validating the identifier and route name, then resets all state.",
+      "params": {
+        "routeName": {
+          "type": "string|nil",
+          "desc": "Finished route (validated against the expected name)."
+        },
+        "transitionId": {
+          "type": "string|nil",
+          "desc": "Transition identifier (validated if provided)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finished."
+        },
+        {
+          "type": "string",
+          "desc": "\"completed\" or failure reason (no_active_transition, transition_id_mismatch, route_name_mismatch)."
+        }
+      ],
+      "internal": false
+    },
+    "cancel": {
+      "desc": "Cancels the active transition, clears the state and returns to idle.",
+      "params": {
+        "reason": {
+          "type": "string|nil",
+          "desc": "Reason (\"cancelled\" by default), logged."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if there was a transition."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Identifier of the cancelled transition."
+        }
+      ],
+      "internal": false
+    },
+    "reset": {
+      "desc": "Resets the state (tests or recovery): idle status, identifier, time, session. Does not reset kind, toRoute or fromRoute to nil.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getDebugInfo": {
+      "desc": "Returns debug information.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{status, transitionId, elapsedTime}."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "path": "lua/ge/extensions/core/vehicle/configTarget.lua",
+  "module": "GE extension `core_vehicle_configTarget`: remembers which vehicle (and which player) is the target of the vehicle configuration menu, so that partmgmt, colors, mirror, thumbnail, etc. do not always act on player 0's vehicle. Also serves as a resolver: resolveVehicleId takes an explicit id, otherwise the target, otherwise player 0's vehicle. Emits onVehicleConfigTargetChanged on every change.",
+  "usage": "core_vehicle_configTarget.begin(vehId, {playerId = 0, returnRoute = 'pause.vehicle'})\nlocal id = core_vehicle_configTarget.resolveVehicleId()   -- vehId\ncore_vehicle_configTarget.clear('done')",
+  "notes": [
+    "returnRoute is only accepted among 'pause' and 'pause.vehicle' (otherwise 'pause.vehicle').",
+    "The target is cleared automatically one frame after the vehicle is destroyed if it was not recreated in the meantime (spawn of the same id), at the end of the level or on extension unload.",
+    "The read functions (get) return a copy; the onVehicleConfigTargetChanged hook receives (currentTarget, previousTarget, reason) as copies: reason = 'begin', 'clear' or the reason passed to clear ('vehicleDestroyed', 'missionEnded', 'extensionUnloaded')."
+  ],
+  "fields": {},
+  "functions": {
+    "begin": {
+      "desc": "Sets the target vehicle. Refuses an invalid id or a nonexistent vehicle. Emits onVehicleConfigTargetChanged(current, previous, 'begin').",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle id (>= 0)"
+        },
+        "context": {
+          "type": "table|nil",
+          "desc": "{playerId?, returnRoute?}"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the target was set"
+        }
+      ]
+    },
+    "clear": {
+      "desc": "Clears the target and emits onVehicleConfigTargetChanged.",
+      "params": {
+        "reason": {
+          "type": "string|nil",
+          "desc": "reason passed to the hook, default 'clear'"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there was no target"
+        }
+      ]
+    },
+    "isActive": {
+      "desc": "Indicates whether a target is set.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active"
+        }
+      ]
+    },
+    "get": {
+      "desc": "Copy of the current target.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{vehId, playerId, returnRoute} or nil"
+        }
+      ]
+    },
+    "getTargetVehicleId": {
+      "desc": "Id of the target vehicle.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "vehId or nil"
+        }
+      ]
+    },
+    "getTargetPlayerId": {
+      "desc": "Index of the configuring player.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "playerId or nil"
+        }
+      ]
+    },
+    "getReturnRoute": {
+      "desc": "UI route to return to after configuration.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'pause' or 'pause.vehicle' (default)"
+        }
+      ]
+    },
+    "resolveVehicleId": {
+      "desc": "Determines the vehicle id to use: the explicit id if given and valid, otherwise the target, otherwise player 0's vehicle. Returns nil if the object does not exist.",
+      "params": {
+        "explicitVehicleId": {
+          "type": "integer|nil",
+          "desc": "id imposed by the caller (nil = automatic; an invalid id gives nil, with no fallback)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "vehicle id"
+        }
+      ]
+    },
+    "resolveVehicle": {
+      "desc": "Like resolveVehicleId but returns the vehicle object.",
+      "params": {
+        "explicitVehicleId": {
+          "type": "integer|nil",
+          "desc": "imposed id"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "vehicle object"
+        }
+      ]
+    },
+    "resolveVehicleData": {
+      "desc": "Like resolveVehicleId but returns the data from core_vehicle_manager.getVehicleData.",
+      "params": {
+        "explicitVehicleId": {
+          "type": "integer|nil",
+          "desc": "imposed id"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "vehicle data (vdata, config, vehicleDirectory, ioCtx...)"
+        }
+      ]
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: if the target vehicle is destroyed, notes that the target must be cleared on the next frame.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Hook: cancels the planned clearing if the same id is recreated (vehicle replacement).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: clears the target if the destroyed vehicle still does not exist.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: end of the level; clears the target ('missionEnded').",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook: extension unloaded; clears the target ('extensionUnloaded').",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: saves the target before a Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{target}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: restores the target if its vehicle still exists.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "data from onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

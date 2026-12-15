@@ -1,0 +1,89 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/buttons/simpleMultipleButtons.lua",
+  "module": "Flowgraph node \"Simple Multiple Buttons\" (category once_instant): multi-button version of Simple Button. For each i: inputs \"hideWhenDone_i\", \"label_i\", \"order_i\", \"style_i\"; outputs \"clicked_i\" (pulse), \"complete_i\", \"incomplete_i\" (hidden), \"buttonId_i\". The number of buttons is set in the properties.",
+  "notes": [
+    "Bug: workOnce reads self.pinIn.active (nonexistent pin, error) for each button.",
+    "Unlike Simple Button, the outputs are named complete_i / incomplete_i (not used/unused)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Initializes hiddenAfterDone/hiddenAfterReset to false for each button.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores the node's state from the saved data.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Writes the node's state to the save table.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the editor's custom properties panel; returns a string describing the change (for the undo history) or nil.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Empty central area.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle() opens the central area)."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Node display style provided by the editor."
+            }
+          },
+          "internal": true
+        },
+        "init": {
+          "desc": "count = 1.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Disables each button once and resets hiddenAfterDone to false.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adjusts the number of pin groups (4 inputs, 4 outputs per button).",
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "Old number of elements."
+            },
+            "new": {
+              "type": "integer",
+              "desc": "New number of elements."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "For each button, updates clicked/complete/incomplete and disables it if hideWhenDone is set and it is completed.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Creates all the buttons and writes their ids (see notes: bug).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

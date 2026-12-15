@@ -1,0 +1,57 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/ui.lua",
+  "module": "UI telemetry tracker. It tracks the screens (UI routes) the player opens and leaves: each screen is a `uiScreen` activity whose duration is the time spent on it, with the `from` field (origin screen) to reconstruct the path through the menus. Only route names are reported, never screen parameters. Depends on `telemetry_core`.",
+  "notes": [
+    "The screen load time (`loadMs`, `loadToMount`) is attached at the end of the activity rather than being a separate event, to limit data volume (uiScreen is already the most frequent).",
+    "`loadEnterMs` and `loadReadyMs` are only added if the total load reaches `loadDetailMs` (250 ms).",
+    "A cancelled or expired navigation never calls onRouteTiming: that screen is reported without load time.",
+    "The code uses the modern hook onAfterRouteChange and not the old compatibility hook onUiChangedState."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions to load before this one: `{'telemetry_core'}`."
+    }
+  },
+  "functions": {
+    "onAfterRouteChange": {
+      "desc": "Hook called by the UI router once a navigation is finished: the displayed screen is then `entry.request.name`. Closes the previous screen's activity then opens `uiScreen` with `screen` and `from` (`entry.origin.route`). Without a screen name, does nothing.",
+      "params": {
+        "entry": {
+          "type": "table",
+          "desc": "Router navigation entry; fields read: `request.name` and `origin.route`."
+        }
+      },
+      "internal": true
+    },
+    "onRouteTiming": {
+      "desc": "Hook called by the router after it has validated the route, so just after the activity is opened. Remembers the timings if the route matches the current screen; they are sent on close.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Name of the route concerned."
+        },
+        "timings": {
+          "type": "table",
+          "desc": "Navigation timings; fields read: total, mountAcked, enter, ready."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads. Sets the extension to manual unload.",
+      "params": {},
+      "internal": true
+    },
+    "onExit": {
+      "desc": "Hook called when the game exits. Closes the open screen, otherwise the last one would have no duration.",
+      "params": {},
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension is unloaded (a Lua reload does not go through onExit). Closes the open screen.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

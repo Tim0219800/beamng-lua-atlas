@@ -1,0 +1,465 @@
+{
+  "path": "lua/ge/extensions/ui/multiseat/multiseatSettings.lua",
+  "module": "Logic of the multi-seat settings screen (routes \"pause.multiseatSettings\" and \"pause.multiseatSettings.vehicleSelector\"). It collects the settings providers from other extensions (hook onGetMultiseatGameSettings), keeps active values and staged values, builds the screen data for the Vue UI, applies or abandons changes and handles exit confirmation. Actions on players/devices are delegated to ui_multiseat_multiseatVehicles. A modder adds settings by answering the hook onGetMultiseatGameSettings.",
+  "usage": "-- settings provider in an extension\nfunction M.onGetMultiseatGameSettings(providers)\n  providers[#providers + 1] = {id = 'monMod', title = 'Mon mod', applyMode = 'apply', fields = {\n    {id = 'actif', type = 'switch', label = 'Actif', value = true}\n  }}\nend",
+  "notes": [
+    "A valid provider is a table {id = string, fields = table, title, placement, applyMode}. placement = \"afterVehicles\" places the section after the vehicle list.",
+    "Field types: \"action\" and \"actionSelect\" do not store a value (executed immediately by onMultiseatGameSettingAction); the others (switch, select, layout...) are stored and staged.",
+    "applyMode (per field or per provider) is \"restart\" by default; \"apply\" or \"immediate\" otherwise. \"immediate\" also updates the active value as soon as it changes.",
+    "If a field has an options list, the value must be in it (tolerant numeric comparison); otherwise refused (reason \"invalid_setting\"), except the value \"\" with allowEmpty = true.",
+    "Hooks emitted: onGetMultiseatGameSettings(providers), onGetMultiseatSettingsScreenData(screen), onMultiseatGameSettingChanged(providerId, fieldId, value), onMultiseatGameSettingAction(providerId, fieldId, result[, value]), onValidateMultiseatGameSettings(staged, active, result, context), onApplyMultiseatGameSettings(staged, active, result, context), onMultiseatSettingsApplied(changeSet, result), onMultiseatSettingsClosed(toRoute), onPlayMultiseatGameSettings(result).",
+    "A hook can set result.success = false (and result.reason) to refuse; result.valueOverrides[providerId][fieldId] replaces staged values after application; result.deferred = true avoids the screen notification.",
+    "While the screen is open, the game is paused via simTimeAuthority.pushPauseRequest(\"multiseat_settings\"); the pause is released on close.",
+    "UI events emitted: MultiseatSettingsChanged (the screen must reload) and showConfirmationDialog (buttons with luaCallback)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: ui_multiseat_generalSettings, ui_multiseat_multiseatConfiguration, ui_multiseat_multiseatVehicles, ui_gridSelectorRouteLifecycleCallbacks, ui_pause_routeLifecycleCallbacks."
+    }
+  },
+  "functions": {
+    "getScreenData": {
+      "desc": "Builds the screen data: components \"personas\", \"settings\" (one per provider), \"vehicles\", title, flags active, dirty, discardDirty, applyMode (\"none\", \"apply\" or \"restart\"), readyToPlay and busy. Opens the multiseatConfiguration transaction if needed. Returns nil if the screen is not open.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Screen data."
+        }
+      ]
+    },
+    "stageSetting": {
+      "desc": "Stages a field's value (normalized according to its options) and emits onMultiseatGameSettingChanged. Invalid value or field: the screen is simply returned unchanged.",
+      "params": {
+        "providerId": {
+          "type": "string",
+          "desc": "Provider identifier."
+        },
+        "fieldId": {
+          "type": "string",
+          "desc": "Field identifier."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Updated screen data."
+        }
+      ]
+    },
+    "runSettingAction": {
+      "desc": "Executes a field of type \"action\" or \"actionSelect\" via the hook onMultiseatGameSettingAction. Reloads the screen if the action succeeded.",
+      "params": {
+        "providerId": {
+          "type": "string",
+          "desc": "Provider identifier."
+        },
+        "fieldId": {
+          "type": "string",
+          "desc": "Field identifier."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Chosen option (actionSelect only)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success = boolean, data = screen data}."
+        }
+      ]
+    },
+    "applyStagedSettings": {
+      "desc": "Applies the staged changes: validates (hook onValidateMultiseatGameSettings), prepares the vehicles, applies the player configuration (commitCore), finalizes the vehicles, calls onApplyMultiseatGameSettings then onMultiseatSettingsApplied. On failure the configuration is restored (rollbackCommit).",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "exitAfterApply = true passes the flag to the hooks (result.exitAfterApply)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, reason?, requiresRestart?, exitAfterApply?, ...}; {success = true} if there are no changes."
+        }
+      ]
+    },
+    "discardStagedSettings": {
+      "desc": "Abandons the staged values (back to active values), clears the assignment cache if multiseat is not active, abandons the configuration and the vehicle changes.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Updated screen data."
+        }
+      ]
+    },
+    "requestMultiseatExit": {
+      "desc": "Shows a confirmation box to quit multiseat (confirmation button: confirmMultiseatExit). Does nothing if multiseat is not active.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if multiseat is not active."
+        }
+      ]
+    },
+    "confirmMultiseatExit": {
+      "desc": "Quits multiseat: caches the assignments if no staged players remain, applies pending changes if only one player remains, calls ui_multiseat_freeroam.exitMultiseat then closes the menu.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the exit and the menu closing succeeded."
+        }
+      ]
+    },
+    "confirmExit": {
+      "desc": "Route exit guard: if there are unapplied changes, stores the targeted navigation and shows a box (cancel, discard, apply) then returns false to block the exit. Returns true if the exit is allowed.",
+      "params": {
+        "route": {
+          "type": "table",
+          "desc": "Targeted route (name field)."
+        },
+        "params": {
+          "type": "table|nil",
+          "desc": "Navigation parameters."
+        },
+        "context": {
+          "type": "table|nil",
+          "desc": "Context (routeName, options)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true to allow the exit."
+        }
+      ]
+    },
+    "cancelExit": {
+      "desc": "Cancels the pending exit navigation."
+    },
+    "confirmExitDiscarding": {
+      "desc": "Resumes the pending navigation without applying; staged values are lost on close (closeSettings).",
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of ui_router.navigate, or false."
+        }
+      ]
+    },
+    "confirmExitApplying": {
+      "desc": "Applies the staged settings then resumes the pending navigation; on failure, cancels the navigation and returns the result.",
+      "returns": [
+        {
+          "type": "table|any",
+          "desc": "Failure result, otherwise navigation result."
+        }
+      ]
+    },
+    "stagePlayerOptIn": {
+      "desc": "Stages a player's opt-in or exit (via ui_multiseat_multiseatVehicles.stagePlayerOptIn).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "optedIn": {
+          "type": "boolean",
+          "desc": "true to sign up."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "cycleDevicePlayer": {
+      "desc": "Moves a device to the next player (delegated to multiseatVehicles).",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "toggleDevicePlayer": {
+      "desc": "Assigns/unassigns a device (delegated to multiseatVehicles).",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "moveDevicePlayer": {
+      "desc": "Moves a device to the previous or next player.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        },
+        "direction": {
+          "type": "integer",
+          "desc": "-1 or 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "setDevicePlayer": {
+      "desc": "Assigns a device to a given persona.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        },
+        "personaNumber": {
+          "type": "integer|nil",
+          "desc": "Persona number, nil or 0 to unassign."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "removeDevice": {
+      "desc": "Forgets a disconnected device.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "joinDeviceGroup": {
+      "desc": "Makes a platform-managed device group join.",
+      "params": {
+        "groupId": {
+          "type": "integer",
+          "desc": "Group identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "leaveDeviceGroup": {
+      "desc": "Removes a player (and its group).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "openVehicleSelectorForPlayer": {
+      "desc": "Opens the vehicle selector for a player (delegated to multiseatVehicles).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of multiseatVehicles.openVehicleSelectorForPlayer."
+        }
+      ]
+    },
+    "stagePlayerVehiclePreferences": {
+      "desc": "Stages a player's vehicle preferences.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "preferences": {
+          "type": "table",
+          "desc": "Preferences (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "stagePlayerIcon": {
+      "desc": "Stages a player's icon.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "icon": {
+          "type": "string",
+          "desc": "Icon identifier (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, data}."
+        }
+      ]
+    },
+    "play": {
+      "desc": "Emits the hook onPlayMultiseatGameSettings; a game mode can start the game there by setting result.success = true.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success = boolean}."
+        }
+      ]
+    },
+    "notifyScreenChanged": {
+      "desc": "Sends the UI event MultiseatSettingsChanged so that the screen reloads."
+    },
+    "onLocalParticipantsChanged": {
+      "desc": "Hook called when the local participants change; notifies the screen except during a vehicle synchronization.",
+      "internal": true
+    },
+    "onSettingsEnter": {
+      "desc": "Entry callback of the settings route: marks the screen open and pauses the game.",
+      "internal": true
+    },
+    "onSettingsLeave": {
+      "desc": "Exit callback of the settings route: calls ui_pause_routeLifecycleCallbacks.onPauseLeave then closes the settings if the targeted route is no longer part of them.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSelectorEnter": {
+      "desc": "Entry callback of the vehicle selector route: marks the screen open, pauses the game and delegates to ui_gridSelectorRouteLifecycleCallbacks.onRouteEnter.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSelectorMount": {
+      "desc": "Mount callback of the selector route; delegates to ui_gridSelectorRouteLifecycleCallbacks.onRouteMount.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSelectorLeave": {
+      "desc": "Exit callback of the selector route: delegates to gridSelector and pause, informs multiseatVehicles then closes the settings if the targeted route is no longer part of them.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the level; resets all state (values, pause, pending exits).",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension is unloaded; releases the pause request.",
+      "internal": true
+    }
+  }
+}

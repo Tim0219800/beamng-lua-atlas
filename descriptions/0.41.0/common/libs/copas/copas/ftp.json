@@ -1,0 +1,42 @@
+{
+  "path": "lua/common/libs/copas/copas/ftp.lua",
+  "module": "FTP submodule of the third-party Copas library: identical to LuaSocket's socket.ftp, but uses asynchronous Copas sockets (copas.wrap). Defines copas.ftp with get, put and command. The constants PORT, TIMEOUT, PASSWORD and USER are redirected to the original socket.ftp module when assigned.",
+  "notes": [
+    "Bug: parseRequest builds the table t but does not return it (no `return t`); get/put called with a string URL therefore receive nil. The table form (get{...}/put{...}) works.",
+    "get and put are wrapped by socket.protect."
+  ],
+  "functions": {
+    "parseRequest": {
+      "desc": "Converts the short form into the advanced form: with body it is a PUT (source = body), otherwise a GET with a target field receiving the result.",
+      "params": {
+        "u": {
+          "type": "string",
+          "desc": "ftp://... URL"
+        },
+        "body": {
+          "type": "string|nil",
+          "desc": "Content to send (PUT)"
+        }
+      }
+    },
+    "command": {
+      "desc": "Sends a raw FTP command (like socket.ftp.command) with a Copas socket.",
+      "params": {
+        "cmdt": {
+          "type": "table",
+          "desc": "LuaSocket command table"
+        }
+      }
+    }
+  },
+  "fields": {
+    "get": {
+      "type": "function",
+      "desc": "Downloads a file: get(url_or_table). In string form, returns the concatenated content."
+    },
+    "put": {
+      "type": "function",
+      "desc": "Uploads a file: put(url_or_table, body)."
+    }
+  }
+}

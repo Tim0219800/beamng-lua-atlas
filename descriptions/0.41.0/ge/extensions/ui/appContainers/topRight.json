@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/ui/appContainers/topRight.lua",
+  "module": "Declares the \"topRight\" app container (top-right corner of the interface) with ui_appContainers, with the UI trigger setTopRightAppVisibility. The app list is empty in 0.40.5: the container exists but manages no app.",
+  "notes": [
+    "Replaces the old identifier secondaryApps (see ui_appContainers.resolveContainerId)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{ \"ui_appContainers\" }: loaded before this module."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: registers the topRight container (no apps) via ui_appContainers.registerContainer.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/siteDecals.lua",
+  "module": "Stamped decals as a site carries them: traffic arrows, painted EXIT text, asphalt repair patches. They are glyphs taken from a sheet (atlas) and placed at a point, oriented in a direction, and not paint traced along a line (which is what distinguishes them from siteMarks). The module creates the DecalData (templates), places the instances via the editor, converts them to/from the manifest format and makes them persistent.",
+  "notes": [
+    "A decal record (plan): { mat, rows, cols, prio, tplSize (template size), x, y, a (angle in radians), size, frame (atlas cell), lift (elevation in m) }.",
+    "The templates are named \"SiteDecal_<tag>_<n>\" per site, because burning a site makes its own templates persistent and must not do the same for a neighbor's.",
+    "localise rounds the coordinates to the millimeter and writes the orientation as an angle, so that rotating the site is one addition per decal.",
+    "The instances are created by editor.addDecalInstanceWithTan with the normal pointing up, the terrain z obtained by terrainZ(x, y) + lift. The last two arguments of the call (3, 1) are constants in the code.",
+    "The decals are removed by editor.deleteDecalInstance; commit marks the templates \"dirty\" in decalPersistMan so that they survive the level save."
+  ],
+  "functions": {
+    "template": {
+      "desc": "Gets or creates the DecalData of a decal group, named after the site that stands it up. Fields set: material, frame, texRows, texCols, size, renderPriority (default 5).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Object name of the template."
+        },
+        "spec": {
+          "type": "table",
+          "desc": "{ mat, frame, rows, cols, size, prio }."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "DecalData object, or nil if creation fails."
+        }
+      ],
+      "internal": false
+    },
+    "emit": {
+      "desc": "Places a decal from its record: position (x, y) at terrain height plus lift, normal pointing up, tangent directed according to angle a.",
+      "params": {
+        "tpl": {
+          "type": "userdata",
+          "desc": "DecalData template."
+        },
+        "rec": {
+          "type": "table",
+          "desc": "{ x, y, a, size, frame, lift }."
+        },
+        "terrainZ": {
+          "type": "function",
+          "desc": "terrainZ(x, y) returns the terrain height."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Decal instance returned by editor.addDecalInstanceWithTan."
+        }
+      ],
+      "internal": false
+    },
+    "localise": {
+      "desc": "Converts a decal plan to the manifest format, local to the bake origin (ox, oy). Grouped by template (same mat, rows, cols, prio). Returns nil if the plan is empty.",
+      "params": {
+        "plan": {
+          "type": "table|nil",
+          "desc": "List of decal records."
+        },
+        "ox": {
+          "type": "number",
+          "desc": "x of the bake origin."
+        },
+        "oy": {
+          "type": "number",
+          "desc": "y of the bake origin."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ tpls = { {mat, rows, cols, prio, size}, ... }, items = { {t, x, y, a, size, frame, lift}, ... } }."
+        }
+      ],
+      "internal": false
+    },
+    "place": {
+      "desc": "The inverse of localise: the manifest's decals as a plan, placed where a placement is and rotated to its heading. (ox, oy) is the point of the site's frame around which the placement rotates.",
+      "params": {
+        "rec": {
+          "type": "table|nil",
+          "desc": "Manifest record { tpls, items }."
+        },
+        "px": {
+          "type": "number",
+          "desc": "x of the placement."
+        },
+        "py": {
+          "type": "number",
+          "desc": "y of the placement."
+        },
+        "yaw": {
+          "type": "number|nil",
+          "desc": "Heading in radians (default 0)."
+        },
+        "ox": {
+          "type": "number|nil",
+          "desc": "x of the pivot in the site's frame (default 0)."
+        },
+        "oy": {
+          "type": "number|nil",
+          "desc": "y of the pivot (default 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Decal plan in world coordinates, or nil if empty."
+        }
+      ],
+      "internal": false
+    },
+    "build": {
+      "desc": "Stamps a whole plan at once, creating the required templates. tag distinguishes these templates from those of other sites. Returns the instances and the template identifiers, two things to clean up differently: an instance goes with the site, a template is shared by all the site's decals.",
+      "params": {
+        "plan": {
+          "type": "table|nil",
+          "desc": "List of decal records."
+        },
+        "tag": {
+          "type": "string",
+          "desc": "Site label."
+        },
+        "terrainZ": {
+          "type": "function",
+          "desc": "terrainZ(x, y) returns the terrain height."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Decal instances."
+        },
+        {
+          "type": "integer[]",
+          "desc": "Identifiers of the DecalData templates created."
+        }
+      ],
+      "internal": false
+    },
+    "remove": {
+      "desc": "Removes placed decals (editor.deleteDecalInstance).",
+      "params": {
+        "objs": {
+          "type": "table|nil",
+          "desc": "Instances returned by build."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "commit": {
+      "desc": "Gives the templates to the level, which makes the decals placed from them survive the save: the persistence manager keeps the instances against their template, so marking the few templates \"dirty\" writes all the decals. No effect if decalPersistMan does not exist.",
+      "params": {
+        "tplIds": {
+          "type": "integer[]|nil",
+          "desc": "Template identifiers returned by build."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "facing": {
+      "desc": "Heading angle of a decal (atan2(ty, tx)) from the direction vector a builder already has.",
+      "params": {
+        "tx": {
+          "type": "number",
+          "desc": "x component of the direction."
+        },
+        "ty": {
+          "type": "number",
+          "desc": "y component of the direction."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Angle in radians."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

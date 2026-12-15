@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/trafficScatter.lua",
+  "module": "Flowgraph node \"Scatter Traffic\" (once_instant). Teleports all traffic vehicles away from the player or the camera with gameplay_traffic.scatterTraffic(nil, minDist, maxDist); minDist and maxDist are optional.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls gameplay_traffic.scatterTraffic(nil, minDist, maxDist).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

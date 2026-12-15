@@ -1,0 +1,82 @@
+{
+  "path": "lua/common/libs/lua-websockets/websocket/handshake.lua",
+  "module": "WebSocket HTTP/1.1 handshake (upgrade) for lua-websockets: building the client request, parsing headers, server-side validation and computing Sec-WebSocket-Accept (SHA-1 of the key + RFC 6455 GUID, base64-encoded). Used by websocket/sync and the server backends.",
+  "notes": [
+    "http_headers lowercases the header names; the values too, except for headers containing 'sec-websocket' (key and accept keep their case).",
+    "Assertions fail (assert(false, line)) if a header line is malformed."
+  ],
+  "functions": {
+    "sec_websocket_accept": {
+      "desc": "Computes the Sec-WebSocket-Accept value: SHA-1 of (key .. GUID 258EAFA5-E914-47DA-95CA-C5AB0DC85B11) then base64.",
+      "params": {
+        "sec_websocket_key": {
+          "type": "string",
+          "desc": "Value of the Sec-WebSocket-Key header sent by the client."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Value to put in Sec-WebSocket-Accept."
+        }
+      ]
+    },
+    "http_headers": {
+      "desc": "Parses a plain-text HTTP/1.1 request/response. If the first line does not end with HTTP/1.1, returns an empty table.",
+      "params": {
+        "request": {
+          "type": "string",
+          "desc": "Plain text with CRLF-terminated lines."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, string>",
+          "desc": "Lowercase headers; duplicates are joined by a comma."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Body after the blank line, if any."
+        }
+      ]
+    },
+    "accept_upgrade": {
+      "desc": "Server side: checks that a request is a valid WebSocket upgrade (Upgrade: websocket, Connection containing upgrade, key present, version 13) and builds the '101 Switching Protocols' response. Picks the first requested subprotocol that is in the supported list.",
+      "params": {
+        "request": {
+          "type": "string",
+          "desc": "Raw HTTP request."
+        },
+        "protocols": {
+          "type": "string[]",
+          "desc": "Subprotocols supported by the server."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "HTTP 101 response, or nil if the request is invalid."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Selected subprotocol; on refusal, 'HTTP/1.1 400 Bad Request' as the second value."
+        }
+      ]
+    },
+    "upgrade_request": {
+      "desc": "Client side: builds the text of the WebSocket upgrade GET request (version 13) with Host, key, and optional subprotocols, extra headers and Origin.",
+      "params": {
+        "req": {
+          "type": "table",
+          "desc": "Fields: uri, host, port (appended to Host if it is something other than 80), key, protocols (list of strings), extra_headers (name->value table), origin."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Complete HTTP request."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "path": "lua/ge/extensions/telemetry/hardwareChanges.lua",
+  "module": "Hardware telemetry utility module (loaded by require): compares two controller snapshots to produce connection/disconnection events, and says which display transitions (window/fullscreen) are tracked. Relies on telemetry/hardwareInput.",
+  "functions": {
+    "controllerSnapshot": {
+      "desc": "Builds a snapshot keyed by device name, limited to the gamepad, joystick, wheel and xinput types (keyboard, mouse, openxr, vinput ignored). Each entry contains device, deviceType, productName, vidpid and forceFeedback; for a wheel, the official English name is looked up via hardwareInput.officialEnglishName.",
+      "params": {
+        "controllerInfo": {
+          "type": "table[]|nil",
+          "desc": "List of controllers (name, type, productName, vidpid, ffbAxes...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Snapshot per device name."
+        }
+      ],
+      "internal": false
+    },
+    "connectionChanges": {
+      "desc": "Compares two snapshots and returns the list of events {...device fields, connected = true|false}. Connections come first, sorted by name, then disconnections. If the same name changes vidpid or productName, it produces a connection (new device) and a disconnection (old one).",
+      "params": {
+        "previous": {
+          "type": "table<string, table>",
+          "desc": "Previous snapshot."
+        },
+        "current": {
+          "type": "table<string, table>",
+          "desc": "Current snapshot."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Change events."
+        }
+      ],
+      "internal": false
+    },
+    "isTrackedDisplayTransition": {
+      "desc": "True only for the direct transitions 'Window' to 'Fullscreen' and 'Fullscreen' to 'Window'.",
+      "params": {
+        "from": {
+          "type": "string",
+          "desc": "Old display mode."
+        },
+        "to": {
+          "type": "string",
+          "desc": "New display mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the transition is tracked."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

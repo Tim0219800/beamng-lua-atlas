@@ -1,0 +1,111 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/missionEndScreen.lua",
+  "module": "Flowgraph node \"Mission End Screen\" (category once_instant, singleActive): mission end screen with default and custom buttons (UI navigation 'scenario.end'). Inputs: \"text\" (string or table), \"failed\", \"change\", \"progressKey\", \"customBtnsFirst\" (custom buttons before the default ones). Outputs: \"retry\", \"contStart\" (continue at the start of the mission), \"contHere\" (continue here; in career only with its vehicle), plus, for each custom button, an input pin (label), a \"<name>_active\" pin (hidden bool) and a flow output pin. Default buttons: next missions, Retry, Continue at start (or Scenarios), Continue here.",
+  "notes": [
+    "Showing two of these at the same time will break everything (todo from the code).",
+    "openDialogue reads career_career.isActive() without checking that career_career exists (isTutorial): error if the career extension is not loaded.",
+    "In the career tutorial, only the \"Continue here\" buttons remain.",
+    "On retry, onResetGameplay sets \"retry\" to true before closing."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Outputs to false, open = false.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Closes the screen.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores options.",
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves options.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "buttonPushed": {
+          "desc": "Sets the output pin of the clicked button to true (without resetting the others to false) and closes the screen.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "closeDialogue": {
+          "desc": "If open, navigates to 'play'.",
+          "internal": false
+        },
+        "drawCustomProperties": {
+          "desc": "Editing of the custom button list.",
+          "internal": true
+        },
+        "getCmd": {
+          "desc": "Returns the Lua command that calls buttonPushed(action) back.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Empty options and includeRetryButton = true.",
+          "internal": true
+        },
+        "onClientEndMission": {
+          "desc": "Hook: closes the screen.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Closes the screen and resets the outputs to false.",
+          "internal": true
+        },
+        "onResetGameplay": {
+          "desc": "Hook: sets retry to true and closes the screen if Retry is enabled.",
+          "internal": true
+        },
+        "openDialogue": {
+          "desc": "Builds the button list and the mission data, then navigates to 'scenario.end'.",
+          "internal": false
+        },
+        "postInit": {
+          "desc": "Creates the option pins.",
+          "internal": true
+        },
+        "updateButtons": {
+          "desc": "Recreates the pins (text, active, output) per option, restoring the links.",
+          "internal": false
+        },
+        "workOnce": {
+          "desc": "Opens the end screen.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

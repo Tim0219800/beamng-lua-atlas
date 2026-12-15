@@ -1,0 +1,77 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/buttons/getMultipleButtons.lua",
+  "module": "Flowgraph node \"Get Multiple Buttons\" (category repeat_instant): watches several previously created buttons. For each i (number set in the properties, 'Button Ids'): input \"buttonId_i\" (number), outputs \"clicked_i\" (pulse) and \"buttonId_i\" (number, the output with the same name as the input).",
+  "notes": [
+    "The output pin buttonId_i is never written by work(); only 'clicked_i' is updated.",
+    "The count is saved in 'count'."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_onDeserialized": {
+          "desc": "Restores the node's state from the saved data.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Writes the node's state to the save table.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the editor's custom properties panel; returns a string describing the change (for the undo history) or nil.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central area of the node in the flowgraph editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle() opens the central area)."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Node display style provided by the editor."
+            }
+          },
+          "internal": true
+        },
+        "init": {
+          "desc": "count = 1.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adjusts the number of triplets (input buttonId_i, outputs clicked_i and buttonId_i) by removing extra links and pins or creating the new ones.",
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "Old number of elements."
+            },
+            "new": {
+              "type": "integer",
+              "desc": "New number of elements."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "For each i, reads the button buttonId_i and copies button.clicked to \"clicked_i\".",
+          "internal": true
+        }
+      }
+    }
+  }
+}

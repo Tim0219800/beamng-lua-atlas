@@ -1,0 +1,38 @@
+{
+  "path": "lua/ge/extensions/util/trackBuilder/obstaclePlacer.lua",
+  "module": "Places the obstacles of a Track Builder track. The predefined-shape obstacles (sharp1, sharp2, obstacle1, obstacle2: .dae files from the GridMap level) are TSStatic objects that are reused and resized dynamically. The procedural obstacles (ring, cube, cylinder, cone, bump, ramp) are ProceduralMesh objects created by proceduralPrimitives, one or more per segment.",
+  "notes": [
+    "An obstacle o is a table with: value (type), variant, scale (vec3), position (vec3), rotation (quat), anchor, offset (0 to 1 along the segment, 1 = end marker), material, and extra (vec3) for bump and ramp. An obstacle is predefined if shapeNames[o.value..o.variant] exists.",
+    "The position is computed from markerInfo (offset == 1 or no points), the first point (offset 0) or the point matching the interpolated length; width/2*(anchor-1) shifts it laterally.",
+    "For predefined shapes, the scale is swapped to vec3(scale.y, scale.x, scale.z) and a 90° rotation around Z is applied.",
+    "Objects are created with canSave = false and registered under the names '<type>Obstacle<n>' and 'procObstacle<index>x<n>'.",
+    "placeProceduralObstacles does nothing if segment.obstaclesChanged is false. Detail: the flag is reset to false only if at least one procedural obstacle exists (procCount > 0), so it stays true otherwise."
+  ],
+  "functions": {
+    "placeObstacles": {
+      "desc": "Places all the predefined obstacles of the track (creating or deleting TSStatic objects as needed), then calls placeProceduralObstacles for each segment.",
+      "params": {
+        "track": {
+          "type": "table[]",
+          "desc": "Ordered list of segments/pieces with their obstacles, points, markerInfo, startLength, endLength fields."
+        }
+      },
+      "internal": false
+    },
+    "placeProceduralObstacles": {
+      "desc": "Creates, adjusts or deletes a segment's obstacle ProceduralMesh objects, generates their mesh according to the type (ring, cube, cylinder, cone, bump, ramp), positions and orients them. Does nothing if segment.obstaclesChanged is false.",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Segment with obstacles, obstaclesChanged, index, procObstacles, procObstacleIndexes."
+        }
+      },
+      "internal": false
+    },
+    "clearReferences": {
+      "desc": "Forgets the stored obstacle TSStatic objects (empties the lists without deleting the objects from the scene). Call when the scene is cleared.",
+      "params": {},
+      "internal": false
+    }
+  }
+}

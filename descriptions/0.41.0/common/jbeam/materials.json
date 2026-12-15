@@ -1,0 +1,28 @@
+{
+  "path": "lua/common/jbeam/materials.lua",
+  "module": "GE-side loading step that prepares a vehicle's dynamic material changes: (1) the jbeam glowMap section (materials that light up, with simpleFunction or advancedFunction driven by electrics values), (2) the flexbodies' deformation groups (deformGroup, deformMaterialBase, deformMaterialDamaged) linked to the beams with the same deformGroup. It creates the \"material switches\" via the engine, precompiles the materials by running them through their states, and stores the result in vehicle._materials for the vehicle VM.",
+  "notes": [
+    "Produces vehicle._materials = {mv (variables read by the expressions), triggerList (names of the trigger variables), triggers (copy of the glowmaps without the compiled function), matState (current state per switch), deformMeshes (flexbodies with deformSound per deformGroup)}. The vehicle side recompiles the expressions from evalFunctionString.",
+    "glowMap: for each original material, a switch is created for each mesh that contains it. simpleFunction is either a variable name or a table name -> coefficient (weighted sum); advancedFunction = {triggers = list of variables, cmd = Lua expression}. The expressions are compiled with load in an environment limited to mv.",
+    "Each beam carrying a deformGroup receives b.deformSwitches (switch -> {switch, dmgMat, mesh, deformGroup}) so that broken beams change the flexbody's material; the damaged material is preloaded.",
+    "The original material of a glowMap is created as a Material object (non-saveable) if it does not exist in the scenetree.",
+    "Minor bug: the glowmap's \"failed to create materialSwitch\" error message uses the variable k (not defined at that point, hence nil) and switchName out of its scope; it will not display the right information."
+  ],
+  "fields": {},
+  "functions": {
+    "process": {
+      "desc": "Prepares all the material switches (glowMap and deformation groups) for the vehicle and fills vehicle._materials. Runs each switch through its on/on_intense/off states to precompile the shaders.",
+      "params": {
+        "vehicleObj": {
+          "type": "userdata",
+          "desc": "Engine vehicle object (getMeshsMaterialsTbl, getSwitchableMaterial, switchMaterial, resetMaterials, getMeshesContainingMaterial)."
+        },
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle jbeam data (flexbodies, beams, glowMap; _materials is written)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

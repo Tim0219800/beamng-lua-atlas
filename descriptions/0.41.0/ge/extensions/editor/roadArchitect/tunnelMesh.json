@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/tunnelMesh.lua",
+  "module": "Generates the automatic tunnels of Road Architect: a procedural mesh (ProceduralMesh) shaped as a tube around the road, and it punches the terrain holemap so that the tunnel passes through the relief. When the tunnel is removed, it restores the original holemap. Called by roads.finalise (creation) and unfinalise/removeAll (removal).",
+  "notes": [
+    "The meshes are stored by road index then by tunnel name; the API is therefore based on the road index (and not on the name).",
+    "createTunnel modifies the terrain holemap (editHolemap); tryRemove restores it (recoverHolemap): always delete the tunnel with tryRemove so as not to leave holes.",
+    "The tunnel parameters come from the road: radGran, radOffset, thickness, zOffsetFromRoad, protrudeS/E, extraS/E."
+  ],
+  "functions": {
+    "createTunnel": {
+      "desc": "Creates the tunnel's procedural mesh from the road's renderData (center and lateral edges, circular section) and punches the terrain holemap along the tunnel.",
+      "params": {
+        "roadIdx": {
+          "type": "integer",
+          "desc": "Index of the road in roads."
+        },
+        "name": {
+          "type": "string",
+          "desc": "Name of the tunnel (key in the meshes table)."
+        },
+        "rData": {
+          "type": "table",
+          "desc": "renderData of the road."
+        },
+        "tunnel": {
+          "type": "table",
+          "desc": "Description of the tunnel (start index s and end index e, etc.)."
+        },
+        "folder": {
+          "type": "userdata",
+          "desc": "Scene SimGroup that receives the mesh."
+        }
+      },
+      "returns": []
+    },
+    "tryRemove": {
+      "desc": "If the tunnel exists: restores the holemap, deletes the mesh object and forgets the entry.",
+      "params": {
+        "roadIdx": {
+          "type": "integer",
+          "desc": "Index of the road."
+        },
+        "name": {
+          "type": "string|nil",
+          "desc": "Name of the tunnel; does nothing if nil."
+        }
+      },
+      "returns": []
+    }
+  }
+}

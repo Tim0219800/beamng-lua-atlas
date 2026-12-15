@@ -1,0 +1,40 @@
+{
+  "path": "lua/vehicle/extensions/scenario/annotate.lua",
+  "module": "Example of a vehicle extension driven by a scenario. It displays floating text 2 m above the vehicle (with a vertical line) via obj.debugDrawProxy. The text comes from the `text` field of the vehicle's `extensions.annotate` entry in the scenario .json, passed by the onVehicleScenarioData hook.",
+  "usage": "-- in the scenario .json\n-- \"vehicles\": {\"scenario_player0\": {\"extensions\": {\"annotate\": {\"text\": \"This is your car, treat it well.\"}}}}",
+  "notes": [
+    "Minor bug: `M.onExtensionLoaded = onExtensionLoaded` references a local variable that is never defined, so the field is nil (no consequence, the extension does not need it).",
+    "If `text` is not a string, an error is logged but onDebugDraw will keep calling drawText with an invalid value (data.text is nil before the first onVehicleScenarioData call, which can cause an error).",
+    "The hook also prints and dumps the received data (debug left in the code)."
+  ],
+  "fields": {
+    "onExtensionLoaded": {
+      "type": "nil",
+      "desc": "Always nil: assigned from an undefined variable (see notes)."
+    }
+  },
+  "functions": {
+    "onDebugDraw": {
+      "desc": "Debug draw hook called by main.lua (extensions.hook('onDebugDraw', focusPos)) on each debug graphics frame. Draws the text `data.text` in black at vehicle position + (0,0,2) and a line between the vehicle and this point.",
+      "params": {
+        "focusPos": {
+          "type": "vec3",
+          "desc": "Camera focus position (unused here)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleScenarioData": {
+      "desc": "Hook called when the scenario provides the extension data for this vehicle. Copies the table (deepcopy), checks that `text` is a string (otherwise error log) and dumps it to the console.",
+      "params": {
+        "_data": {
+          "type": "table",
+          "desc": "Table from the scenario .json (`extensions.annotate`), expected with a `text` field (string)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

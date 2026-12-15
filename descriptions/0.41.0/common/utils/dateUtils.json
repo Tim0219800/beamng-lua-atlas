@@ -1,0 +1,45 @@
+{
+  "path": "lua/common/utils/dateUtils.lua",
+  "module": "Small date utilities: conversion of an ISO 8601 string to a Unix timestamp and computation of the time elapsed since a date. Loaded with require('utils/dateUtils'). Useful to compare dates received from an API or a file.",
+  "usage": "local du = require('utils/dateUtils')\nlocal seconds = du.timeSince('2025-01-31T12:00:00Z')",
+  "notes": [
+    "The expected pattern is YYYY-MM-DDTHH:MM:SSZ. A second fallback pattern accepts 'HH:MM:SS AMZ'/'PMZ'.",
+    "If the string is unreadable, an error is logged and the current time is used (the result is then 'now').",
+    "os.time interprets the table as LOCAL time, whereas timeSince compares against os.date('!*t') (UTC) converted back by os.time: the time zone offset can skew the difference (inferred from code).",
+    "Probable bug in the AM/PM fallback branch: hour is 0 (number) or a string depending on the case, then tonumber is applied; '12 PM' stays '12'."
+  ],
+  "fields": {},
+  "functions": {
+    "parseIso8601": {
+      "desc": "Converts an ISO 8601 date-time (ending with Z) to a Unix timestamp via os.time. Returns the current time if parsing fails.",
+      "params": {
+        "datetime": {
+          "type": "string",
+          "desc": "E.g. '2025-01-31T12:00:00Z'"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Unix timestamp in seconds"
+        }
+      ]
+    },
+    "timeSince": {
+      "desc": "Computes the number of seconds elapsed between the given date and now (UTC).",
+      "params": {
+        "datetime": {
+          "type": "string",
+          "desc": "ISO 8601 date"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Difference in seconds (os.difftime)"
+        }
+      ]
+    }
+  },
+  "classes": {}
+}

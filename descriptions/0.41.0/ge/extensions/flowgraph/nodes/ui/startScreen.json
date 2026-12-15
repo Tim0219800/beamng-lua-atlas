@@ -1,0 +1,120 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/startScreen.lua",
+  "module": "Flowgraph node \"Start Screen\" (default category, once + singleActive): displays the start screen of a scenario (UI navigation 'scenario.start'). Inputs: flow, \"reset\", \"layout\" (portrait, htmlOnly, popup), \"title\", \"text\" (string or multiTranslationObject), \"buttonText\" (default 'ui.scenarios.start.start'), \"portraitImg\", \"showProgress\" (mission progress), \"progressKey\". Output: flow set to true when the player starts.",
+  "notes": [
+    "Showing two of these at the same time will break everything (todo from the code).",
+    "_executionStarted is defined twice (the second definition replaces the first, without open/done).",
+    "Old format: _onDeserialized converts hardcodedPins.portraitMode into a portrait/htmlOnly layout."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Outputs to false, _active = false.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Closes and resets.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Converts the old portraitMode format into a layout.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Saved / received data."
+            }
+          },
+          "internal": true
+        },
+        "buttonPushed": {
+          "desc": "Sets the button's output to true; the others to false.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "closeDialogue": {
+          "desc": "Marks the screen as closed.",
+          "internal": false
+        },
+        "closed": {
+          "desc": "done = true, _active = false.",
+          "internal": false
+        },
+        "getCmd": {
+          "desc": "Returns the Lua command that calls buttonPushed(action) back.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "open = false, done = false.",
+          "internal": true
+        },
+        "onClientEndMission": {
+          "desc": "Hook: closes the screen.",
+          "internal": true
+        },
+        "onFilteredInputChanged": {
+          "desc": "Filtered input hook; empty body.",
+          "params": {
+            "devName": {
+              "type": "string",
+              "desc": "Name of the input device."
+            },
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            },
+            "value": {
+              "type": "number",
+              "desc": "Input value."
+            }
+          },
+          "internal": true
+        },
+        "onScenarioUIReady": {
+          "desc": "Hook: the UI is ready; sends the stored data back via 'ScenarioChange' if the screen is active.",
+          "params": {
+            "state": {
+              "type": "integer",
+              "desc": "Screen fade state (1 = black reached, 3 = fade finished)."
+            }
+          },
+          "internal": true
+        },
+        "openDialogue": {
+          "desc": "Prepares the data and navigates to 'scenario.start'.",
+          "internal": false
+        },
+        "postInit": {
+          "desc": "Layout templates.",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets done, open and _active to false.",
+          "internal": false
+        },
+        "started": {
+          "desc": "Closes the screen and sets the output flow to true.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Handles reset; opens the screen when the input flow is active.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

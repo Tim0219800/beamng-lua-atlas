@@ -1,0 +1,26 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/macro/getForeach.lua",
+  "module": "Flowgraph node 'Get Foreach' (provider category). In a flowgraph created by a Foreach node, exposes the key and value of the current element, read from self.mgr.modules.foreach.",
+  "notes": [
+    "C.tags is defined twice; the second definition overwrites the first."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Copies mgr.modules.foreach.key and .value to the output pins.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

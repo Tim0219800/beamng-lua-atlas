@@ -1,0 +1,114 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/storeStatics.lua",
+  "module": "Flowgraph node \"Store Statics\" (author BeamNG). Remembers the position, rotation, scale and shape of the TSStatics selected in the editor (stored in the node, saved with the graph) then spawns them on flow. In the editor, the panel allows storing the selection, spawning/despawning everything, selecting or clearing. Inputs: flow, reset; output: flow.",
+  "notes": [
+    "The node's description (\"Creates and manages spawning TSStatic objects\") is copied from Spawn TSStatic."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes objects and storedObjects.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Editor panel: list of stored objects, buttons Store Selected, Spawn All, Despawn All, Select All, Clear Storage.",
+          "internal": true
+        },
+        "updateStoredObjects": {
+          "desc": "Replaces the storage with the given TSStatics (captures their transform), deletes the originals then recreates them.",
+          "params": {
+            "ids": {
+              "type": "any",
+              "desc": "list of scene object ids"
+            }
+          },
+          "internal": true
+        },
+        "createObject": {
+          "desc": "Creates a TSStatic from the stored data and returns its id.",
+          "params": {
+            "pos": {
+              "type": "any",
+              "desc": "{x,y,z} table"
+            },
+            "rot": {
+              "type": "any",
+              "desc": "{x,y,z,w} table"
+            },
+            "scl": {
+              "type": "any",
+              "desc": "{x,y,z} table"
+            },
+            "shape": {
+              "type": "any",
+              "desc": "shape path"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Detects whether stored objects already exist in the scene.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Deletes the objects unless they existed before start.",
+          "internal": true
+        },
+        "clearObjects": {
+          "desc": "Deletes all created objects and forgets their ids.",
+          "internal": true
+        },
+        "spawnObjects": {
+          "desc": "Creates all stored objects (if none exists or if force).",
+          "params": {
+            "force": {
+              "type": "any",
+              "desc": "boolean: recreate even if they exist"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "On reset, deletes; on flow, spawns the stored objects and activates flow on output.",
+          "internal": false
+        },
+        "onClientEndMission": {
+          "desc": "End-of-mission hook: cleans up the objects created by the node.",
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Deletes the objects unless they existed before start.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves storedObjects.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores storedObjects and forgets the current ids.",
+          "params": {
+            "nodeData": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

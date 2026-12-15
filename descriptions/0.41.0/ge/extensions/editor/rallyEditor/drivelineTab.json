@@ -1,0 +1,390 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/drivelineTab.lua",
+  "module": "\"Driveline Editor\" tab of the rally editor. It loads a mission's driving line (driveline) from a raw recording, from the saved final line (spline file) or from the race path (detailed AI path), then lets you edit it as a spline (nodes, widths) via DrivelineEditSurface, simplify it, save it and recompute its race distance. It also computes the stage statistics (distance in km and tarmac/gravel/ice/snow surface percentages by sampling the terrain) and writes them into the spline file under the key \"stats\". The module returns a constructor (class C). It relies on DrivelineV3 for the data.",
+  "notes": [
+    "Loading modes (self.loadMode): 'recording', 'final', 'race'. Without a final file, loadFromFinal() creates an empty spline with speedLimitKph = 100 and liaisonAllocatedTimeMins = 5.",
+    "loadFromRace() always uses the detailed AI path (hard-coded option); the pathnodes branch is dead code. The RDP simplification tolerance is 4.0 m.",
+    "Surface: one sample every 5 m along the start -> finish section, classified by groundmodel name (tables hard-coded in the file). rock, grass and other are merged into the dominant surface if it exceeds 90% of the samples, otherwise into gravel. Result rounded to 0.1%.",
+    "computeSurfacePercentages writes many debug lines to the log ([surfaceProbe]).",
+    "calculatedRaceDistance is nil (not computed), false (failure) or a number in meters.",
+    "getDrivelineLength and getDrivelinePointCount only return a non-zero value in 'recording' mode.",
+    "The 10 m radius buffer is marked experimental; the button displays \"30m\" but bufferRadius is 10.0 in the code (label inconsistency)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Tab object returned by the constructor (new(rallyEditor)). Main fields: path (notebook), drivelineV3, drivelineLoaded, loadMode, loadError, isSplineView, showRawPoints, showFinalDrivelineVisualization, calculatedRaceDistance, drivelineStats {pointCount, length}, bufferEnabled/bufferPoints/bufferRadius/bufferBounds. windowDescription = 'Driveline Editor'.",
+      "functions": {
+        "init": {
+          "desc": "Internal constructor: initializes the UI, editing and buffer state.",
+          "params": {
+            "rallyEditor": {
+              "type": "table",
+              "desc": "Rally editor instance."
+            }
+          },
+          "internal": true
+        },
+        "clearState": {
+          "desc": "Resets all state (notebook, loaded driveline, statistics, buffer).",
+          "internal": true
+        },
+        "setPath": {
+          "desc": "Sets the current notebook. If the mission folder changes, the loading state is reset. Creates the mission's DrivelineV3 object if needed and automatically loads the final line if it exists.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Notebook (uses getMissionDir)."
+            }
+          },
+          "internal": true
+        },
+        "splineEditCallbacks": {
+          "desc": "Returns the callbacks passed to DrivelineEditSurface: onCommit and onHistoryRestore recompute the race distance.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Table {onCommit, onHistoryRestore}."
+            }
+          ],
+          "internal": true
+        },
+        "selected": {
+          "desc": "Called by the editor when the tab is selected: emits onEditorEditModeChanged(nil, nil) to redraw the shortcut legend.",
+          "internal": true
+        },
+        "unselect": {
+          "desc": "Called when the tab is left: emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "formatDistance": {
+          "desc": "Formats a distance in meters: \"0m\" if zero, otherwise 3 decimals, in km above 950 m.",
+          "params": {
+            "dist": {
+              "type": "number|nil",
+              "desc": "Distance in meters."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text like \"1.234km\"."
+            }
+          ],
+          "internal": false
+        },
+        "getFinalDrivelineLength": {
+          "desc": "Sum of the distances between consecutive points of the final line (finalDrivelinePoints).",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Length in meters (0 if absent)."
+            }
+          ],
+          "internal": false
+        },
+        "formatDurationSecs": {
+          "desc": "Formats a duration in seconds as \"MM:SS.d\" (rounded tenths). \"N/A\" if nil or <= 0.",
+          "params": {
+            "timeSecs": {
+              "type": "number|nil",
+              "desc": "Duration in seconds."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Formatted duration."
+            }
+          ],
+          "internal": false
+        },
+        "getMissionSilverTimeSecs": {
+          "desc": "Reads missionTypeData.silverTime in the mission's info.json.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Silver time in seconds, or nil if absent or non-positive."
+            }
+          ],
+          "internal": false
+        },
+        "hasRecording": {
+          "desc": "Tests whether the mission's raw driveline recording file exists.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the file exists."
+            }
+          ],
+          "internal": false
+        },
+        "hasFinalDriveline": {
+          "desc": "Tests whether the driveline spline file exists or, failing that, the final driveline file.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if either exists."
+            }
+          ],
+          "internal": false
+        },
+        "loadFromRecording": {
+          "desc": "Loads and processes the driveline from the raw recording via DrivelineV3, switches to 'recording' mode and recomputes the distance. On failure, fills loadError.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if loading succeeded."
+            }
+          ],
+          "internal": false
+        },
+        "loadFromFinal": {
+          "desc": "Loads the saved driveline; if there is none, creates an empty spline with default properties. Switches to 'final' mode.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if loading succeeded."
+            }
+          ],
+          "internal": false
+        },
+        "loadFromRace": {
+          "desc": "Builds a spline from the mission's race path (detailed AI path points), updates the geometry and switches to 'race' mode. Fails if the race has no AI path.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the spline was created."
+            }
+          ],
+          "internal": false
+        },
+        "getDrivelineLength": {
+          "desc": "Length of the raw path in 'recording' mode.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Meters, 0 in other modes."
+            }
+          ],
+          "internal": false
+        },
+        "getDrivelinePointCount": {
+          "desc": "Number of raw points in 'recording' mode.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Number of points, 0 in other modes."
+            }
+          ],
+          "internal": false
+        },
+        "updateSplineGeometry": {
+          "desc": "Recomputes the spline geometry (DrivelineV3) then the race distance.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Update success."
+            }
+          ],
+          "internal": false
+        },
+        "deepCopySpline": {
+          "desc": "Deep copy of the spline, used for undo/redo.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Copy of the spline."
+            }
+          ],
+          "internal": true
+        },
+        "undoSplineEdit": {
+          "desc": "Undo callback for a spline edit; restores the state then recomputes the race distance.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "History data."
+            }
+          },
+          "internal": true
+        },
+        "redoSplineEdit": {
+          "desc": "Redo callback for a spline edit; then recomputes the race distance.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "History data."
+            }
+          },
+          "internal": true
+        },
+        "createDrivelineFromSpline": {
+          "desc": "Generates the final line (finalDrivelinePoints) from the edited spline then recomputes the distance.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Creation success."
+            }
+          ],
+          "internal": false
+        },
+        "resetDrivelineStats": {
+          "desc": "Resets drivelineStats to {pointCount = 0, length = 0}.",
+          "internal": false
+        },
+        "recalculateDrivelineStats": {
+          "desc": "Updates drivelineStats with the point count and length of the final line.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{pointCount, length}."
+            }
+          ],
+          "internal": false
+        },
+        "recalculateRaceDistance": {
+          "desc": "If a driveline is loaded, regenerates the final line from the spline, updates the stats then computes the race distance. Otherwise resets the values to zero.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Race distance in meters, or nil."
+            }
+          ],
+          "internal": false
+        },
+        "createTempRallyManager": {
+          "desc": "Creates a temporary RallyManager for the mission, injecting the drivelineV3 being edited (even if unsaved), to compute distance and start/finish against the editor's geometry.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "RallyManager, or nil if there is no notebook, no mission, or if the resources cannot be rebuilt."
+            }
+          ],
+          "internal": false
+        },
+        "calculateRaceDistance": {
+          "desc": "Computes the race distance via a temporary RallyManager (getRaceDistanceMeters) and stores it in calculatedRaceDistance (false on failure).",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Distance in meters, or nil."
+            }
+          ],
+          "internal": false
+        },
+        "setAverageSpeedFromSilverTimeAndRaceDistance": {
+          "desc": "Sets properties.speedLimitKph to distance / silver time (in km/h, minimum 0). Requires the mission's silver time and a computed distance.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the speed was changed."
+            }
+          ],
+          "internal": false
+        },
+        "computeSurfacePercentages": {
+          "desc": "Probes the terrain groundmodel (one sample every 5 m) along the driveline between start and finish and returns the percentage per surface category (tarmac, gravel, ice, snow; only the non-zero ones).",
+          "params": {
+            "startPos": {
+              "type": "vec3",
+              "desc": "Start position."
+            },
+            "finishPos": {
+              "type": "vec3",
+              "desc": "End position."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<string, number>|nil",
+              "desc": "Percentages with 1 decimal, or nil if impossible (no points, no terrain, no sample)."
+            }
+          ],
+          "internal": false
+        },
+        "refreshStats": {
+          "desc": "Recomputes distance (raceDistanceKms, 3 decimals) and surface percentages, puts them in drivelineV3.stats then saves the spline file.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the stats were computed and saved."
+            }
+          ],
+          "internal": false
+        },
+        "saveFinalDriveline": {
+          "desc": "Saves the final driveline/spline (delegates to DrivelineEditSurface.saveFinalDriveline).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Save success."
+            }
+          ],
+          "internal": false
+        },
+        "generateBuffer": {
+          "desc": "Experimental: builds the buffer zone around the final line (list of positions and bounding box enlarged by bufferRadius) and enables bufferEnabled.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if there are no final line points."
+            }
+          ],
+          "internal": false
+        },
+        "isPointInBuffer": {
+          "desc": "Tests whether a point is within bufferRadius of a buffer point (fast rejection by bounding box).",
+          "params": {
+            "point": {
+              "type": "vec3",
+              "desc": "Point to test."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the buffer is not active."
+            }
+          ],
+          "internal": false
+        },
+        "draw": {
+          "desc": "Draws the imgui interface: source choice, display options, spline simplification and saving, final line display, statistics (\"Refresh Stats\"), properties (speed limit, raycast...) and the experimental buffer.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse information."
+            },
+            "dtReal": {
+              "type": "number",
+              "desc": "Real-time delta."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulation time delta."
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "Raw time delta."
+            }
+          },
+          "internal": true
+        },
+        "drawDebugEntrypoint": {
+          "desc": "Called every frame for 3D rendering: raw path (recording mode), spline interaction, geometry update if needed, final line display.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse information."
+            }
+          },
+          "internal": true
+        },
+        "handleSplineInteraction": {
+          "desc": "Handles mouse and keyboard to edit the spline (delegates to DrivelineEditSurface.handleSplineInteraction with splineEditCallbacks).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

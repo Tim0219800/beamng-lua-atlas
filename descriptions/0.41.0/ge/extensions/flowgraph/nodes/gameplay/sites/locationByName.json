@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/locationByName.lua",
+  "module": "Flowgraph node \"Location by Name\". Looks up a location by name in sitesData.locations.byName. Inputs: flow, sitesData, locationName; outputs: flow (true if found), exists (hidden), location (locationData). The editor allows hardcoding the name of the location selected in the Sites Editor.",
+  "notes": [
+    "If the name does not exist, self._location is nil and `self._location.missing` raises a Lua error (no nil check)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Called when the flowgraph project execution starts; resets the node's internal state.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the flowgraph editor (ImGui).",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "work": {
+          "desc": "When the flow is active and the name changes, looks up the location and activates the flow output if it exists (not missing).",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "path": "lua/ge/extensions/ui/router/managers/scopeManager.lua",
+  "module": "Manages the focus scopes of a UI route. A route declares a scope tree (scopeTree); this module determines the target scope of a navigation, checks that a scope exists in the tree and builds the parent table of each scope with its metadata (backTarget, optional, escapeTargets, preferAutoFocus...).",
+  "notes": [
+    "Target scope priority: options.routeScopeId (the route's :scope suffix), then options.preferredScope, then (if options.restoreLastScope == true) the stored last active scope if it is still declared in the tree (otherwise it is forgotten), then route.targetScope, then the first key of route.scopeTree.",
+    "If routeScopeId and preferredScope are both provided, a warning is logged and routeScopeId wins.",
+    "Reserved keys of a scope node (not treated as child scopes): backTarget, backTargetType, optional, escapeTargets, preferAutoFocus.",
+    "getScopeTreeRoot uses pairs on the table: if the tree has several roots, the \"first\" key is undetermined (pairs order)."
+  ],
+  "functions": {
+    "isScopeDeclaredInTree": {
+      "desc": "Indicates whether scopeId is a scope declared in the tree.",
+      "params": {
+        "scopeTree": {
+          "type": "table|nil",
+          "desc": "Route's scope tree."
+        },
+        "scopeId": {
+          "type": "string|nil",
+          "desc": "Scope identifier (non-empty string)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the scope exists in the tree."
+        }
+      ],
+      "internal": false
+    },
+    "getTargetScope": {
+      "desc": "Determines the target scope of a navigation according to the priority described in the notes.",
+      "params": {
+        "route": {
+          "type": "table",
+          "desc": "Route configuration (name, scopeTree, targetScope)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "Navigation options: routeScopeId, preferredScope, restoreLastScope."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{targetScope = string|nil}."
+        }
+      ],
+      "internal": false
+    },
+    "buildScopeParentMap": {
+      "desc": "Walks the scope tree and returns a table keyed by scope identifier.",
+      "params": {
+        "scopeTree": {
+          "type": "table|nil",
+          "desc": "Scope tree; nil gives {}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "For each scope: {parentScopeId (false for the root), isRoot, backTarget, backTargetType, optional (boolean), escapeTargets, preferAutoFocus (boolean)}."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

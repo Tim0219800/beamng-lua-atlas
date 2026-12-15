@@ -1,0 +1,22 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/driveline/util.lua",
+  "module": "Editing constants of the rally driveline (editable spline built from the recce recording). Used by drivelineV3: default node width, RDP simplification tolerance, minimum number of subdivisions and minimum spline spacing.",
+  "fields": {
+    "defaultSplineWidth": {
+      "type": "number",
+      "desc": "Default width of a spline node: 10.0 m."
+    },
+    "defaultSimplificationTolerance": {
+      "type": "number",
+      "desc": "RDP algorithm tolerance when simplifying the recorded points: 1.0 (m)."
+    },
+    "minSplineDivisions": {
+      "type": "number",
+      "desc": "Minimum number of spline subdivisions: 10."
+    },
+    "minSplineSpacing": {
+      "type": "number",
+      "desc": "Minimum spacing between subdivided points: 2.0 m."
+    }
+  }
+}

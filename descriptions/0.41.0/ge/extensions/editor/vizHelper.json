@@ -1,0 +1,67 @@
+{
+  "path": "lua/ge/extensions/editor/vizHelper.lua",
+  "module": "Small tool for level designers (Debug > \"Viz Helper\" menu): it places dynamic decals of images taken from art/vizhelper/ at the spot targeted by the mouse in the 3D view, to mark things. Wheel = rotation, Ctrl+wheel = size, Alt+wheel = change image, Shift = sensitivity x10, left click = place (held = paint with a minimum distance).",
+  "usage": "extensions.load('editor_vizHelper')\neditor_vizHelper.openWindow()",
+  "notes": [
+    "The placed decals are kept in a local table savedDecals and redisplayed on every onUpdate via Engine.Render.DynamicDecalMgr.addDecals; they are cleared when the editor is deactivated (onEditorDeactivated) or by the \"clear\" button. They are not saved in the level.",
+    "The images are listed when the extension loads (FS:findFiles on art/vizhelper/); if the folder is empty, vizHelper[curItem+1] is nil and the path concatenation fails.",
+    "Windowing uses im.Begin directly (a TODO in the code plans to switch to editor.beginWindow).",
+    "Fixed decal values: fadeStart 2000, fadeEnd 2500 (m), uniform scale = Size, forwardVec rotated around the normal."
+  ],
+  "fields": {
+    "windowOpen": {
+      "type": "ImGui BoolPtr",
+      "desc": "Open/closed state of the window; read/write with windowOpen[0]."
+    }
+  },
+  "functions": {
+    "openWindow": {
+      "desc": "Opens the Viz Helper window (windowOpen[0] = true).",
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Editor hook called every frame: draws the window, handles input (wheel, click), does a cameraMouseRayCast, draws a green sphere at the targeted point and adds the preview decal or saves it.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Editor hook: adds the \"Viz Helper\" menu entry (Debug group).",
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Editor hook called on activation; does nothing.",
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Editor hook called on deactivation: clears savedDecals.",
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Extension hook called on load: lists the files in art/vizhelper/ and builds the dropdown list string.",
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Extension hook called every frame: redisplays all saved decals.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a Lua reload: returns {windowOpen = bool}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a Lua reload: restores the window's open state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "table produced by onSerialize"
+        }
+      },
+      "internal": true
+    }
+  }
+}

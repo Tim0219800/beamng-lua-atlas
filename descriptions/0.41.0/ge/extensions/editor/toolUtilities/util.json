@@ -1,0 +1,798 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/util.lua",
+  "module": "Toolbox common to the editor's spline and \"site\" tools: mouse and raycasts (position on the map, on the terrain, on a plane), conversions and colors, level cleanup, unique names, undo (commitStep), terrain material names, polyline and spline computations (length, width, spacing, reversal, camera framing), ribbon building (mesh, GLTF), spline sources for terraforming, bitmaps (flipping, debug PNG export) and ImGui sub-tabs. Default constants: min and max width 10 m, fixed-width tolerance 0.01, max camera ray distance 5000 m.",
+  "usage": "local util = require('editor/toolUtilities/util')\nlocal p = util.mouseOnTerrainPos()\nlocal len = util.getPolyLength(points)",
+  "notes": [
+    "Units: msToKph and msToMph take m/s; distances are in meters.",
+    "flipBitmapY is described as \"in place\" in the code but returns a NEW GBitmap (GFXFormatR16 format) without modifying the original.",
+    "generateUniqueName requires prefixIn (it is concatenated without a check): a call without the second argument raises an error.",
+    "buildRibbonGLTF converts BeamNG coordinates (x, y, z) to GLTF (x, z, -y) and packs positions as float and indices as uint16, so it is limited to 65536 vertices.",
+    "In ribbon structures, a 'source' is a list of { pos, width, binormal }; width is the total width, the half-width is used on either side of the binormal.",
+    "The site footprint grid (footSnap) has a 1 m step, aligned to the world."
+  ],
+  "functions": {
+    "isMouseHoveringOverTerrain": {
+      "desc": "True if the mouse is over the viewport (not over an ImGui element or window, nor the axes gizmo).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "The mouse points at the world."
+        }
+      ]
+    },
+    "mouseOnMapPos": {
+      "desc": "Map position the mouse points at (castRayStatic, range 5000 m). With no hit, returns the last valid position, or failing that the ray point at maximum range.",
+      "params": {},
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "World position."
+        }
+      ]
+    },
+    "mouseOnPlaneZ": {
+      "desc": "Point where the mouse ray intersects the horizontal plane z = planeZ.",
+      "params": {
+        "planeZ": {
+          "type": "number",
+          "desc": "Altitude of the plane."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Intersection point; nil if the ray is almost horizontal or the plane is behind the camera."
+        }
+      ]
+    },
+    "mouseOnTerrainPos": {
+      "desc": "The GROUND under the mouse, placed on the terrain height grid rather than on some static geometry lying on the ray. Iterates 4 times, intersecting with the terrain height.",
+      "params": {
+        "seedZ": {
+          "type": "number|nil",
+          "desc": "Starting altitude of the plane (0 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Point on the terrain."
+        }
+      ]
+    },
+    "vertRaycast": {
+      "desc": "Vertical downward raycast that modifies the point's Z in place: rises by rayRaise, shoots down, then comes back down onto the surface + postFloat so as not to sink in.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Point modified in place."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Rise before the shot (10 by default)."
+        },
+        "postFloat": {
+          "type": "number|nil",
+          "desc": "Small height added afterwards (0.05 by default)."
+        }
+      },
+      "returns": []
+    },
+    "fastArrayCopy": {
+      "desc": "Fast copy of a simple array (shallow copy).",
+      "params": {
+        "arr": {
+          "type": "table",
+          "desc": "Source array."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "New copy."
+        }
+      ]
+    },
+    "msToMph": {
+      "desc": "Converts m/s to mph (x 2.236936).",
+      "params": {
+        "ms": {
+          "type": "number",
+          "desc": "Speed in m/s."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Speed in mph."
+        }
+      ]
+    },
+    "msToKph": {
+      "desc": "Converts m/s to km/h (x 3.6).",
+      "params": {
+        "ms": {
+          "type": "number",
+          "desc": "Speed in m/s."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Speed in km/h."
+        }
+      ]
+    },
+    "sumOverNonArrayTable": {
+      "desc": "Sum of all the values of a non-array table.",
+      "params": {
+        "t": {
+          "type": "table<any, number>",
+          "desc": "Table key -> number."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Sum."
+        }
+      ]
+    },
+    "clearLevelContent": {
+      "desc": "Brings a level back to bare terrain to build a scene from scratch. Deletes all objects of the DecalRoad, TSStatic, MeshRoad, ProceduralMesh, PointLight and SpotLight classes, as well as all forest INSTANCES; the ForestItemData datablocks stay (planting finds its species by name). Sets editor.forestDirty.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of scene objects deleted (excluding forest items)."
+        }
+      ]
+    },
+    "getMeshBox": {
+      "desc": "Bounding box of a TSStatic shape: creates a temporary TSStatic ('temp_getMeshBox'), reads its object box, deletes it.",
+      "params": {
+        "meshPath": {
+          "type": "string",
+          "desc": "Shape path (shapeName)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ minExtents, maxExtents, center, extents } (vec3)."
+        }
+      ]
+    },
+    "getBlueToRedColour": {
+      "desc": "Color interpolated from blue (minValue) to red (maxValue), value clamped.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "minValue": {
+          "type": "number",
+          "desc": "Value for blue."
+        },
+        "maxValue": {
+          "type": "number",
+          "desc": "Value for red."
+        }
+      },
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "color(r, 0, b, 255)."
+        }
+      ]
+    },
+    "getHueBasedColour255": {
+      "desc": "Hue color for t clamped between 0 and 1: from 240 degrees (blue) to 0 (red), saturation and value at 1.",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Value 0..1."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "R (0-255)."
+        },
+        {
+          "type": "integer",
+          "desc": "G (0-255)."
+        },
+        {
+          "type": "integer",
+          "desc": "B (0-255)."
+        }
+      ]
+    },
+    "hsvToRgb255": {
+      "desc": "Converts HSV to RGB on 0-255 (h in degrees 0-360, s and v in 0-1).",
+      "params": {
+        "h": {
+          "type": "number",
+          "desc": "Hue in degrees."
+        },
+        "s": {
+          "type": "number",
+          "desc": "Saturation 0-1."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value 0-1."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "R."
+        },
+        {
+          "type": "integer",
+          "desc": "G."
+        },
+        {
+          "type": "integer",
+          "desc": "B."
+        }
+      ]
+    },
+    "hsvToRgb": {
+      "desc": "Converts HSV to RGB, everything in [0,1] (h is one full turn = 1).",
+      "params": {
+        "h": {
+          "type": "number",
+          "desc": "Hue 0-1."
+        },
+        "s": {
+          "type": "number",
+          "desc": "Saturation 0-1."
+        },
+        "v": {
+          "type": "number",
+          "desc": "Value 0-1."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "R."
+        },
+        {
+          "type": "number",
+          "desc": "G."
+        },
+        {
+          "type": "number",
+          "desc": "B."
+        }
+      ]
+    },
+    "generateUniqueName": {
+      "desc": "Generates a name that does not conflict with the scene tree: tests \"prefix - name\", then \"prefix - name - 1\", \"- 2\", etc. Returns the name part without the prefix.",
+      "params": {
+        "baseName": {
+          "type": "string",
+          "desc": "Base name."
+        },
+        "prefixIn": {
+          "type": "string",
+          "desc": "Prefix (required)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Unique name, without the prefix."
+        }
+      ]
+    },
+    "computeIdToIdxMap": {
+      "desc": "Fills `map` (emptied first) with spline.id -> index in the list.",
+      "params": {
+        "splines": {
+          "type": "table",
+          "desc": "List of splines."
+        },
+        "map": {
+          "type": "table",
+          "desc": "Output table."
+        }
+      },
+      "returns": []
+    },
+    "deepEqual": {
+      "desc": "Deep equality of two values. Tests the type before == because comparing a vec3 to something else raises an error.",
+      "params": {
+        "a": {
+          "type": "any",
+          "desc": "Value."
+        },
+        "b": {
+          "type": "any",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Equal."
+        }
+      ]
+    },
+    "unchangedIds": {
+      "desc": "Ids whose copies in two snapshots of the same items are identical: what an intermediate undo step did not touch.",
+      "params": {
+        "a": {
+          "type": "table",
+          "desc": "Snapshot A (items with .id)."
+        },
+        "b": {
+          "type": "table",
+          "desc": "Snapshot B."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<any, boolean>",
+          "desc": "Set id -> true."
+        }
+      ]
+    },
+    "commitStep": {
+      "desc": "Records an undo step as a full transaction. A plain commitAction deep-copies the top step of the stack and the new one to look for a duplicate, which is prohibitive for a terraforming step of millions of heights; a transaction is recorded without this check.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Label."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Step data."
+        },
+        "undoFn": {
+          "type": "function",
+          "desc": "Undo callback."
+        },
+        "redoFn": {
+          "type": "function",
+          "desc": "Redo callback."
+        }
+      },
+      "returns": []
+    },
+    "getMaterialNames": {
+      "desc": "Names of the terrain material layers (0-based index -> name), same source as roadNetwork. 'Material i' if a name is missing.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Empty table if no terrain."
+        }
+      ]
+    },
+    "findMaterialIdx": {
+      "desc": "Index of the first terrain layer that carries one of the candidate names, case-insensitive.",
+      "params": {
+        "candidates": {
+          "type": "string[]",
+          "desc": "Candidate names, in priority order."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Index (0-based) or nil."
+        }
+      ]
+    },
+    "getPolyLength": {
+      "desc": "Length of a polyline (sum of 3D distances).",
+      "params": {
+        "pts": {
+          "type": "vec3[]",
+          "desc": "Points."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Length in meters."
+        }
+      ]
+    },
+    "getMinMaxWidth": {
+      "desc": "Minimum and maximum widths of a spline (spline.widths); 10 and 10 if there are none.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline with widths."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Minimum."
+        },
+        {
+          "type": "number",
+          "desc": "Maximum."
+        }
+      ]
+    },
+    "isWidthFixed": {
+      "desc": "True if the node width is fixed (difference less than 0.01).",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Nodes with .width."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Fixed width."
+        },
+        {
+          "type": "number",
+          "desc": "Minimum width."
+        }
+      ]
+    },
+    "filterClosePointsXY": {
+      "desc": "Removes consecutive points closer than minDist in the XY plane (keeps the first).",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        "minDist": {
+          "type": "number",
+          "desc": "Minimum distance (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "New list (the same table if fewer than 2 points)."
+        }
+      ]
+    },
+    "calculateAverageSpacingXY": {
+      "desc": "Estimates the average XY spacing between nodes by simulating a centripetal Catmull-Rom interpolation (10 samples per segment), without counting the mesh footprint.",
+      "params": {
+        "positions": {
+          "type": "vec3[]",
+          "desc": "Node positions."
+        },
+        "minSpacing": {
+          "type": "number|nil",
+          "desc": "Floor of the spacing; also serves as the fallback value (1.0 by default) if there are fewer than 2 nodes."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Average spacing (m)."
+        }
+      ]
+    },
+    "doesPathContainNode": {
+      "desc": "Looks for a node key in a path.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "List of keys."
+        },
+        "nodeKey": {
+          "type": "any",
+          "desc": "Key searched for."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Found."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Index or nil."
+        }
+      ]
+    },
+    "flipSplineDirection": {
+      "desc": "Reverses the direction of a spline (nodes, widths, nmls) and marks it isDirty.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline modified in place."
+        }
+      },
+      "returns": []
+    },
+    "splineFocus": {
+      "desc": "Computes a top-down framing for a spline: middle of the 2D box and altitude such that everything fits in the field of view (distance / tan(fov/2) + zMax + 5).",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Spline points."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "X of the middle, nil if the spline is too small (less than 0.1 m)."
+        },
+        {
+          "type": "number",
+          "desc": "Y of the middle."
+        },
+        {
+          "type": "number",
+          "desc": "Camera altitude."
+        }
+      ]
+    },
+    "goToSpline": {
+      "desc": "Switches to the free camera and places the camera above the spline, looking down, according to splineFocus.",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Spline points."
+        }
+      },
+      "returns": []
+    },
+    "lookAtGround": {
+      "desc": "The ground under the middle of the screen, in x, y (raycast from the camera). Used to place a new object in front of the user. Returns 0, 0 if the view is in the sky or off the map.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "X."
+        },
+        {
+          "type": "number",
+          "desc": "Y."
+        }
+      ]
+    },
+    "footSnap": {
+      "desc": "Specification of the snapping grid for site footprints: { ox = 0, oy = 0, step = 1 }, aligned to the world and shared by the three site tools.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ ox, oy, step }."
+        }
+      ]
+    },
+    "footSnapped": {
+      "desc": "Snaps a world x, y to this grid (1 m step). For points that a tool places itself: an off-grid starting shape becomes crooked as soon as a corner is dragged onto it.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "World X."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Snapped X."
+        },
+        {
+          "type": "number",
+          "desc": "Snapped Y."
+        }
+      ]
+    },
+    "starterRing": {
+      "desc": "A rectangle placed on the ground under the middle of the screen, oriented counter-clockwise, corners on the footprint grid.",
+      "params": {
+        "w": {
+          "type": "number",
+          "desc": "Width (m)."
+        },
+        "d": {
+          "type": "number",
+          "desc": "Depth (m)."
+        },
+        "zAt": {
+          "type": "function|nil",
+          "desc": "zAt(x, y) gives the altitude of each corner (0 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "4 corners."
+        }
+      ]
+    },
+    "buildRibbonMeshFromPolyline": {
+      "desc": "Converts a ribbon polyline into a triangle mesh: two vertices per point (left and right, at half-width along the binormal), two triangles per segment.",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Centerline points."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Total width at each point."
+        },
+        "binormals": {
+          "type": "vec3[]",
+          "desc": "Binormal at each point."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ vertices = vec3[], indices = integer[] } (indices 1-based)."
+        }
+      ]
+    },
+    "buildRibbonGLTF": {
+      "desc": "Converts a ribbon polyline into GLTF JSON with an embedded binary buffer (float positions, uint16 indices), coordinates converted (x, z, -y).",
+      "params": {
+        "points": {
+          "type": "vec3[]",
+          "desc": "Points."
+        },
+        "widths": {
+          "type": "number[]",
+          "desc": "Widths."
+        },
+        "binormals": {
+          "type": "vec3[]",
+          "desc": "Binormals."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "GLTF table."
+        }
+      ]
+    },
+    "getSourcesSingle": {
+      "desc": "Sources of a spline for terraforming: a single list of { pos, width, binormal } over divPoints, with spline.terraWidth if defined in place of divWidths.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline (divPoints, divWidths, binormals, terraWidth)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ sData }."
+        }
+      ]
+    },
+    "getAllSources": {
+      "desc": "Sources of all enabled (isEnabled) splines, one list per spline.",
+      "params": {
+        "splines": {
+          "type": "table",
+          "desc": "List of splines."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of lists of { pos, width, binormal }."
+        }
+      ]
+    },
+    "flipBitmapY": {
+      "desc": "Flips a bitmap vertically: creates a new GFXFormatR16 GBitmap where each texel copies the value of the mirrored row.",
+      "params": {
+        "bmpIn": {
+          "type": "GBitmap",
+          "desc": "Source bitmap (not modified)."
+        }
+      },
+      "returns": [
+        {
+          "type": "GBitmap",
+          "desc": "New flipped bitmap."
+        }
+      ]
+    },
+    "writeMaskToPng": {
+      "desc": "Debug utility: writes a binary mask (rows of 0 or 1) as a 16-bit PNG (white if 1).",
+      "params": {
+        "mask": {
+          "type": "table",
+          "desc": "2D mask."
+        },
+        "path": {
+          "type": "string",
+          "desc": "Output file."
+        }
+      },
+      "returns": []
+    },
+    "writePathsToPng": {
+      "desc": "Writes vectorized paths as a 16-bit grayscale PNG, with a distinct intensity per path.",
+      "params": {
+        "paths": {
+          "type": "table",
+          "desc": "Paths."
+        },
+        "width": {
+          "type": "integer",
+          "desc": "Image width."
+        },
+        "height": {
+          "type": "integer",
+          "desc": "Image height."
+        },
+        "path": {
+          "type": "string",
+          "desc": "Output file."
+        }
+      },
+      "returns": []
+    },
+    "writeWidthsToPng": {
+      "desc": "Writes the paths as continuous thick strokes: a filled disc at each point, of radius max(1, floor(width/2)), white on a black background.",
+      "params": {
+        "paths": {
+          "type": "table",
+          "desc": "Paths."
+        },
+        "widths": {
+          "type": "table",
+          "desc": "Widths per path."
+        },
+        "width": {
+          "type": "integer",
+          "desc": "Image width."
+        },
+        "height": {
+          "type": "integer",
+          "desc": "Image height."
+        },
+        "outPath": {
+          "type": "string",
+          "desc": "Output file."
+        }
+      },
+      "returns": []
+    },
+    "beginSubTab": {
+      "desc": "Opens an ImGui sub-tab (BeginTabItem) whose body is a child, so the tab row stays in place. Returns false if the tab is not open.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Title."
+        },
+        "flags": {
+          "type": "integer|nil",
+          "desc": "TabItemFlags flags."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Tab open."
+        }
+      ]
+    },
+    "endSubTab": {
+      "desc": "Closes the sub-tab (EndChild then EndTabItem). No guard: EndChild must be called even if the child is clipped.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

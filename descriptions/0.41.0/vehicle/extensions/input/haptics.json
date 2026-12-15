@@ -1,0 +1,108 @@
+{
+  "path": "lua/vehicle/extensions/input/haptics.lua",
+  "module": "Generates gamepad vibrations (haptic feedback) from vehicle dynamics: acceleration jerks, wheel slip energy, locked wheels under braking (brake trigger) and spinning driven wheels (throttle trigger). The forces are sent to the device driver via hydros.getForceFeedbackFunction() on the supplied FFB ids. Called by the input system, not by a modder in general.",
+  "usage": "haptics.setFFBIDs(idMoteur, idGachetteAccel, idGachetteFrein)\nhaptics.setFFBPeriod(1 / 30)",
+  "notes": [
+    "The update only happens when the wall clock (os.clockhp) exceeds nextDriverUpdate (FFB period, default 1/30 s): gamepad drivers do not care about simulation time.",
+    "An FFB id of -1 disables the corresponding output. The triggers only receive force if hydros.enableThrottleForceFeedback / enableBrakeForceFeedback are true; otherwise they receive 0.",
+    "Vibrations start at 20% of hydros.ffbSpeedFast (normalized speed) to avoid vibrations at standstill. The overall intensity is multiplied by hydros.wheelFFBForceCoef / 100.",
+    "Jerk thresholds: lateral 50, longitudinal 20, vertical 15 (jerk unit = acceleration/s). The minimum slip taken into account is wheelSlipMin = 15000 (slip energy).",
+    "Active ABS braking disables the locked-wheel counting; absTrigger is computed but not used afterwards.",
+    "Anomaly: setJerkMin sets the global variable `jerkMin` which is read nowhere (the real thresholds are jerkMinX/Y/Z): no effect.",
+    "Anomaly: setFFBSpeedFast (not exported) sets a global variable ffbSpeedFast that is never used; the code reads hydros.ffbSpeedFast."
+  ],
+  "fields": {},
+  "functions": {
+    "initHaptics": {
+      "desc": "Lists the driven wheels (powertrain.getPoweredWheelNames) and the wheel count. To be called after the vehicle has loaded.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "vibrationUpdate": {
+      "desc": "Computes and sends the vibration forces (main motor, throttle trigger, brake trigger) if the FFB period has elapsed.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Simulation time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setFFBIDs": {
+      "desc": "Sets the ids of the force feedback outputs (-1 = disabled).",
+      "params": {
+        "_FFBID": {
+          "type": "integer",
+          "desc": "Main vibration output."
+        },
+        "_FFBID_accelerate": {
+          "type": "integer",
+          "desc": "Throttle trigger output."
+        },
+        "_FFBID_brake": {
+          "type": "integer",
+          "desc": "Brake trigger output."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setFFBPeriod": {
+      "desc": "Sets the period between two sends to the driver (seconds) and schedules the next send.",
+      "params": {
+        "period": {
+          "type": "number",
+          "desc": "Period in seconds (default 1/30)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setWheelSlipForceMultiplier": {
+      "desc": "Multiplier of the vibration component due to wheel slip (debug).",
+      "params": {
+        "multiplier": {
+          "type": "number",
+          "desc": "Default 1."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setJerkForceMultiplier": {
+      "desc": "Multiplier of the vibration component due to jerks (debug).",
+      "params": {
+        "multiplier": {
+          "type": "number",
+          "desc": "Default 1."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setWheelSlipMin": {
+      "desc": "Minimum slip energy threshold to trigger vibration (debug).",
+      "params": {
+        "min": {
+          "type": "number",
+          "desc": "Default 15000."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setJerkMin": {
+      "desc": "Intended to set the jerk threshold; no real effect (see notes).",
+      "params": {
+        "min": {
+          "type": "number",
+          "desc": "Threshold (unused)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "path": "lua/common/cdefs.lua",
+  "module": "Entry point grouping all common FFI declarations: it requires common/cdefDebugDraw, common/cdefImgui, common/cdefGpuMesh and common/cdefMath.",
+  "notes": [
+    "Defines no function or field."
+  ],
+  "fields": {},
+  "functions": {}
+}

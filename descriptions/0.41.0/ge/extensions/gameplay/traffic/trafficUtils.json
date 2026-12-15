@@ -1,0 +1,491 @@
+{
+  "path": "lua/ge/extensions/gameplay/traffic/trafficUtils.lua",
+  "module": "Traffic system toolbox: creating groups of traffic or police vehicles (via core_multiSpawn), loading *.vehGroup.json files, finding spawn points on a road, a line or a circle around a position, placing AI traffic vehicles and finding the closest traffic vehicle. A modder uses it to spawn traffic realistically from a position and a direction (by default the camera's).",
+  "usage": "local data, valid = gameplay_traffic_trafficUtils.findSafeSpawnPoint(pos, dir, 80, 400, 200)\nif valid then --[[ data.pos, data.dir, data.n1, data.n2 ]] end",
+  "notes": [
+    "baseValues: minDrivability 0.5; minRadius 1.2 m; lowDamage 1000; highDamage 30000; lowSpeed 2.5 m/s.",
+    "findSpawnPoint is an alias of findSpawnPointOnRoute; findSafeSpawnPoint corresponds to the internal function findSpawnPointActual.",
+    "The findSpawnPoint* functions return (spawnData, valid) where spawnData = {pos, dir, n1?, n2?}; n1 and n2 are absent if valid is false.",
+    "The search arguments are all optional: startPos/startDir = camera, minDist = 20 m, maxDist = 2000 m, targetDist = 0 (ideal distance up to which visibility is tested by raycast).",
+    "getTrafficGroupFromFile: first looks for *.vehGroup.json in the level's folder, otherwise in /vehicleGroups/; picks a file at random.",
+    "In createTrafficGroup, the parameters allMods, allConfigs and simpleVehs are overwritten at the start of the function (values of the settings trafficAllowMods and trafficSimpleVehicles, allConfigs forced to true): the arguments passed are ignored.",
+    "In getBaseGroupParams, maxYear/minPop and country depend on the level; only USA, Germany, Italy, France, Japan are recognized (otherwise 'default').",
+    "getAheadPos returns a cached vector: copy it if it must be kept.",
+    "findSafeSpawnPoint never returns nil: as a last resort it teleports far away (10,000 to 12,000 m) with pos.z = 1; its second return value valid may then remain false.",
+    "The functions checkRoad, checkRayCast, checkUsability, checkVehicles and getDefaultSpawnParams are local and not exported."
+  ],
+  "fields": {
+    "debugMode": {
+      "type": "boolean",
+      "desc": "If true, writes the parameters and results of spawn point searches to the log. false by default."
+    }
+  },
+  "functions": {
+    "getLevelInfo": {
+      "desc": "Reads the current level's info file and returns its country (converted to an English name from a restricted list, otherwise 'default') and its region.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{country = string, region = string|nil}."
+        }
+      ]
+    },
+    "getBaseValues": {
+      "desc": "Returns the table of threshold values shared by the traffic modules (direct reference).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{minDrivability, minRadius, lowDamage, highDamage, lowSpeed}."
+        }
+      ]
+    },
+    "getBaseGroupParams": {
+      "desc": "Builds the base parameters of a vehicle group (car/truck type filter, level country, minPop 50; region filter if the trafficSmartSelections setting is active).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Parameters to pass to core_multiSpawn.createGroup."
+        }
+      ]
+    },
+    "createTrafficGroup": {
+      "desc": "Creates a group of traffic vehicles according to the player's settings (trafficSimpleVehicles, trafficAllowMods, trafficSmartSelections): without police vehicles, or only 'proptraffic' vehicles in simple mode.",
+      "params": {
+        "amount": {
+          "type": "integer",
+          "desc": "Number of vehicles in the group."
+        },
+        "allMods": {
+          "type": "boolean",
+          "desc": "Ignored: overwritten by the trafficAllowMods setting."
+        },
+        "allConfigs": {
+          "type": "boolean",
+          "desc": "Ignored: forced to true."
+        },
+        "simpleVehs": {
+          "type": "boolean",
+          "desc": "Ignored: overwritten by the trafficSimpleVehicles setting."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Group returned by core_multiSpawn.createGroup."
+        }
+      ]
+    },
+    "createPoliceGroup": {
+      "desc": "Creates a group of police vehicles ('police' type configs), favoring the level's country, according to the trafficAllowMods setting.",
+      "params": {
+        "amount": {
+          "type": "integer",
+          "desc": "Number of vehicles."
+        },
+        "allMods": {
+          "type": "boolean",
+          "desc": "Ignored: overwritten by the trafficAllowMods setting."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Group returned by core_multiSpawn.createGroup."
+        }
+      ]
+    },
+    "getTrafficGroupFromFile": {
+      "desc": "Returns the data of a vehicle group file (*.vehGroup.json), chosen at random among those of the level (or /vehicleGroups/).",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "options.name = filter on the file name (substring, lowercase); options.useCustom = true to force /vehicleGroups/."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Group data (data field of the file if present)."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Path of the chosen file."
+        }
+      ]
+    },
+    "getRoleConstructor": {
+      "desc": "Returns the constructor of a traffic role (module under traffic/roles/), cached. If the role does not exist, a warning is written and the 'standard' role is used.",
+      "params": {
+        "roleName": {
+          "type": "string",
+          "desc": "Role name (e.g. 'standard', 'police', 'suspect', 'empty')."
+        }
+      },
+      "returns": [
+        {
+          "type": "function",
+          "desc": "Role constructor."
+        }
+      ]
+    },
+    "getAheadPos": {
+      "desc": "Returns a position located ahead of pos, in the direction dir, at distance scale. Used to compare distances between vehicles cheaply.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Start position."
+        },
+        "dir": {
+          "type": "vec3",
+          "desc": "Direction."
+        },
+        "scale": {
+          "type": "number",
+          "desc": "Distance in meters; if 0, returns pos as is."
+        },
+        "useZ0": {
+          "type": "boolean|nil",
+          "desc": "If true, flattens the direction to horizontal (z = 0) before normalizing it."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Cached vector (copy if kept); or pos if scale == 0."
+        }
+      ]
+    },
+    "checkSpawnPoint": {
+      "desc": "Checks that a point is usable: between minDist and maxDist from the origin, outside intersections, and without conflict with the other active vehicles.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Point to test."
+        },
+        "origPos": {
+          "type": "vec3|nil",
+          "desc": "Origin of the distances (camera by default)."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance (80 m by default)."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance (unlimited by default)."
+        },
+        "minVehDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance to other vehicles (15 m by default)."
+        },
+        "n1": {
+          "type": "string|nil",
+          "desc": "First road node (to exclude intersections)."
+        },
+        "n2": {
+          "type": "string|nil",
+          "desc": "Second road node."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the point is valid."
+        }
+      ]
+    },
+    "finalizeSpawnPoint": {
+      "desc": "Snaps a point onto a road lane (position and direction), taking into account the traffic direction (right- or left-hand driving), one-way roads and the estimated number of lanes. If no road is found within 30 m, returns the input values.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position to adjust."
+        },
+        "dir": {
+          "type": "vec3|nil",
+          "desc": "Direction; if nil, takes the road direction (legalDirection = true)."
+        },
+        "mapNode1": {
+          "type": "string|nil",
+          "desc": "First node of the road (searched if absent)."
+        },
+        "mapNode2": {
+          "type": "string|nil",
+          "desc": "Second node of the road."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "legalDirection (legal direction), minLane/maxLane (allowed lanes), roadDir (±1, toward/away from the player), roadLateralXnorm (direct lateral offset from -1 to 1)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "New position."
+        },
+        {
+          "type": "vec3",
+          "desc": "New direction."
+        }
+      ]
+    },
+    "findSpawnPointRadial": {
+      "desc": "Looks for a spawn point by testing random directions around the origin, from minDist to maxDist in steps of options.gap (50 m by default), until a valid road is found.",
+      "params": {
+        "startPos": {
+          "type": "vec3|nil",
+          "desc": "Origin (camera by default)."
+        },
+        "startDir": {
+          "type": "vec3|nil",
+          "desc": "Start direction (not used by the radial method, reset to z = 0)."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance (20 m)."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance (2000 m)."
+        },
+        "targetDist": {
+          "type": "number|nil",
+          "desc": "Ideal distance; below it, the point must be hidden from the camera (static raycast)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "gap, usePrivateRoads, minDrivability, minRadius."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{pos, dir, n1, n2} (n1/n2 only if valid)."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if a valid point was found."
+        }
+      ]
+    },
+    "findSpawnPointOnLine": {
+      "desc": "Looks for a spawn point along a straight line starting from the origin in the direction startDir, in steps of options.gap (50 m by default).",
+      "params": {
+        "startPos": {
+          "type": "vec3|nil",
+          "desc": "Origin (camera by default)."
+        },
+        "startDir": {
+          "type": "vec3|nil",
+          "desc": "Direction of the line (camera forward by default)."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance (20 m)."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance (2000 m)."
+        },
+        "targetDist": {
+          "type": "number|nil",
+          "desc": "Ideal distance for the visibility test."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "gap, usePrivateRoads, minDrivability, minRadius."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{pos, dir, n1, n2}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if a valid point was found."
+        }
+      ]
+    },
+    "findSpawnPointOnRoute": {
+      "desc": "Generates a path on the road ahead of the origin (random with branches, or options.route) and tests points of this path between minDist and maxDist. The steps can be modulated by the section's speed limit (gapVehCoef, gapSpeedCoef, bounded to 20-50 m). Also exported under the name findSpawnPoint.",
+      "params": {
+        "startPos": {
+          "type": "vec3|nil",
+          "desc": "Origin (camera by default)."
+        },
+        "startDir": {
+          "type": "vec3|nil",
+          "desc": "Travel direction (camera forward by default)."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance (20 m)."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance (2000 m)."
+        },
+        "targetDist": {
+          "type": "number|nil",
+          "desc": "Ideal distance for the visibility test."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "gap (20 m), usePrivateRoads, minDrivability, minRadius, pathRandomization (0.5), route (supplied path), gapVehCoef, gapSpeedCoef."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{pos, dir, n1, n2}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if a valid point was found."
+        }
+      ]
+    },
+    "findSpawnPoint": {
+      "desc": "Alias of findSpawnPointOnRoute (same function, same parameters and returns).",
+      "params": {
+        "startPos": {
+          "type": "vec3|nil",
+          "desc": "Origin."
+        },
+        "startDir": {
+          "type": "vec3|nil",
+          "desc": "Travel direction."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance."
+        },
+        "targetDist": {
+          "type": "number|nil",
+          "desc": "Ideal distance."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "See findSpawnPointOnRoute."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{pos, dir, n1, n2}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ]
+    },
+    "findSafeSpawnPoint": {
+      "desc": "Always returns a spawn point (forced teleport). Tries the road ahead first, then a nearby radial search (200-1000 m), a less strict wide search (200-2000 m, drivability 0.5) and finally very far (10,000-12,000 m, z = 1).",
+      "params": {
+        "startPos": {
+          "type": "vec3|nil",
+          "desc": "Origin."
+        },
+        "startDir": {
+          "type": "vec3|nil",
+          "desc": "Travel direction."
+        },
+        "minDist": {
+          "type": "number|nil",
+          "desc": "Minimum distance of the first search."
+        },
+        "maxDist": {
+          "type": "number|nil",
+          "desc": "Maximum distance of the first search."
+        },
+        "targetDist": {
+          "type": "number|nil",
+          "desc": "Ideal distance of the first search."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "Same options as findSpawnPointOnRoute (modified: minDrivability becomes 0.5 in the fallback searches)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{pos, dir, ...}, never nil."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if a method found a valid point."
+        }
+      ]
+    },
+    "placeTrafficVehicles": {
+      "desc": "Teleports all AI traffic vehicles to the given position and aligns them (core_multiSpawn.placeGroup), by default in 'roadAhead' mode with a 15 m gap.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Position (camera by default)."
+        },
+        "dir": {
+          "type": "vec3|nil",
+          "desc": "Direction (camera forward by default)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "placeGroup options; mode ('roadAhead' by default) and gap (15 by default)."
+        }
+      },
+      "returns": []
+    },
+    "getNearestTrafficVehicle": {
+      "desc": "Returns the id of the AI traffic vehicle closest to a position, with optional filters on the traffic vehicle's properties.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Reference position (camera by default)."
+        },
+        "filters": {
+          "type": "table|nil",
+          "desc": "Property = value pairs; a vehicle is excluded if the property exists with a different value."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Id of the closest vehicle."
+        },
+        {
+          "type": "number",
+          "desc": "Distance in meters (math.huge if no vehicle)."
+        }
+      ]
+    },
+    "setTrafficSpeedFromApp": {
+      "desc": "Converts a speed entered in the Traffic app (km/h, mph or auto) to m/s and applies it as the traffic speed limit (setTrafficVars({speedLimit})). 'auto' mode sends -1.",
+      "params": {
+        "speed": {
+          "type": "number|nil",
+          "desc": "Speed in the mode's unit (0 by default)."
+        },
+        "mode": {
+          "type": "string|nil",
+          "desc": "'km/h', 'mph' or 'auto' (default); other value = m/s."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Applied speed in m/s (-1 in auto mode)."
+        }
+      ]
+    }
+  }
+}

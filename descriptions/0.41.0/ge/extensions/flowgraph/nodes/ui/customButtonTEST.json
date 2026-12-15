@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/customButtonTEST.lua",
+  "module": "Flowgraph node \"Custom Button TEST\" (category once_instant, description \"TEST\"): test node that displays a \"Click me!\" button via the UI hook 'CustomFGButtons'. Output \"btn_1\" (flow) set to true when the button is clicked. Do not use in production.",
+  "notes": [
+    "Test node: openDialogue/closeDialogue reference self.open but workOnce does not open via openDialogue; self.open stays false, so the dialogue is not closed on stop.",
+    "Depends on core_input_bindings."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "open = false.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Closes the dialogue if it is open.",
+          "internal": true
+        },
+        "buttonPushed": {
+          "desc": "Sets the output pin matching the clicked button to true, the others to false.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "closeDialogue": {
+          "desc": "Sends an empty list to 'CustomFGButtons' (hides the buttons).",
+          "internal": false
+        },
+        "getCmd": {
+          "desc": "Builds the Lua command that calls buttonPushed(action) back on this node.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "open = false.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Closes the dialogue if it is open.",
+          "internal": true
+        },
+        "openDialogue": {
+          "desc": "Sends the \"Click me!\" button to the UI and sets done = true.",
+          "internal": false
+        },
+        "workOnce": {
+          "desc": "Sends the \"Click me!\" button to the UI (guihooks 'CustomFGButtons').",
+          "internal": true
+        }
+      }
+    }
+  }
+}

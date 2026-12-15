@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/telemetry/hardwareAudio.test.lua",
+  "module": "Unit tests of telemetry/hardwareAudio (runTestFiles(\"hardwareAudio\")).",
+  "functions": {
+    "testClassifiesKnownOutputTypes": {
+      "desc": "Checks the classification of headphones, display/TV, speakers and virtual device from typical names.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testUnknownNamesStayUnknown": {
+      "desc": "Checks that a name without a keyword (e.g. 'WH-1000XM5') gives the category 'unknown'.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testRawDeviceNameIsRemoved": {
+      "desc": "Checks that the raw name and the diagnostic fields do not enter the telemetry, while sampleRateHz, speakerMode and channels are kept.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testMissingDeviceIsNotReported": {
+      "desc": "Checks that fromDeviceInfo(nil) returns nil.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

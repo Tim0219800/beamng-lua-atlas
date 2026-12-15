@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/editor/gizmoHelper.lua",
+  "module": "Small utility to know whether the editor's axis gizmo is drawn. A tool calls gizmoDrawCalled() every frame it draws the gizmo; on the next frame, if nobody drew it any more, the module deselects the gizmo element on the engine side (setAxisGizmoSelectedElement(-1)).",
+  "usage": "-- in the onEditorGui of a tool that draws the gizmo\neditor_gizmoHelper.gizmoDrawCalled()\nif editor_gizmoHelper.isGizmoVisible() then ... end",
+  "notes": [
+    "isGizmoVisible reflects the previous frame (gizmoDrawnLastFrame), not the current frame."
+  ],
+  "functions": {
+    "gizmoDrawCalled": {
+      "desc": "To be called from a tool every frame it draws the axis gizmo; marks the gizmo as drawn for the current frame.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "isGizmoVisible": {
+      "desc": "Indicates whether the gizmo was drawn in the previous frame.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if gizmoDrawCalled was called in the previous frame"
+        }
+      ],
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Hook called every frame by the editor: if the gizmo was drawn in the previous frame but not in this one, deselects the gizmo element (-1); then shifts the frame flag and resets it to false.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

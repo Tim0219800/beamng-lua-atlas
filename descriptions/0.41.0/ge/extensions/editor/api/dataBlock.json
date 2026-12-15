@@ -1,0 +1,139 @@
+{
+  "path": "lua/ge/extensions/editor/api/dataBlock.lua",
+  "module": "Editor API for managing engine datablocks (shared data objects: sounds, particles, physical materials, etc.). initialize(editor) adds the creation, lookup, save and delete functions to the editor object; persistence goes through a PersistenceManager named dataBlockPersistMan. Default file: art/datablocks/managedDatablocks.json.",
+  "notes": [
+    "Bug: initialize assigns editor.addDataBlockToFile = addDataBlockToFile, but the local function is named addDatablockToFile (different casing). editor.addDataBlockToFile is therefore nil.",
+    "createDataBlock returns the object ID (getID()), not the object."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Creates the dataBlockPersistMan PersistenceManager if it does not exist and installs the functions on the editor object.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "editor object"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the editor object by initialize.",
+      "functions": {
+        "createDataBlock": {
+          "desc": "Creates a datablock of the given type, optionally copies the fields of an existing one, registers it, names it, adds it to the dataBlockGroup group and to the datablock set, then marks it as modified for the file.",
+          "params": {
+            "name": {
+              "type": "string|nil",
+              "desc": "Unique name"
+            },
+            "type": {
+              "type": "string",
+              "desc": "Datablock type (class)"
+            },
+            "copyFrom": {
+              "type": "string|nil",
+              "desc": "Name of a datablock to copy fields from (ignored if nil or empty)"
+            },
+            "filename": {
+              "type": "string|nil",
+              "desc": "Target file, default art/datablocks/managedDatablocks.json"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "ID of the created object"
+            }
+          ]
+        },
+        "saveDirtyDataBlock": {
+          "desc": "Saves the datablock if it is modified.",
+          "params": {
+            "dataBlock": {
+              "type": "userdata",
+              "desc": "Datablock object"
+            }
+          },
+          "returns": []
+        },
+        "removeDataBlockFromFile": {
+          "desc": "Removes the datablock from the set and, if it has a file name, deletes it from its file.",
+          "params": {
+            "dataBlock": {
+              "type": "userdata",
+              "desc": "Datablock object"
+            }
+          },
+          "returns": []
+        },
+        "saveDataBlockToFile": {
+          "desc": "Associates the datablock with a file (by default its current file) then saves it immediately.",
+          "params": {
+            "dataBlock": {
+              "type": "userdata",
+              "desc": "Datablock object"
+            },
+            "filename": {
+              "type": "string|nil",
+              "desc": "Target file"
+            }
+          },
+          "returns": []
+        },
+        "isDataBlockDirty": {
+          "desc": "Returns whether the datablock has been modified.",
+          "params": {
+            "dataBlock": {
+              "type": "userdata",
+              "desc": "Datablock object"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified"
+            }
+          ]
+        },
+        "setDataBlockDirty": {
+          "desc": "Marks the datablock as modified (file = its file, otherwise the default file).",
+          "params": {
+            "dataBlock": {
+              "type": "userdata",
+              "desc": "Datablock object"
+            }
+          },
+          "returns": []
+        },
+        "getDataBlocks": {
+          "desc": "Returns the set of all datablocks (Sim.getDataBlockSet()).",
+          "params": {},
+          "returns": [
+            {
+              "type": "userdata",
+              "desc": "Datablock SimSet"
+            }
+          ]
+        },
+        "findDataBlock": {
+          "desc": "Looks up a datablock by name by iterating over the set.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Name to find"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "Datablock found or nil"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

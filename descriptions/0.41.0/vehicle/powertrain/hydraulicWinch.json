@@ -1,0 +1,10 @@
+{
+  "path": "lua/vehicle/powertrain/hydraulicWinch.lua",
+  "module": "Empty file (0 bytes) in BeamNG.drive 0.40.5. It defines no `new`, field or function. Using a `hydraulicWinch` component in the `powertrain` jbeam would make the module load fail (require returns true instead of a table, so the call to `new` would fail). No other Lua file of the game references `hydraulicWinch`.",
+  "notes": [
+    "Bug / leftover: file present but empty. For a real winch, see electricWinch (prototype) or linearActuator, hydraulicCylinder, hydraulicPump."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {}
+}

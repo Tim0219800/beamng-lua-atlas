@@ -1,0 +1,94 @@
+{
+  "path": "lua/ge/extensions/core/multiseatPlayerLimits.lua",
+  "module": "GE extension `core_multiseatPlayerLimits`: computes the player count limits in local multiplayer (multiseat). Two sources: the 'soft' limit (hardware or level recommendation, multiseat.maxPlayers field of the level's info.json, 4 by default via core_levels) and the 'hard' limit of the current multiseat game mode (gameplay_multiseat_gamemodeManager). It returns a UI-ready state: limit, reached, exceeded, warning.",
+  "usage": "local s = core_multiseatPlayerLimits.getCurrentLevelState(3)\nif s.atLimit then log('I','','no room left: limit ' .. tostring(s.limit)) end",
+  "notes": [
+    "normalizeLimit: a limit must be a number >= 1, rounded down to the integer; otherwise it is ignored (nil).",
+    "The mode limit (modeLimit) is always applied. The soft limit is only applied in the simple menu (Engine.UI.isSimpleMenu()) or if softIsHard is true; otherwise, exceeding the soft limit only produces a warning { txt = 'ui.multiseat.playerLimitWarning', context = { count = softLimit } }.",
+    "The module is a simple module of functions (no hooks); it is defined with `function M.xxx`."
+  ],
+  "fields": {},
+  "functions": {
+    "isSimpleMenu": {
+      "desc": "Indicates whether the UI is in simplified menu mode (console/Steam Deck platforms, according to Engine.UI.isSimpleMenu).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if simple menu."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentLevelLimit": {
+      "desc": "Returns the maximum number of players recommended by the current level (level.multiseat.maxPlayers).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Limit, or nil if no level or invalid value."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentModeLimit": {
+      "desc": "Returns the maximum number of players of the active multiseat game mode (gameplay_multiseat_gamemodeManager.getMaxPlayers): hard limit on all platforms.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Limit, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getState": {
+      "desc": "Computes the player limits state. The effective limit is the mode's, lowered by the soft limit if softIsHard (or simple menu), otherwise the soft limit alone if there is no mode limit.",
+      "params": {
+        "softLimit": {
+          "type": "number|nil",
+          "desc": "Recommended limit (hardware or level)."
+        },
+        "playerCount": {
+          "type": "number",
+          "desc": "Current number of players (negative or invalid becomes 0)."
+        },
+        "modeLimit": {
+          "type": "number|nil",
+          "desc": "Game mode limit."
+        },
+        "softIsHard": {
+          "type": "boolean|nil",
+          "desc": "If true, the soft limit is also enforced."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ limit = integer|nil, hard = boolean, atLimit = boolean, exceeded = boolean, warning = table|nil }"
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentLevelState": {
+      "desc": "Shortcut: getState with the current level's limit and the current mode's limit.",
+      "params": {
+        "playerCount": {
+          "type": "number",
+          "desc": "Current number of players."
+        },
+        "softIsHard": {
+          "type": "boolean|nil",
+          "desc": "See getState."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Same structure as getState."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

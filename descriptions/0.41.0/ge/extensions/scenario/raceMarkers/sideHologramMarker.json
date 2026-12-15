@@ -1,0 +1,117 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/sideHologramMarker.lua",
+  "module": "\"Hologram gantry\" checkpoint marker: two pillars (left and right portal), each with a cone on the ground, a tall column, a thin cylinder linking the ground to the cone, plus a floating arrow in the center pointing to the next checkpoint. The pillar feet are placed on the ground by raycast (Engine.castRay, forest tree collision temporarily disabled). The module returns a constructor: require('scenario/raceMarkers/sideHologramMarker')(id) gives an object of class C.",
+  "notes": [
+    "setToCheckpoint(wp) reads wp.pos, wp.radius (half the gap between pillars), wp.normal (default (1,1,0) normalized), wp.nextPos (position of the next checkpoint, orients the arrow), wp.fadeNear, wp.fadeFar, wp.minAlpha.",
+    "Pillar colors per mode: default blue (0, 0.4, 1), next black (pillars thinned to 0.75), start and lap green (0.4, 1, 0.2), recovery yellow, final blue (0.1, 0.3, 1), branch orange, hidden thins to 0. 0.8 s fade between two modes.",
+    "The last checkpoint has no oriented arrow while wp.nextPos is absent: the arrow then keeps its last orientation.",
+    "The raycast starts 6 m above and goes down 25 m; if the ground is more than 1 m below the original position, the original position is kept (bridge case).",
+    "The 9 created objects are TSStatic named cylinder_marker_<role><id>, added to ScenarioObjectsGroup if present.",
+    "The extracted page shows update(dtSim); the actual signature is update(dt, dtSim).",
+    "update references self.leftPillarPos: if update is called before setToCheckpoint (position nil), the call crashes; scenario_race_marker always calls setToCheckpoint before render."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Gantry marker with pillars, cones, columns and arrow.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes the state and the colors.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Per-frame call: vertical sway, color fade, column size according to distance, arrow orientation toward nextPos.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real duration (s)."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated duration (s)."
+            }
+          },
+          "internal": true
+        },
+        "setToCheckpoint": {
+          "desc": "Computes the ground positions of the two pillars by raycasts and places all the objects.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos, radius, normal?, nextPos?, fadeNear?, fadeFar?, minAlpha?}."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "Changes mode: shows (except 'hidden') and starts the fade.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "default, next, start, lap, recovery, final, branch or hidden."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Shows or hides the 9 objects.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "createObject": {
+          "desc": "Creates a hidden TSStatic registered under objectName and added to ScenarioObjectsGroup.",
+          "params": {
+            "shapeName": {
+              "type": "string",
+              "desc": "Model path."
+            },
+            "objectName": {
+              "type": "string",
+              "desc": "Registration name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The created object."
+            }
+          ]
+        },
+        "createMarkers": {
+          "desc": "Removes the old objects then creates the 9 objects.",
+          "params": {}
+        },
+        "clearMarker": {
+          "desc": "Removes an object from its identifier.",
+          "params": {
+            "id": {
+              "type": "integer|nil",
+              "desc": "Object identifier."
+            }
+          }
+        },
+        "clearMarkers": {
+          "desc": "Deletes all created objects.",
+          "params": {}
+        }
+      }
+    }
+  }
+}

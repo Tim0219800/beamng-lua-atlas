@@ -1,0 +1,91 @@
+{
+  "path": "lua/ge/extensions/career/modules/debug/vehicleSpawn.lua",
+  "module": "\"Vehicle Spawn\" debug tool: adds a point-of-interest marker to the 'debugParking' parking of west_coast_usa (facilities.sites.json) whose detail window offers to spawn a 'rented' vehicle or trailer (sunburst/race_M, boxutility/loaded_200), optionally added to the inventory (owned = false). spawnVehicle chains fade to black, spawn, initPartConditions, wait, then fade back in via util_stepHandler.",
+  "usage": "career_modules_debug_vehicleSpawn.spawnVehicle('boxutility', 'loaded_200', true)",
+  "notes": [
+    "Depends on gameplay_sites_sitesManager.",
+    "The path /levels/west_coast_usa/facilities.sites.json is hardcoded: the tool only works on this map.",
+    "buttonPressed calls buttonOptions[i], a table that is never filled in this file (the buttons go through luaCallback)."
+  ],
+  "fields": {
+    "debugName": {
+      "type": "string",
+      "desc": "'Vehicle Spawn'."
+    },
+    "debugOrder": {
+      "type": "number",
+      "desc": "Sort order (12)."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"gameplay_sites_sitesManager\"}."
+    }
+  },
+  "functions": {
+    "onGetRawPoiListForLevel": {
+      "desc": "POI list hook: if the 'debugParking' parking is loaded, adds a 'debugVehicleSpawn' element with a parking marker (path, pos, rot, scl).",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level identifier."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list to complete."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "drawDebugMenu": {
+      "desc": "On the first frame loads the west_coast_usa sites and gets 'debugParking'; draws the 'Vehicle Spawn' window with a 'Spawn and rent a vehicle' button (sunburst/race_M, added to the inventory).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "spawnVehicle": {
+      "desc": "Spawns a vehicle with a fade to black, initializes its part conditions, waits for the vehicle's response (ping) then fades back in; if addToInventory is true, adds it to the inventory with owned = false.",
+      "params": {
+        "model": {
+          "type": "string",
+          "desc": "JBeam model (e.g. 'sunburst')."
+        },
+        "config": {
+          "type": "string",
+          "desc": "Configuration name (e.g. 'race_M')."
+        },
+        "addToInventory": {
+          "type": "boolean|nil",
+          "desc": "Adds the vehicle to the inventory (not owned)."
+        }
+      },
+      "returns": []
+    },
+    "buttonPressed": {
+      "desc": "Runs buttonOptions[i](); this table is never filled in the module.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Button index."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPoiDetailPromptOpening": {
+      "desc": "Hook: if the element is 'debugVehicleSpawn', adds to promptData an 'Open Debug Menu' button that shows a dialog (guihooks 'showConfirmationDialog') with three spawn choices.",
+      "params": {
+        "elemData": {
+          "type": "table[]",
+          "desc": "POI elements concerned."
+        },
+        "promptData": {
+          "type": "table[]",
+          "desc": "Prompt button list to complete."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/actuators/electronicSplitShaftLock.lua",
+  "module": "Driving Dynamics Suite actuator: electronic locking of a split shaft (Haldex-type transfer clutch). At each intermediate physics step, it compares the input speed to that of the secondary output (`secondaryOutputAVName`); a PID sets the shaft's clutch ratio `clutchRatio` (0..1) to reduce the difference. The locking is cut when braking or without throttle (except left-foot braking), frozen during a gear change, with a possible minimum, and zero with the parking brake. Call order: `defaultOrder = 80`.",
+  "notes": [
+    "jbeam keys read by init: `avDiffThreshold` (4 rad/s), `avThreshold` (1 rad/s), `minimumLock` (0), `clutchPIDkP` (0.1), `clutchPIDkI` (1), `clutchPIDkD` (0), `applyMinimumLockOnlyWithThrottle` (true), `name`. Read by initSecondStage: `splitShaftName`.",
+    "Internal thresholds: brake considered active above 0.1; throttle considered released at 0 or less.",
+    "The final ratio is clamp(clutchRatio, overrideMin, overrideMax); the code comment states that depending on the powertrain layout, it is either the min or the max of the override that matters.",
+    "Without a registered CMU, initSecondStage calls shutdown; if the shaft is not found, the system stays inactive. `electrics.values.brake`, `throttle`, `parkingbrake` are read without a default value.",
+    "`shutdown` removes updateGFX and updateWheelsIntermediate (nil)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "80."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "true if the split shaft was found."
+    },
+    "isActing": {
+      "type": "boolean",
+      "desc": "true if the clutch ratio exceeds 0.01."
+    },
+    "overrideMin": {
+      "type": "number",
+      "desc": "Lower bound of the clutch ratio (0 by default)."
+    },
+    "overrideMax": {
+      "type": "number",
+      "desc": "Upper bound of the clutch ratio (1 by default)."
+    }
+  },
+  "functions": {
+    "resetOverride": {
+      "desc": "Resets the override bounds to 0 and 1.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateWheelsIntermediate": {
+      "desc": "Intermediate physics step: computes the clutch ratio (PID, driving conditions, override) and writes it to the split shaft's `clutchRatio`.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: nothing useful. Debug variant: sends the values to the CMU.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Stops the actuator.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets isActing and the override bounds to their initial value.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Reads the jbeam parameters and creates the clutch PID.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Finds the split shaft (`splitShaftName`) and enables the system.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "registerCMU": {
+      "desc": "Called by the CMU to give it a reference to itself.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Enables or disables sending debug packets.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "true to send."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setParameters": {
+      "desc": "Changes avDiffThreshold, avThreshold, minimumLock, isEnabled and clutchPIDkP/kI/kD at runtime (via CMU.applyParameter).",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Table of parameters to change."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setConfig": {
+      "desc": "Replaces the whole parameter table.",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "New parameters."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the parameters.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deep copy."
+        }
+      ],
+      "internal": false
+    },
+    "sendConfigData": {
+      "desc": "Sends the parameters to the CMU in a config debug packet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

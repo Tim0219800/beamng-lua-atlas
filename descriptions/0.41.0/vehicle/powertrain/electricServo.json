@@ -1,0 +1,159 @@
+{
+  "path": "lua/vehicle/powertrain/electricServo.lua",
+  "module": "Powertrain component `electricServo`: electric servo that turns a \"rotor\" wheel (jbeam key `connectedRotator`, a wheel declared as a rotator) toward a target angle, with a proportional regulator (angularSpring) and a limited torque (stallTorque). Category `engine` but without an output port: it has no powertrain parent and directly applies `propulsionTorque` to the wheel. The target angle is set by setTargetAngle or by an electrics value (`electricsTargetAngleName`). A modder uses it for motorized arms, dump beds or joints.",
+  "usage": "local servo = powertrain.getDevice(\"armServo\")\nservo:setMinMaxAngles(-math.pi/2, math.pi/2)\nservo:setTargetAngle(math.rad(45)) -- radians",
+  "notes": [
+    "Jbeam keys read: name, type, inputName, inputIndex, gearRatio (1), friction (N·m), dynamicFriction (N·m per rad/s), angularSpring (1, gain in 1/rad: the \"throttle\" is min(|error| * angularSpring, 1)), rotationMode ('absolute' by default or 'shortest'), electricsTargetAngleName (if absent, the servo is driven only through the API), stallTorque (N·m, 1000), maxRPM (REQUIRED), connectedRotator, canDisconnect, isDisconnected, breakTriggerBeam.",
+    "All angles are in radians. In 'absolute' mode, currentAngle is the cumulative rotation of the wheel since the reset (no wrapping). In 'shortest' mode, the target angle is brought into ]-2π, 2π[ with the sign preserved, clamped by minAngle/maxAngle if defined, and currentAngle is wrapped to take the shortest path.",
+    "Main fields: targetAngle, currentAngle (rad), torqueDirection (+1 or -1), outputTorque1 (N·m, torque applied to the wheel before wheelDirection), outputAV1 (always 0), maxTorque (= stallTorque), maxRPM, maxAV (rad/s), wheel, wheelObj, wheelDirection, connectedRotator, mode ('connected' or 'disconnected'), isBroken, rotationMode, minAngle, maxAngle.",
+    "The torque decreases with the wheel speed (\"back-EMF\" effect) when it goes in the direction of the motion: coefficient 1 - min(|wheelAV| / maxAV, 1); it is not attenuated if it brakes the wheel.",
+    "updateGFX only exists if electricsTargetAngleName is defined: it reads electrics.values[name] (0 by default) and calls setTargetAngle.",
+    "Bug: new assumes maxRPM is defined (device.maxRPM * rpmToAV): a Lua error occurs if the jbeam key maxRPM is absent. M.outputPorts = {} (no port). M.requiredExternalInertiaOutputs is not defined in this module. reset does not reset virtualMassAV, isBroken or the mode; if the wheel is not found (invalid connectedRotator) device.wheel is nil and torqueUpdate crashes.",
+    "setTargetAngle accepts any number: in 'shortest' mode, an angle ≥ 2π is wrapped (an angle of 2π becomes 0)."
+  ],
+  "fields": {
+    "outputPorts": {
+      "type": "table",
+      "desc": "Empty table: no output port (the servo acts directly on the wheel)."
+    },
+    "deviceCategories": {
+      "type": "table<string, boolean>",
+      "desc": "{engine=true}."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Builds the servo, links it to the rotor wheel connectedRotator (declared via wheels.setWheelRotatorType(wheelID, 'rotator')), computes maxTorque and maxAV, determines the available modes.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data of the component (maxRPM required)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The device (class `device`)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "device": {
+      "desc": "Object returned by new(jbeamData). velocityUpdate is nop (or an empty function if disconnected); torqueUpdate is servoUpdateTorque or the disconnected version.",
+      "functions": {
+        "velocityUpdate": {
+          "desc": "Called at each physics step; does nothing (nop or empty function in disconnected or broken mode).",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "torqueUpdate": {
+          "desc": "Called at each physics step: integrates the current angle with the wheel speed, computes the angle error, a proportional torque clamped by stallTorque and attenuated by the speed, subtracts the friction, and writes wheel.propulsionTorque. Disconnected or broken: torque 0.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setTargetAngle": {
+          "desc": "Sets the target angle in radians. 'absolute' mode: value as is. 'shortest' mode: wrapped into ]-2π, 2π[, clamped to [minAngle, maxAngle] if defined, and currentAngle is adjusted to choose the shortest path.",
+          "params": {
+            "angle": {
+              "type": "number",
+              "desc": "Target angle in radians."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setTargetAngleRelative": {
+          "desc": "Adds angle to the current target angle (via setTargetAngle).",
+          "params": {
+            "angle": {
+              "type": "number",
+              "desc": "Angle change in radians."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setMinMaxAngles": {
+          "desc": "Defines the angle limits used by the 'shortest' mode (no effect in 'absolute' mode).",
+          "params": {
+            "minAngle": {
+              "type": "number|nil",
+              "desc": "Minimum angle in radians."
+            },
+            "maxAngle": {
+              "type": "number|nil",
+              "desc": "Maximum angle in radians."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "updateGFX": {
+          "desc": "Defined only if electricsTargetAngleName is set. Reads the target angle from electrics.values and calls setTargetAngle. Called every frame.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Frame duration in seconds (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "validate": {
+          "desc": "Called after the powertrain is built; always returns true.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true."
+            }
+          ],
+          "internal": true
+        },
+        "setMode": {
+          "desc": "Changes the mode ('connected' or 'disconnected') without checking availableModes, then reselects the update functions. 'disconnected': zero torque.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'connected' or 'disconnected'."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "onBreak": {
+          "desc": "Marks the servo as broken, sets the output torque and the wheel torque to 0 and switches to the disconnected functions.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "calculateInertia": {
+          "desc": "Computes the inertia of the rotor wheel around its axis (sum of mass * distance² of the wheel nodes) then cumulativeInertia = inertia / gearRatio². Called at powertrain initialization.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the torque, the output speed and the target and current angles.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

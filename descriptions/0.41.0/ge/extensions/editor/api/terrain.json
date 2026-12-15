@@ -1,0 +1,560 @@
+{
+  "path": "lua/ge/extensions/editor/api/terrain.lua",
+  "module": "Skeleton of the editor API for terrain (sculpting, material painting, foliage). initialize(editor) adds 46 functions to the editor object, but all have an empty body (TODO comment): they do nothing and return nil. The planned hooks are mentioned in a comment: onEditorTerrainCreated, onEditorTerrainDelete, onEditorTerrainHeightBrushChanged, onEditorTerrainHeightChanged, onEditorTerrainCleared, onEditorTerrainRestored.",
+  "notes": [
+    "All the functions are stubs (TODO): do not expect any effect. The names indicate the planned intent; parameter types are inferred from the names.",
+    "The onEditorTerrain* hooks are only comments, nothing calls them here."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Adds to the editor object all the terrain/foliage functions listed in the editor class. Called by the editor API loader.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "Global editor object."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to editor. All are empty stubs (TODO).",
+      "functions": {
+        "createTerrain": {
+          "desc": "Planned: create a terrain. Empty stub.",
+          "params": {
+            "terrainInfo": {
+              "type": "table",
+              "desc": "Creation info (inferred from the name)."
+            }
+          }
+        },
+        "deleteTerrain": {
+          "desc": "Planned: delete a terrain. Empty stub.",
+          "params": {
+            "terrainObjectId": {
+              "type": "integer",
+              "desc": "Terrain id (inferred from the name)."
+            }
+          }
+        },
+        "importTerrainHeightmap": {
+          "desc": "Planned: import a heightmap. Empty stub.",
+          "params": {
+            "importInfo": {
+              "type": "table",
+              "desc": "Import info (inferred from the name)."
+            }
+          }
+        },
+        "exportTerrainHeightmap": {
+          "desc": "Planned: export a terrain's heightmap. Empty stub.",
+          "params": {
+            "terrainObjectId": {
+              "type": "integer",
+              "desc": "Terrain id."
+            },
+            "filename": {
+              "type": "string",
+              "desc": "Output file."
+            }
+          }
+        },
+        "setTerrainHeightBrush": {
+          "desc": "Planned: set the height brush. Empty stub.",
+          "params": {
+            "brush": {
+              "type": "table",
+              "desc": "Brush (inferred from the name)."
+            }
+          }
+        },
+        "saveTerrainHeightBrushPreset": {
+          "desc": "Planned: save a height brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "applyTerrainHeightBrushPreset": {
+          "desc": "Planned: apply a height brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "deleteTerrainHeightBrushPreset": {
+          "desc": "Planned: delete a height brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "getTerrainHeightBrushPresets": {
+          "desc": "Planned: list the height brush presets. Empty stub.",
+          "params": {}
+        },
+        "grabTerrain": {
+          "desc": "Planned: \"grab\" terrain tool at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "raiseTerrain": {
+          "desc": "Planned: raise the terrain at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "lowerTerrain": {
+          "desc": "Planned: lower the terrain at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "smoothTerrain": {
+          "desc": "Planned: smooth the terrain. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "smoothSlopeTerrain": {
+          "desc": "Planned: smooth the slope. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "averageSmoothTerrain": {
+          "desc": "Planned: smoothing by averaging. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "noiseTerrain": {
+          "desc": "Planned: add noise to the terrain. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "flattenTerrain": {
+          "desc": "Planned: flatten the terrain. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "setTerrainHeight": {
+          "desc": "Planned: set the terrain height. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Height (inferred from the name)."
+            }
+          }
+        },
+        "clearTerrain": {
+          "desc": "Planned: clear the terrain at (x, y) (onEditorTerrainCleared hook). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "restoreTerrain": {
+          "desc": "Planned: restore the terrain at (x, y) (onEditorTerrainRestored hook). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "alignTerrainWithMesh": {
+          "desc": "Planned: align the terrain to a mesh (top or bottom). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "topOrBottom": {
+              "type": "any",
+              "desc": "Top/bottom choice (inferred from the name)."
+            },
+            "amount": {
+              "type": "number",
+              "desc": "Intensity."
+            }
+          }
+        },
+        "subtractMeshFromTerrain": {
+          "desc": "Planned: subtract a mesh from the terrain. Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "selectTerrainPaintMaterial": {
+          "desc": "Planned: choose the paint material. Empty stub.",
+          "params": {
+            "mtl": {
+              "type": "any",
+              "desc": "Material (inferred from the name)."
+            }
+          }
+        },
+        "createTerrainPaintMaterial": {
+          "desc": "Planned: create a paint material. Empty stub.",
+          "params": {
+            "mtl": {
+              "type": "any",
+              "desc": "Material (inferred from the name)."
+            }
+          }
+        },
+        "paintTerrain": {
+          "desc": "Planned: paint the terrain at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "setTerrainPaintBrush": {
+          "desc": "Planned: set the paint brush. Empty stub.",
+          "params": {
+            "brush": {
+              "type": "table",
+              "desc": "Brush (inferred from the name)."
+            }
+          }
+        },
+        "saveTerrainPaintBrushPreset": {
+          "desc": "Planned: save a paint brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "loadTerrainPaintBrushPreset": {
+          "desc": "Planned: load a paint brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "deleteTerrainPaintBrushPreset": {
+          "desc": "Planned: delete a paint brush preset. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Preset name."
+            }
+          }
+        },
+        "getTerrainPaintBrushPresets": {
+          "desc": "Planned: list the paint brush presets. Empty stub.",
+          "params": {}
+        },
+        "createFoliageGroup": {
+          "desc": "Planned: create a foliage group. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Group name."
+            }
+          }
+        },
+        "deleteFoliageGroup": {
+          "desc": "Planned: delete a foliage group. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Group name."
+            }
+          }
+        },
+        "createFoliageMesh": {
+          "desc": "Planned: create a foliage mesh. Empty stub.",
+          "params": {
+            "foliageMesh": {
+              "type": "any",
+              "desc": "Mesh definition (inferred from the name)."
+            }
+          }
+        },
+        "deleteFoliageMesh": {
+          "desc": "Planned: delete a foliage mesh. Empty stub.",
+          "params": {
+            "foliageMeshName": {
+              "type": "string",
+              "desc": "Mesh name."
+            }
+          }
+        },
+        "getFoliageMeshes": {
+          "desc": "Planned: list the foliage meshes. Empty stub.",
+          "params": {}
+        },
+        "addFoliageBrushToGroup": {
+          "desc": "Planned: add a foliage brush to a group. Empty stub.",
+          "params": {
+            "groupName": {
+              "type": "string",
+              "desc": "Group name."
+            },
+            "foliageBrush": {
+              "type": "any",
+              "desc": "Brush (inferred from the name)."
+            }
+          }
+        },
+        "deleteFoliageBrush": {
+          "desc": "Planned: delete a foliage brush. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Brush name."
+            }
+          }
+        },
+        "setFoliageBrushGroup": {
+          "desc": "Planned: choose the active brush group. Empty stub.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Group name."
+            }
+          }
+        },
+        "setFoliageBrush": {
+          "desc": "Planned: choose the active foliage brush. Empty stub.",
+          "params": {
+            "brushName": {
+              "type": "string",
+              "desc": "Brush name."
+            }
+          }
+        },
+        "setFoliagePaintBrushSettings": {
+          "desc": "Planned: set the foliage paint brush. Empty stub.",
+          "params": {
+            "brush": {
+              "type": "table",
+              "desc": "Settings (inferred from the name)."
+            }
+          }
+        },
+        "paintFoliage": {
+          "desc": "Planned: paint foliage at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "eraseFoliage": {
+          "desc": "Planned: erase foliage at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "eraseSetFoliageBrushOrGroup": {
+          "desc": "Planned: erase the elements of the active brush/group at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        },
+        "translateFoliageSelection": {
+          "desc": "Planned: translate the foliage selection. Empty stub.",
+          "params": {
+            "delta": {
+              "type": "any",
+              "desc": "Offset (inferred from the name)."
+            }
+          }
+        },
+        "rotateFoliageSelection": {
+          "desc": "Planned: rotate the foliage selection. Empty stub.",
+          "params": {
+            "delta": {
+              "type": "any",
+              "desc": "Rotation (inferred from the name)."
+            }
+          }
+        },
+        "scaleFoliageSelection": {
+          "desc": "Planned: scale the foliage selection. Empty stub.",
+          "params": {
+            "delta": {
+              "type": "any",
+              "desc": "Factor (inferred from the name)."
+            }
+          }
+        },
+        "selectFoliage": {
+          "desc": "Planned: select foliage at (x, y). Empty stub.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/signals/sequenceAdvance.lua",
+  "module": "Flowgraph node \"Advance Sequence\" (once_instant). Advances a traffic light sequence to the next step (sequence:advance()).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls advance() on the input sequence if it exists.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

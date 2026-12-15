@@ -1,0 +1,46 @@
+{
+  "path": "lua/common/libs/copas/copas/timer.lua",
+  "module": "Submodule of the third-party Copas library: timers (one-shot or recurring) run in the Copas dispatcher. timer.new immediately arms a timer that will call callback(timer_obj, params) after the delay. The module returns the table timer.",
+  "usage": "local timer = require(\"libs/copas/copas/timer\")\nlocal t = timer.new({delay = 2, recurring = true, callback = function(self, p) print(\"tick\") end})\nt:cancel()",
+  "notes": [
+    "new raises an error (assert) if delay < 0 or if callback is not a function."
+  ],
+  "fields": {
+    "__index": {
+      "type": "table",
+      "desc": "Metatable of the timer objects."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Creates and arms a timer.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "{delay (s), callback, recurring?, params?, initial_delay? (default delay)}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Timer object"
+        }
+      ]
+    },
+    "cancel": {
+      "desc": "Cancels an active timer (removes its coroutine from the dispatcher).",
+      "params": {
+        "self": {
+          "type": "table",
+          "desc": "The timer (timer:cancel())"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The timer, or nil + error if already cancelled"
+        }
+      ]
+    }
+  }
+}

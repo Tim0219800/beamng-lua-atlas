@@ -1,0 +1,234 @@
+{
+  "path": "lua/ge/simTimeAuthority.lua",
+  "module": "Authority over the simulation time speed: pause, slow motion (bullet time) and resume, with smoothing. A modder uses it to pause the game, set a slow motion (0.001 to 1) or stack pause requests (pushPauseRequest/popPauseRequest). It synchronizes the C++ engine (be:setSimulationTimeScale, be:setEnabled) and the replay (core_replay), and notifies the UI (bullettime messages).",
+  "usage": "simTimeAuthority.set(0.25)        -- slow motion at quarter speed (smoothed)\nsimTimeAuthority.pause(true)      -- pause\nsimTimeAuthority.pushPauseRequest('monMod')\n-- ... later\nsimTimeAuthority.popPauseRequest('monMod')",
+  "notes": [
+    "Speed values are limited to [0.001, 1] by setTargetSpeed (clamp): there is no accelerated speed > 1 despite the '2=fastmotion' comments in the code.",
+    "The original comments of get/getReal/set/setInstant are shifted in the automatic page: get() returns the REQUESTED (desired) speed, getReal() the ACTUAL speed (after smoothing), set() changes the speed with gradual smoothing, setInstant() also changes the smoothed value immediately.",
+    "During replay playback (core_replay.state.state == 'playback'), pause/pauseSmooth/togglePause/selectPreset delegate to the replay instead of the engine.",
+    "pause() does nothing if no level is loaded (getCurrentLevelIdentifier() nil); pause() sets be:setEnabled and the speed right away, whereas pauseSmooth() goes through a smoothed transition down to speed 0.",
+    "Pause stack: pushPauseRequest/popPauseRequest count by identifier (the same id is counted only once). On the last release, the simulation resumes only if it was not already paused before the first push. Both functions have no effect if core_intapi.debug_isPauseAllowed() returns false.",
+    "The 12 slow-motion notches (selectionSlot) are 1/1000, 1/500, 1/200, 1/100, 1/50, 1/32, 1/16, 1/8, 1/4, 1/2, 3/4 and 1; the instant slow-motion notch and the 'toggle' notch are notch 8 (1/8).",
+    "At module load, simulationSpeed is read from the engine (be:getSimulationTimeScale()) to stay in sync after a GE Lua reload; selectionSlot is chosen as the closest notch.",
+    "onSerialize/onDeserialized have a TODO in the code ('verify this is working'); onDeserialized also empties the pause stack."
+  ],
+  "fields": {
+    "simulationSpeed": {
+      "type": "number",
+      "desc": "Requested (target) simulation speed, 1 = real time, 0 = pause, 0.001 minimum outside pause. Initialized from be:getSimulationTimeScale()."
+    },
+    "simulationSpeedReal": {
+      "type": "number",
+      "desc": "Speed currently applied to the engine after smoothing (updated by the update function)."
+    },
+    "selectionSlot": {
+      "type": "integer",
+      "desc": "Index (1 to 12) of the selected slow-motion notch in the internal notch table (12 = real time)."
+    }
+  },
+  "functions": {
+    "clearPauseStack": {
+      "desc": "Empties all pause requests and resumes the simulation (pause(false)).",
+      "params": {},
+      "returns": []
+    },
+    "get": {
+      "desc": "Returns the requested simulation speed (target, not necessarily reached).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "1 = real time, 0.5 = slow motion, 0 = pause."
+        }
+      ]
+    },
+    "getInitialTimeScale": {
+      "desc": "Returns the speed saved before the last pause: this is the one that will be restored on resume.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Speed to restore."
+        }
+      ]
+    },
+    "getPause": {
+      "desc": "Indicates whether time is paused: replay pause state during playback, otherwise not be:getEnabled().",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if paused."
+        }
+      ]
+    },
+    "getReal": {
+      "desc": "Returns the speed actually applied to the engine (accounts for smoothing).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Actual speed."
+        }
+      ]
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a GE Lua reload: restores simulationSpeed and the initial speed, then empties the pause stack.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize: {simulationSpeed, initialTimeScale}."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a GE Lua reload: returns the requested speed and the initial speed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{simulationSpeed = number, initialTimeScale = number}."
+        }
+      ],
+      "internal": true
+    },
+    "onUIInitialised": {
+      "desc": "Hook called when the UI is initialized: empties the pause stack (clearPauseStack).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "pause": {
+      "desc": "Pauses or resumes instantly. Broadcasts the onSimTimePauseCalled(paused) hook. When pausing: saves the current speed, speed 0, be:setEnabled(false). On resume: restores the saved speed with smoothing. No effect if the requested state is already the current one or if no level is loaded.",
+      "params": {
+        "paused": {
+          "type": "boolean",
+          "desc": "true to pause, false to resume."
+        },
+        "playPauseSound": {
+          "type": "boolean|nil",
+          "desc": "true to play the pause sound (event:>UI>Main>Pause) when entering pause."
+        }
+      },
+      "returns": []
+    },
+    "pauseSmooth": {
+      "desc": "Pauses or resumes with a smoothed speed transition (gradual slowdown to 0, or speed-up). Emits the hook simTimePauseCalled(paused). The rates are given by the caller and apply only to this transition.",
+      "params": {
+        "paused": {
+          "type": "boolean",
+          "desc": "true to pause, false to resume."
+        },
+        "rateLimit": {
+          "type": "number|nil",
+          "desc": "Maximum rate of speed change (20 by default if nil)."
+        },
+        "startAccel": {
+          "type": "number|nil",
+          "desc": "Acceleration at the start of the transition (10 by default)."
+        },
+        "stopAccel": {
+          "type": "number|nil",
+          "desc": "Deceleration at the end of the transition (3 by default)."
+        },
+        "playPauseSound": {
+          "type": "boolean|nil",
+          "desc": "true to play the pause sound."
+        }
+      },
+      "returns": []
+    },
+    "popPauseRequest": {
+      "desc": "Removes an identified pause request. When the counter drops back to 0 and the game was not paused before the first request, the simulation resumes.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Request identifier (the same as for pushPauseRequest)."
+        }
+      },
+      "returns": []
+    },
+    "pushPauseRequest": {
+      "desc": "Adds an identified pause request and pauses. Remembers whether the game was already paused at the first request. A given id is counted only once.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Unique identifier of the caller."
+        }
+      },
+      "returns": []
+    },
+    "reportSpeed": {
+      "desc": "Displays a speed message on screen (guihooks 'Message', category bullettime): fast-forward, real time, slow motion (simplified) or slow motion by a factor computed with the current option.",
+      "params": {
+        "speed": {
+          "type": "number",
+          "desc": "Speed to announce."
+        },
+        "simplified": {
+          "type": "boolean",
+          "desc": "true: generic slow-motion message with no factor or notch index."
+        }
+      },
+      "returns": []
+    },
+    "requestValue": {
+      "desc": "Sends the current requested speed to the UI (guihooks 'BullettimeValueChanged').",
+      "params": {},
+      "returns": []
+    },
+    "selectPreset": {
+      "desc": "Selects a slow-motion notch with direction keys. During a replay, drives the replay speed instead.",
+      "params": {
+        "val": {
+          "type": "string",
+          "desc": "'^': toggles between real time and the last slow-motion notch; 'v': instant slow-motion notch (1/8); '<': slower notch; '>': faster notch."
+        }
+      },
+      "returns": []
+    },
+    "set": {
+      "desc": "Changes the requested simulation speed (progressive smoothing to the new value) and displays the simplified speed message. The value is clamped to [0.001, 1]. A non-numeric value is rejected with a logged error.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "New speed (1 = real time, 0.5 = half)."
+        }
+      },
+      "returns": []
+    },
+    "setInstant": {
+      "desc": "Like set, but also forces the smoothed value: the speed is applied without transition. Shows no message.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "New speed (clamped to [0.001, 1])."
+        }
+      },
+      "returns": []
+    },
+    "togglePause": {
+      "desc": "Toggles pause/resume. Emits the hook onTogglePause; during a replay calls core_replay.togglePlay().",
+      "params": {
+        "playPauseSound": {
+          "type": "boolean|nil",
+          "desc": "true to play the pause sound."
+        }
+      },
+      "returns": []
+    },
+    "update": {
+      "desc": "Update function registered with the extension system: on each call applies the ongoing speed smoothing (sends the speed to the engine via be:setSimulationTimeScale and physicsEngineEvent) and deactivates itself at the end of the transition. It serves as a wrapper because a registered function pointer cannot be replaced by nop.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Update arguments; the first is dt (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

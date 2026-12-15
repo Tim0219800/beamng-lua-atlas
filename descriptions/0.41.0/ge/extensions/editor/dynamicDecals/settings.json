@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecals/settings.lua",
+  "module": "\"Settings\" section (order 1040) of the Dynamic Decals tool. Lets you enable/disable the decal API, choose the cursor position (UV) or the mouse, the UV layer (0 or 1), the materials and meshes of the player vehicle that receive decals, and the texture resolution. Maintains the material name <-> index table used by the other modules.",
+  "notes": [
+    "Changing the UV layer or the texture resolution reprojects all layers (can take a long time).",
+    "updateMaterials does nothing if the API is not defined or if there is no player vehicle.",
+    "getUsedMaterialNames depends on the last updateMaterials: without an update, names may be nil.",
+    "At setup, the list of meshes is fetched in a job delayed by one frame (\"otherwise the names are not ready\") and stored in shapeMeshes, a variable that is not read afterwards: sectionGui calls api.getShapeMeshes() directly again."
+  ],
+  "functions": {
+    "updateMaterials": {
+      "desc": "Rereads api.getShapeMaterialNames() for the player vehicle and rebuilds the name->index and index->name tables.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getUsedMaterialNames": {
+      "desc": "Returns the names of the currently enabled materials (indices of api.getMaterialIndices()).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "List of material names."
+        }
+      ],
+      "internal": false
+    },
+    "registerEditorPreferences": {
+      "desc": "Declares no preference (body commented out).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "editorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes. Does nothing here.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setup": {
+      "desc": "Called by the tool: prepares the lists (UV layers, resolutions), initializes the resolution indices from the API if it is ready, updates the materials, starts the mesh reading job and registers the \"Settings\" section.",
+      "params": {
+        "tool_in": {
+          "type": "table",
+          "desc": "Reference to the editor_dynamicDecalsTool tool."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "path": "lua/ge/extensions/ui/router/routes/global.lua",
+  "module": "Single-segment global routes (outside a module): onboarding, buttonLayout, play, /mainmenu. For a single-segment name, routeManager looks here first (global module designated by routes.lua: Global.include). \"play\" and \"/mainmenu\" have `back = {mode = \"rootExit\"}`.",
+  "notes": [
+    "Route configuration module: it exports no function. routeManager reads it (via the ui_router_routes_<name> extension) when routes.lua includes it with `{ include = \"<name>\" }`.",
+    "The keys of `Children` form the segments of the dotted name: \"<module>.<child>\". `children` (lowercase) in a node designates its sub-routes; `include` mounts another module there.",
+    "`ui` is inherited by child routes (uiTypes, uiTypesFilter, infoBar, topBar, uiApps, uiNav, triggerPause): a child redefines it only for what changes.",
+    "No M.Root in this file; routeManager therefore uses `mod.Root or {}`."
+  ],
+  "fields": {
+    "Root": {
+      "type": "table",
+      "desc": "(absent: this module has no Root)"
+    },
+    "Children": {
+      "type": "table<string, table>",
+      "desc": "onboarding (backTarget menu), buttonLayout (default infoBar), play (screenId play, Vue, uiNav = false, uiApps visible), /mainmenu (screenId menu, uiApps hidden)."
+    }
+  }
+}

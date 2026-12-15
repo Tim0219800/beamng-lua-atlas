@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/loop/getLoopServiceOutTC.lua",
+  "module": "Flowgraph node \"Rally Loop Get Service Out TC\" (category once_instant, tag rally). Returns the position (pos, vec3) and rotation (rot, quat) of the service park exit time control (TC), via rm:getServiceOutTCPos() and rm:getServiceOutTCRot() of the rally loop manager.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Writes pos and rot from the rally loop manager (nothing if absent, error logged).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

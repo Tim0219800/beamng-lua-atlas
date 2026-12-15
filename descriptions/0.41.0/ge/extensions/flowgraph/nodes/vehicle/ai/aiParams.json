@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/aiParams.lua",
+  "module": "Node \"AI Parameters\" (color ai, repeat_p_duration). Sets various AI parameters of a vehicle by sending ai.* commands via queueLuaCommand. Inputs: vehId (no value = player vehicle), risk (0.3; clamped to 0.1-2.0: ai.setAggression), routeSpeed (m/s: ai.setSpeed), routeMode (off, set, limit: ai.setSpeedMode), drivabilityCO (hidden: ai.setCutOffDrivability), inLane (ai.driveInLane), avoidCars (ai.setAvoidCars), forceRisk (ai.setAggressionMode off/rubberBand), activateNitrous (jatoInput and nitrousOxideInjection controller). Legacy pin: vehID became vehId.",
+  "notes": [
+    "The commands are resent every frame while the node receives flow.",
+    "forceRisk=true sends ai.setAggressionMode('off'), otherwise 'rubberBand'."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "postInit": {
+          "desc": "Configures the risk slider (0.1 to 2.0) and the templates of the routeMode pin (off, set, limit).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Finds the vehicle (getObjectByID or getPlayerVehicle(0)) and sends the ai.* commands matching the filled pins every frame; handles nitro activation/deactivation (toggles the nitrousOxideInjection controller only if its armed state differs).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

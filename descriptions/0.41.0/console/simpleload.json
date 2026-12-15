@@ -1,0 +1,4 @@
+{
+  "path": "lua/console/simpleload.lua",
+  "module": "Console test script: it deletes all objects (BeamEngine:deleteAllObjects) then spawns the vehicle vehicles/pickup at the origin (BeamEngine:spawnObject(1, ..., nil, vec3(0,0,0))). Nothing is exported."
+}

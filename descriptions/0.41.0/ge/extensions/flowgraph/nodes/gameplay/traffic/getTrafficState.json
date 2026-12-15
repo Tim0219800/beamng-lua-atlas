@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/getTrafficState.lua",
+  "module": "Flowgraph node \"Get Traffic State\" (repeat_instant). Reads the traffic state (gameplay_traffic.getState: on, off, spawning, loading) and the vehicle count: outputs flow on/spawning/loading/off, onBool, state, amount (getNumOfTraffic), activeAmount (getNumOfTraffic(true), from the vehicle pool).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "work": {
+          "desc": "Writes the traffic state and counters to the outputs every frame.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

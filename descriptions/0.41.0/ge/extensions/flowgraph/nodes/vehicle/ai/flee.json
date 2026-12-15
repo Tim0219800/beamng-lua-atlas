@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/flee.lua",
+  "module": "Node \"AI Flee\" (color ai, once_p_duration). Puts a vehicle in \"flee\" AI mode to flee from another vehicle. Inputs: aiVehId (no value = player vehicle), targetId (defaults to the player vehicle).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "workOnce": {
+          "desc": "Sends ai.setMode(\"flee\") then ai.setTargetObjectID(targetId) to the vehicle.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/actuators/electronicDiffLock.lua",
+  "module": "Driving Dynamics Suite actuator: electronic brake-based locking differential (EDL, \"brake-based\": the slipping wheel is braked to transfer torque). At each intermediate physics step, it compares the speeds of the two outputs corrected for the turning radius (`CMU.vehicleData.turningCircleSpeedRatios`); if the difference exceeds `avDiffThreshold` under throttle (> 0.05), a PID computes a braking coefficient applied as `desiredBrakingTorque` to the wheels on the faster side. Call order: `defaultOrder = 80`.",
+  "notes": [
+    "jbeam keys read by init: `avDiffThreshold` (5 rad/s), `avThreshold` (1 rad/s: minimum sum of the output speeds), `brakingPIDkP` (0), `brakingPIDkI` (0.1), `brakingPIDkD` (0), `name`. Read by initSecondStage: `differentialName`.",
+    "The maximum braking is bounded by `overrideMax` (1 by default) and by each wheel's `brakeTorque`; a wheel that is `isBroken` is not braked.",
+    "Quirk: `overrideMin` is never defined or used in this file before a call to resetOverride (which sets it to 0); only `overrideMax` actually bounds the braking.",
+    "Requires `CMU.vehicleData`; without a registered CMU, initSecondStage calls shutdown. `shutdown` removes updateGFX and updateWheelsIntermediate (nil).",
+    "`reset` sets `overrideMax` back to 1 but does not touch the smoothers or the PID."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "80."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "true if the differential and its wheels were found."
+    },
+    "isActing": {
+      "type": "boolean",
+      "desc": "true if the speed difference justifies braking."
+    },
+    "overrideMax": {
+      "type": "number",
+      "desc": "Ceiling of the braking coefficient imposed by a supervisor (1 by default)."
+    }
+  },
+  "functions": {
+    "resetOverride": {
+      "desc": "Resets the override bounds: overrideMin = 0, overrideMax = 1.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateWheelsIntermediate": {
+      "desc": "Intermediate physics step: computes the corrected output speeds, the braking coefficient (PID) and adds the braking torque to the wheels on the slipping side.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: nothing useful. Debug variant: sends the values to the CMU.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Stops the actuator.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Sets isActing to false and overrideMax to 1.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Reads the jbeam parameters and creates the braking PID.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Finds the differential (`differentialName`) and the wheels of each output; enables the system.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "registerCMU": {
+      "desc": "Called by the CMU to give it a reference to itself.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Enables or disables sending debug packets.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "true to send."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setParameters": {
+      "desc": "Changes avDiffThreshold, avThreshold, isEnabled and brakingPIDkP/kI/kD at runtime (via CMU.applyParameter).",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Table of parameters to change."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setConfig": {
+      "desc": "Replaces the whole parameter table.",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "New parameters."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the parameters.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deep copy."
+        }
+      ],
+      "internal": false
+    },
+    "sendConfigData": {
+      "desc": "Sends the parameters to the CMU in a config debug packet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

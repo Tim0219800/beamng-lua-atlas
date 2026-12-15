@@ -1,0 +1,128 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/main.lua",
+  "module": "Main window (fg_main, \"Main view\") of the Flowgraph editor: menu bar (File: new project, loading via editor_fileDialog, recent files, restore, clipboard encoding...), node canvas of the current graph with drawing modes (default, simple, heatmap, geometry), colored borders according to the project state (running, paused, stopped, macro), context menus (nodes, pins, links, node creation, Quick Connect) and handling of drag and drop of nodes, macros and variables. Very large file (about 1100 lines): only the useful functions are detailed.",
+  "notes": [
+    "Drag and drop creates nodes via mgr.graph:createNode: \"types/getVariable\" or \"types/setVariable\" for variables, \"macro/integrated\" for macros; each creation adds a history entry (fgEditor.addHistory).",
+    "Creating nodes/macros is only possible if mgr.allowEditing is true; otherwise the menu displays \"Disabled.\"."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Main Flowgraph window class (windowName = 'fg_main').",
+      "functions": {
+        "attach": {
+          "desc": "Associates the manager, prepares the border colors and sets focusGraph to the main graph.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Initializes the context identifiers (node/pin/link), column sizes, FPS smoothing, and registers the 600x600 window.",
+          "params": {},
+          "internal": true
+        },
+        "drawMenu": {
+          "desc": "Draws the window's menu bar (File, etc.).",
+          "params": {},
+          "internal": false
+        },
+        "drawGraph": {
+          "desc": "Draws a graph (nodes and links) with a given builder and style.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph to draw."
+            },
+            "builder": {
+              "type": "table",
+              "desc": "Builder created by flowgraph/builder."
+            },
+            "style": {
+              "type": "table",
+              "desc": "ImGui style."
+            }
+          },
+          "internal": false
+        },
+        "drawSelf": {
+          "desc": "Main drawing body: window, canvas, interactions, context menus.",
+          "params": {},
+          "internal": false
+        },
+        "draw": {
+          "desc": "Per-frame entry point; calls drawSelf.",
+          "params": {},
+          "internal": false
+        },
+        "showQuickAccessSubmenu": {
+          "desc": "Displays the \"Quick Connect\" submenu listing the compatible pins (quickAccess, opposite direction) of the graph.",
+          "params": {
+            "menuPos": {
+              "type": "ImVec2",
+              "desc": "Menu position."
+            },
+            "pin": {
+              "type": "table",
+              "desc": "Source pin."
+            }
+          },
+          "internal": false
+        },
+        "showNewNodeContextMenu": {
+          "desc": "Displays the node creation menu (node library) in a 300x300 child (× UI scale), or \"Disabled.\" if editing is forbidden.",
+          "params": {
+            "menuPos": {
+              "type": "ImVec2",
+              "desc": "Menu position."
+            }
+          },
+          "internal": false
+        },
+        "resolveDragDropPayload": {
+          "desc": "Handles a completed drag and drop: creates the node, macro or variable node at the mouse position, aligned to the grid.",
+          "params": {},
+          "internal": false
+        },
+        "isMouseHovering": {
+          "desc": "Indicates whether the mouse is inside the window rectangle.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if hovered."
+            }
+          ],
+          "internal": false
+        },
+        "doContextMenus": {
+          "desc": "Handles the opening and drawing of the context menus (node, pin, link, background) by suspending the node editor.",
+          "params": {},
+          "internal": false
+        },
+        "_onSerialize": {
+          "desc": "Serialization of the window state.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Deserialization of the window state.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

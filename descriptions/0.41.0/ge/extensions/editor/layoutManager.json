@@ -1,0 +1,89 @@
+{
+  "path": "lua/ge/extensions/editor/layoutManager.lua",
+  "module": "Management of the editor's window layouts. Each layout is a folder settings/<tool>/layouts/<name>/ containing windowsState.json; the current layout is settings/<tool>/windowsState.json. The ImGui positions are read/written in settings/imgui.ini (or settings/default_imgui.ini for the Default layout). The tool is \"editor\" by default.",
+  "usage": "editor_layoutManager.saveWindowLayout(\"MyLayout\")\nlocal list = editor_layoutManager.getWindowLayouts()",
+  "notes": [
+    "Depends on editor.loadWindowsState / editor.saveWindowsState (defined elsewhere) and on ui_imgui.",
+    "saveCurrentWindowLayout does not pass toolName to editor.saveWindowsState, unlike saveWindowLayout and loadCurrentWindowLayout.",
+    "resetLayouts deletes all layouts whose path does not contain \"/Default\", then reloads Default."
+  ],
+  "functions": {
+    "getWindowLayouts": {
+      "desc": "Lists the layout folders of settings/<tool>/layouts/.",
+      "params": {
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Tool name; \"editor\" if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Paths of the layout folders (FS:directoryList)."
+        }
+      ]
+    },
+    "loadWindowLayout": {
+      "desc": "Loads the windowsState.json of a layout and reloads imgui.ini: default_imgui.ini if the layout is Default, otherwise imgui.ini.",
+      "params": {
+        "layout": {
+          "type": "string|nil",
+          "desc": "Layout folder; settings/editor/layouts/Default if nil."
+        },
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Tool name passed to editor.loadWindowsState."
+        }
+      }
+    },
+    "saveWindowLayout": {
+      "desc": "Saves the windows state to settings/<tool>/layouts/<layoutName>/windowsState.json and saves imgui.ini.",
+      "params": {
+        "layoutName": {
+          "type": "string",
+          "desc": "Layout name (folder name)."
+        },
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Tool name; \"editor\" if nil."
+        }
+      }
+    },
+    "loadCurrentWindowLayout": {
+      "desc": "Loads the current windows state (settings/<tool>/windowsState.json). If editor.needsDefaultImguiIniLoad is true, loads default_imgui.ini once, otherwise imgui.ini.",
+      "params": {
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Tool name; \"editor\" if nil."
+        }
+      }
+    },
+    "saveCurrentWindowLayout": {
+      "desc": "Saves the current windows state to settings/<tool>/windowsState.json and saves imgui.ini.",
+      "params": {
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Used to build the path, but is not passed to editor.saveWindowsState."
+        }
+      }
+    },
+    "deleteWindowLayout": {
+      "desc": "Deletes all files of a layout folder then the folder itself.",
+      "params": {
+        "layoutPath": {
+          "type": "string",
+          "desc": "Path of the layout folder to delete."
+        }
+      }
+    },
+    "resetLayouts": {
+      "desc": "Deletes all custom layouts (everything except Default) from settings/<tool>/layouts then loads the Default layout.",
+      "params": {
+        "toolName": {
+          "type": "string|nil",
+          "desc": "Tool name; \"editor\" if nil."
+        }
+      }
+    }
+  }
+}

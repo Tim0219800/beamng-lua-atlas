@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/editor/prefabInstanceEditor.lua",
+  "module": "Adds a \"PrefabInstance\" section at the top of the editor inspector when all the selected objects are PrefabInstance. If at least one instance no longer matches its parent template (matchesParentTemplate), it displays the \"Make new template\" and \"Apply to parent\" buttons.",
+  "notes": [
+    "The two buttons have no associated action in the code (empty if blocks): the feature is an unfinished skeleton.",
+    "The module only reads inspectorInfo.previousSelectedIds."
+  ],
+  "functions": {
+    "onEditorInitialized": {
+      "desc": "Called at editor initialization; only writes a log line (level I).",
+      "internal": true
+    },
+    "onEditorInspectorHeaderGui": {
+      "desc": "Called every frame at the top of the inspector. Displays the collapsible \"PrefabInstance\" header only if the whole selection is made of PrefabInstance; the buttons only appear if an instance differs from its parent.",
+      "params": {
+        "inspectorInfo": {
+          "type": "table",
+          "desc": "Inspector information; the previousSelectedIds field (list of object IDs) is used."
+        }
+      },
+      "internal": true
+    }
+  }
+}

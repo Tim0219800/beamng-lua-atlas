@@ -1,0 +1,125 @@
+{
+  "path": "lua/ge/extensions/campaign/rewards.lua",
+  "module": "Computation and granting of campaign scenario rewards. From scenarioData.onEvent.onSucceed (or onFail), getRewards selects the rewards; processRewards adds them to the inventory (core_inventory.addItem with the key \"$$$_\"..type) and returns what was won as well as the choices to be made by the player (\"choices\" key). processUserSelection applies the player's choice and sends the other options to the dealer (campaign_dealer.addToStock).",
+  "notes": [
+    "Medal keys are recognized by statistics_statistics.getMedalRanking(key) >= 0; the other keys of rewards are always granted.",
+    "In processRewards, \"choices\" must be an array (otherwise an error is logged) and is stored in M.pendingUserChoices[scenarioKey].",
+    "Bug: iterateRewardsConst reads a global \"players\" that is defined nowhere in this file; the function fails or iterates over nothing if it does not exist elsewhere.",
+    "getScenarioReward is empty: its whole body is commented out and it always returns nil.",
+    "processUserSelection only handles the first key of pendingUserChoices[scenarioKey] then returns; the selected index is 1-based, and the other entries of the list go to the dealer."
+  ],
+  "fields": {
+    "pendingUserChoices": {
+      "type": "table<string, table>",
+      "desc": "Pending choices by scenario key, filled by processRewards."
+    }
+  },
+  "functions": {
+    "iterateRewardsConst": {
+      "desc": "Calls callback(key, value) for each entry of players[player] (global table not defined in this file).",
+      "params": {
+        "player": {
+          "type": "any",
+          "desc": "Player key in the global table players."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Receives (key, value)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getRewards": {
+      "desc": "Returns the scenario's rewards table: onSucceed if the result is not failed, otherwise onFail. Includes the reward for the medal obtained and all keys that are not medals.",
+      "params": {
+        "scenarioKey": {
+          "type": "string",
+          "desc": "Scenario identifier (not used in the computation)."
+        },
+        "scenarioData": {
+          "type": "table",
+          "desc": "Scenario data with onEvent.onSucceed / onFail."
+        },
+        "scenarioResult": {
+          "type": "table",
+          "desc": "Result; the failed field is read."
+        },
+        "medal": {
+          "type": "string|nil",
+          "desc": "Medal obtained."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Rewards, or nil if there are none."
+        }
+      ],
+      "internal": false
+    },
+    "processRewards": {
+      "desc": "Adds the rewards to the inventory, stores the pending choices, and returns a table merging what is won (accumulated numbers or lists) and the proposed choices.",
+      "params": {
+        "scenarioKey": {
+          "type": "string",
+          "desc": "Scenario identifier."
+        },
+        "scenarioData": {
+          "type": "table",
+          "desc": "Scenario data."
+        },
+        "scenarioResult": {
+          "type": "table",
+          "desc": "Scenario result."
+        },
+        "medal": {
+          "type": "string|nil",
+          "desc": "Medal obtained."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Rewards won plus an optional \"choices\" field."
+        }
+      ],
+      "internal": false
+    },
+    "processUserSelection": {
+      "desc": "Applies the player's choice: adds the chosen item to the inventory and sends all the other options of the list to the dealer.",
+      "params": {
+        "scenarioKey": {
+          "type": "string",
+          "desc": "Scenario with pending choices."
+        },
+        "selectionIndex": {
+          "type": "integer",
+          "desc": "Index (1-based) of the selected option."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getScenarioReward": {
+      "desc": "Function intended to read the rewards of an event; its body is entirely commented out in this version.",
+      "params": {
+        "scenarioData": {
+          "type": "table",
+          "desc": "Scenario data."
+        },
+        "eventName": {
+          "type": "string",
+          "desc": "Event name."
+        }
+      },
+      "returns": [
+        {
+          "type": "nil",
+          "desc": "Always nil."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

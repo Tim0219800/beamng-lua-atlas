@@ -1,0 +1,84 @@
+{
+  "path": "lua/ge/extensions/core/recoveryCamera.lua",
+  "module": "Temporary free camera during a vehicle's \"recovery\" (rewind/respawn). beginRecoveryCamera switches the player seated in that vehicle to free camera, setRecoveryCameraPosRot moves it, endRecoveryCamera restores the game camera. If the player was already in free camera, nothing is changed. In practice called from the vehicle's recovery code.",
+  "usage": "core_recoveryCamera.beginRecoveryCamera(vid)\ncore_recoveryCamera.setRecoveryCameraPosRot(vid, x, y, z, qx, qy, qz, qw)\ncore_recoveryCamera.endRecoveryCamera(vid)",
+  "notes": [
+    "The player is found among core_multiseat.getPlayers() (or {0}) via be:getPlayerVehicleID; if nobody is seated in the vehicle, nothing happens.",
+    "In multiseat mode, the recovery camera is only active if core_camera.getContextIdForPlayer(player) exists."
+  ],
+  "fields": {},
+  "functions": {
+    "beginRecoveryCamera": {
+      "desc": "Starts the recovery camera for the player seated in the vehicle: remembers whether it was already in free camera, otherwise calls commands.setFreeCamera(player).",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Id of the vehicle in recovery."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setRecoveryCameraPosRot": {
+      "desc": "Places the player's camera (core_camera.setPosRot). No effect if no recovery is active for this vehicle or if the player was already in free camera.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "px": {
+          "type": "number",
+          "desc": "Position x (m)."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Position y (m)."
+        },
+        "pz": {
+          "type": "number",
+          "desc": "Position z (m)."
+        },
+        "qx": {
+          "type": "number",
+          "desc": "Quaternion x."
+        },
+        "qy": {
+          "type": "number",
+          "desc": "Quaternion y."
+        },
+        "qz": {
+          "type": "number",
+          "desc": "Quaternion z."
+        },
+        "qw": {
+          "type": "number",
+          "desc": "Quaternion w."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "endRecoveryCamera": {
+      "desc": "Ends the recovery: forgets the state and puts the game camera back (commands.setGameCamera) if the free camera had been enabled by beginRecoveryCamera.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onDespawnObject": {
+      "desc": "Hook called when an object is deleted: forgets a recovery in progress for this vehicle.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Id of the deleted object."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

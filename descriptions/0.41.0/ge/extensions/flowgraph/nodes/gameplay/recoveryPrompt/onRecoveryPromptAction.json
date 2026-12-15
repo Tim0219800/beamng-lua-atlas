@@ -1,0 +1,57 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/recoveryPrompt/onRecoveryPromptAction.lua",
+  "module": "Flowgraph node \"On Recovery Prompt Action\" (category logic). Lets flow through when a button of the recovery prompt menu has been pressed. Pins: input flow; outputs flow, flipMission, recoverMission, submitMission, restartMission (each true once when the corresponding button is pressed). Custom flow output pins are allowed (allowCustomOutPins) and saved. Receives the event via the onRecoveryPromptButtonPressed hook.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Clears self.flags after the node is triggered.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Creates the empty self.flags table when execution starts.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the flowgraph editor (ImGui).",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "onRecoveryPromptButtonPressed": {
+          "desc": "Hook called when a recovery prompt button is pressed; stores the identifier in self.flags for the next work.",
+          "internal": false,
+          "params": {
+            "id": {
+              "type": "any",
+              "desc": "identifier of the pressed button (flipMission, recoverMission, submitMission, restartMission or custom)"
+            }
+          }
+        },
+        "work": {
+          "desc": "Resets all outputs to false, copies the flow input to the flow output, then activates the outputs whose button identifier is in self.flags, and clears the flags.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

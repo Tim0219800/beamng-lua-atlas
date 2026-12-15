@@ -1,0 +1,117 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/types/getVariable.lua",
+  "module": "Node \"Get Variable\" (provider, hidden from the menus: created from the variable editor). Exposes a graph or project variable (\"Use Project as Source\" checkbox) on an output pin bearing its name and type. Handles renaming and type changes while keeping compatible links.",
+  "notes": [
+    "Bug: globalColor = im.ImVec4(1,0.6,0,8,0.75) has 5 arguments (\"0,8\" instead of \"0.8\"): the last one is ignored, alpha = 8.",
+    "work fails if varName is nil (no variable chosen)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "varName = nil, global = false, target = graph variables.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Scope checkbox, variable list and variable editor.",
+          "internal": true
+        },
+        "setGlobal": {
+          "desc": "Changes the scope (project/graph), the node color and removes the current pin.",
+          "params": {
+            "global": {
+              "type": "any",
+              "desc": "boolean: project variables"
+            }
+          },
+          "internal": true
+        },
+        "setVar": {
+          "desc": "Chooses the variable: recreates the output pin with the right type and redoes the compatible links.",
+          "params": {
+            "name": {
+              "type": "any",
+              "desc": "variable name"
+            }
+          },
+          "internal": true
+        },
+        "renameVariable": {
+          "desc": "Hook: updates the node and pin name if the tracked variable is renamed.",
+          "params": {
+            "source": {
+              "type": "any",
+              "desc": "variables table concerned"
+            },
+            "name": {
+              "type": "any",
+              "desc": "old name"
+            },
+            "newName": {
+              "type": "any",
+              "desc": "new name"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes target:get(varName) to the pin.",
+          "internal": false
+        },
+        "typeUpdated": {
+          "desc": "Hook: recreates the pin when the variable's type changes.",
+          "params": {
+            "source": {
+              "type": "any",
+              "desc": "variables table concerned"
+            },
+            "name": {
+              "type": "any",
+              "desc": "name"
+            },
+            "newType": {
+              "type": "any",
+              "desc": "new type"
+            }
+          },
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the node's state in the given table.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores scope and variable.",
+          "params": {
+            "nodeData": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

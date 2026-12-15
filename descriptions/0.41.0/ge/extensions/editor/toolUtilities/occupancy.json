@@ -1,0 +1,450 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/occupancy.lua",
+  "module": "Coarse 2D occupancy grid (1 m cells) shared by bridge pier clearance and vegetation clearance. Roads (groups with divPoints/binormals) and junctions are supplied to rebuild; the Rail Network posts its tracks and junctions via setRail; everything is stamped together, along with static obstacles (rivers, buildings, fences, lakes), terrain claimed by other tools (groundClaims) and a layer specific to plants (setPlantKeepOut). Each cell keeps an owner (string), or false if several share it. The queries (occupiedAt, transportAt, blocked, overhangAt...) answer \"is there something here\".",
+  "notes": [
+    "Owners (first character): 'g' road/rail, 'p' path, 'j' junction, 'b' building; suffix 'b' = bridge section of a link (a pier may stand under its own deck), suffix 't' = underground (tunnel, tunnel junction, terrain claimed for cover); rails are 'gr', 'jr'. Plants stand on what is buried, everything else avoids it.",
+    "Margins: road ribbons 0.5 m, rivers +1 m beyond the half-width, buildings +1 m, fences 0.5 m, lakes +1 m, claimed terrain 0.5 m; stabilized shoulder counted at constant width.",
+    "The queries refresh the grid on demand (freshen): it is restamped if the rail or claims revision has changed. revision() changes on each restamp.",
+    "The radius values are 0 if nil. Outside the grid, all queries answer false.",
+    "setRivers/setBuildings/setFences/setLakes each replace their list; the lists survive rebuild() so that pier remeshing keeps avoiding them.",
+    "Expected structures: rivers { pts = {{x,y},...}, halfW = n }; buildings and lakes = lists of filled {x,y} rings; fences = {x,y} polylines."
+  ],
+  "functions": {
+    "rebuild": {
+      "desc": "Restamps the grid from the roads and junctions. Remembers the inputs so that claimed terrain can be stamped later without remeshing the network.",
+      "params": {
+        "groups": {
+          "type": "table",
+          "desc": "List of groups (roads) with id, divPoints, binormals, divWidths, leftExtM, rightExtM, isEnabled."
+        },
+        "jcts": {
+          "type": "table",
+          "desc": "List of junctions."
+        },
+        "clearSegs": {
+          "type": "function|nil",
+          "desc": "clearSegs(g, kind) returns the per-segment mask of a link (false over its spans of this kind, 'bridge' or 'tunnel'), or nil if it has none. Supplied by the network that owns the spans."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "pointInPoly": {
+      "desc": "2D point-in-polygon test (ray casting, even-odd rule).",
+      "params": {
+        "px": {
+          "type": "number",
+          "desc": "x of the point."
+        },
+        "py": {
+          "type": "number",
+          "desc": "y of the point."
+        },
+        "poly": {
+          "type": "table",
+          "desc": "List of {x,y} vertices."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the point is inside."
+        }
+      ],
+      "internal": false
+    },
+    "blocked": {
+      "desc": "True if a cell of the axis-aligned footprint belongs to an owner outside the cluster. pass(owner), if provided, lets other owners through.",
+      "params": {
+        "cluster": {
+          "type": "table",
+          "desc": "Cluster (with _pierAllow cached); see railCluster."
+        },
+        "x": {
+          "type": "number",
+          "desc": "x of the center."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y of the center."
+        },
+        "halfX": {
+          "type": "number",
+          "desc": "Half-extent in x."
+        },
+        "halfY": {
+          "type": "number",
+          "desc": "Half-extent in y."
+        },
+        "pass": {
+          "type": "function|nil",
+          "desc": "pass(owner) returns true to tolerate this owner."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the footprint is blocked."
+        }
+      ],
+      "internal": false
+    },
+    "heightAt": {
+      "desc": "Height of the road (at its point closest to x, y) or of the junction stamped under this owner; nil for any other owner.",
+      "params": {
+        "owner": {
+          "type": "string",
+          "desc": "Owner string."
+        },
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Height z."
+        }
+      ],
+      "internal": false
+    },
+    "roadBetween": {
+      "desc": "True if a road or junction other than skip's (its ownerFor, deck sections included) is stamped within the radius around (x, y) at a height strictly between zLo and zHi.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Search radius in meters."
+        },
+        "zLo": {
+          "type": "number",
+          "desc": "Minimum height."
+        },
+        "zHi": {
+          "type": "number",
+          "desc": "Maximum height."
+        },
+        "skip": {
+          "type": "string|nil",
+          "desc": "Owner to ignore (as well as its b and t suffixes)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a road lies between these heights."
+        }
+      ],
+      "internal": false
+    },
+    "occupiedAt": {
+      "desc": "True if something is stamped within the radius (all owners, plant layer included) other than underground: a tree stands on the hill above a tunnel. Used for vegetation clearance.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (0 if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if occupied."
+        }
+      ],
+      "internal": false
+    },
+    "revision": {
+      "desc": "Counter that changes whenever the grid changes: a tool that keeps things off the grid compares this value instead of querying again for each point.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Grid revision."
+        }
+      ],
+      "internal": false
+    },
+    "occupiedAtExcluding": {
+      "desc": "Like occupiedAt but IGNORES the cells belonging only to ownerId (the caller's ribbon, deck and tunnel sections included). Does not take the plant layer into account.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (0 if nil)."
+        },
+        "ownerId": {
+          "type": "string|nil",
+          "desc": "Owner to ignore, see ownerFor."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something else occupies the area."
+        }
+      ],
+      "internal": false
+    },
+    "ownerFor": {
+      "desc": "Owner string of a group (\"g\" followed by its id), to pass to occupiedAtExcluding.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Group (road) with an id field."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Owner."
+        }
+      ],
+      "internal": false
+    },
+    "transportAt": {
+      "desc": "True if a TRANSPORT cell (road 'g', path 'p', junction 'j', or multi-owner cell) lies within the radius.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (0 if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if transport is present."
+        }
+      ],
+      "internal": false
+    },
+    "roadRailAt": {
+      "desc": "Like transportAt but PATHS are ignored: true only for a road or rail ribbon 'g' or a junction 'j' (or a multi-owner cell, kept as a precaution because its owners are lost).",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (0 if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a road, rail or junction is present."
+        }
+      ],
+      "internal": false
+    },
+    "overhangAt": {
+      "desc": "True if the center of a road, rail or junction cell, or a BUILT cell of the plant layer, lies within the radius: what a crown of this width would overhang or cross as it grows. A disc (not the box of roadRailAt), exact on shared cells. Blocks with no road or construction are skipped in one go, so a distant point costs a few reads whatever the radius. The filled middle of a junction marks no block, but nothing from outside reaches it without crossing the edge skin, which does mark.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Crown radius in meters."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a crown of this radius would overhang something."
+        }
+      ],
+      "internal": false
+    },
+    "setPlantKeepOut": {
+      "desc": "Source of the terrain that plants avoid in addition to the rest: get() returns `paved, built` where paved = { { ring = r, holes = { r, ... } }, ... } (a trunk cannot stand there) and built = { r, ... } (a crown cannot reach it either). rev() changes when either changes. Single source; see occupiedAt and overhangAt.",
+      "params": {
+        "get": {
+          "type": "function",
+          "desc": "Returns paved, built."
+        },
+        "rev": {
+          "type": "function",
+          "desc": "Returns the source's revision."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "buildingAt": {
+      "desc": "True if a BUILDING cell (owner 'b', stamped footprint + 1 m) lies within the radius.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (0 if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a building is present."
+        }
+      ],
+      "internal": false
+    },
+    "clearClusterCache": {
+      "desc": "Clears the set of allowed owners cached in a cluster (_pierAllow), to be called when the cluster changes.",
+      "params": {
+        "cluster": {
+          "type": "table|nil",
+          "desc": "Cluster concerned."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setRail": {
+      "desc": "Rail Network side: get() returns its tracks (read as road groups), its junction platforms ({ id, pos, lines = { { pts, halfW } } }) and the clearSegs of its tracks; rev() is incremented on each change.",
+      "params": {
+        "get": {
+          "type": "function",
+          "desc": "Provides tracks, junctions and clearSegs."
+        },
+        "rev": {
+          "type": "function",
+          "desc": "Returns the rail revision."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "railRev": {
+      "desc": "Rail revision (0 if not registered). Roads restamp the grid themselves once stabilized; rail changes are detected from this revision.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Rail revision."
+        }
+      ],
+      "internal": false
+    },
+    "railCluster": {
+      "desc": "Builds the cluster of these under which the piers of a rail bridge may stand, for blocked: the bridge sections of these tracks and these junctions.",
+      "params": {
+        "trackIds": {
+          "type": "table",
+          "desc": "Track ids."
+        },
+        "jctIds": {
+          "type": "table",
+          "desc": "Junction ids."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Cluster { _pierAllow = set of owners }."
+        }
+      ],
+      "internal": false
+    },
+    "setRivers": {
+      "desc": "Registers rivers as static obstacles (importer). Replaces the previous list; the list survives rebuild().",
+      "params": {
+        "list": {
+          "type": "table|nil",
+          "desc": "List of { pts = {{x,y},...}, halfW = n }."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setBuildings": {
+      "desc": "Registers buildings (filled polygons) as static obstacles.",
+      "params": {
+        "list": {
+          "type": "table|nil",
+          "desc": "List of {x,y} rings."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setFences": {
+      "desc": "Registers fences, walls and hedges (thin polylines) as static obstacles.",
+      "params": {
+        "list": {
+          "type": "table|nil",
+          "desc": "List of {x,y} polylines."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setLakes": {
+      "desc": "Registers lakes (filled shoreline polygons) as static obstacles.",
+      "params": {
+        "list": {
+          "type": "table|nil",
+          "desc": "List of {x,y} rings."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearStatics": {
+      "desc": "Clears all static obstacles (rivers, buildings, fences, lakes).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/input/getActionControl.lua",
+  "module": "Flowgraph node \"Get Action Control\" (repeat_instant). Gives the control (key/button) bound to an input action via core_input_bindings.getControlForAction(actionName). Output: controlName.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "work": {
+          "desc": "Writes the control bound to actionName to controlName.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

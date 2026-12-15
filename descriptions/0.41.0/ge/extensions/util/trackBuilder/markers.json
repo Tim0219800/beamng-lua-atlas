@@ -1,0 +1,344 @@
+{
+  "path": "lua/ge/extensions/util/trackBuilder/markers.lua",
+  "module": "Manages the Track Builder edit markers (bank, height, width, checkpoint, left and right walls, ceiling) and the interpolation of the values they carry along the track. Markers are TSStatic objects created and moved in the scene (canSave = false). Each marker type declares in an internal 'types' table its interpolation mode ('points', 'segments', 'both' or 'single'), its field interpolation function and its marker placement function. The module also computes the start and end caps between neighboring segments.",
+  "notes": [
+    "The interpolation functions (step, linear, pow2, pow3, pow4, smoothSlope, smootherSlope) take t in [0, 1] and return two values: the interpolated value and its derivative. smoothSlope and smootherSlope have a horizontal derivative at both ends. The interpolation names stored in the markers (b.interpolation) are the names of these functions of M.",
+    "Marker values are written into the segment's points (point.bank, point.width, point.height…) and into segment.markerInfo; segment.refreshMesh is set to true when the mesh must be regenerated.",
+    "Only the types listed in names (bank, height, width, checkpoint, leftWall, rightWall, ceilingMesh) have a marker list; the names centerMesh, leftMesh and rightMesh are commented out in names, so hideMarkers/clearMarkers/unloadAll do not handle them (hideMarkers('centerMesh') would cause an error on a nil table).",
+    "Bug: in linear/pow2/pow3/pow4, the derivative returned for t >= 1 is t, 2t, 3t, 4t instead of the derivative at 1 (1, 2, 3, 4 for t=1); the value is correct only if t is exactly 1.",
+    "Bug: in compareSimpleCaps and compareWallCeilingCaps, the 'noPoints' branches test second.startCap / first.endCap (segment fields) instead of meshInfo[nameOfField].startCap / endCap.",
+    "Bug: in interpolateOverSegments, the condition 'i ~= track' compares a number to a table (always true).",
+    "A width marker consists of two TSStatic objects (named 'widthMarker<n>' and 'widthMarker<n>b')."
+  ],
+  "fields": {
+    "names": {
+      "type": "string[]",
+      "desc": "List of handled marker types: bank, height, width, checkpoint, leftWall, rightWall, ceilingMesh."
+    }
+  },
+  "functions": {
+    "step": {
+      "desc": "Step interpolation: always returns 0 and 0 (the start value is kept).",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position in [0, 1]."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "linear": {
+      "desc": "Linear interpolation: value t, derivative 1 (0 outside [0, 1] on the left, 1 on the right).",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "pow2": {
+      "desc": "Interpolation in t².",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "pow3": {
+      "desc": "Interpolation in t³.",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "pow4": {
+      "desc": "Interpolation in t⁴.",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "smoothSlope": {
+      "desc": "Smooth interpolation (3t²-2t³): goes from 0 to 1 with a horizontal slope at 0 and at 1.",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "smootherSlope": {
+      "desc": "Even smoother interpolation (Perlin polynomial 6t⁵-15t⁴+10t³), zero slope and curvature at the ends.",
+      "params": {
+        "t": {
+          "type": "number",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value."
+        },
+        {
+          "type": "number",
+          "desc": "Derivative."
+        }
+      ],
+      "internal": false
+    },
+    "interpolate": {
+      "desc": "Interpolates the field nameOfField over the whole track according to the type's mode ('points', 'segments', 'both' or 'single'), then clears the change list for that field.",
+      "params": {
+        "nameOfField": {
+          "type": "string",
+          "desc": "Marker type (bank, height, width, leftWall…)."
+        },
+        "track": {
+          "type": "table[]",
+          "desc": "Ordered list of segments."
+        }
+      },
+      "internal": false
+    },
+    "interpolateOverPoints": {
+      "desc": "Interpolates between two successive marker values on the points of the relevant segments (only if they are in markerChanges or fresh), according to the distance traveled.",
+      "params": {
+        "nameOfField": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "track": {
+          "type": "table[]",
+          "desc": "Track segments."
+        }
+      },
+      "internal": false
+    },
+    "interpolateOverSegments": {
+      "desc": "Applies the previous marker value to each segment ('segments' mode), starting from the first segment that carries the field.",
+      "params": {
+        "nameOfField": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "track": {
+          "type": "table[]",
+          "desc": "Track segments."
+        }
+      },
+      "internal": false
+    },
+    "interpolateSingle": {
+      "desc": "For 'single' types (checkpoint), calls the segment function only for the indices registered by addMarkerChange.",
+      "params": {
+        "nameOfField": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "track": {
+          "type": "table[]",
+          "desc": "Track segments."
+        }
+      },
+      "internal": false
+    },
+    "interpolatePointsOfSegment": {
+      "desc": "Interpolates between startValue and endValue on a segment's points (fraction t = (p.length - startLength)/(endLength - startLength)) and on its markerInfo; without points, only computes markerInfo. Sets refreshMesh to true.",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Segment to update."
+        },
+        "startValue": {
+          "type": "table",
+          "desc": "Start value (with .value, .interpolation…)."
+        },
+        "endValue": {
+          "type": "table|nil",
+          "desc": "End value; nil to keep startValue."
+        },
+        "startLength": {
+          "type": "number",
+          "desc": "Cumulative length at the start."
+        },
+        "endLength": {
+          "type": "number|nil",
+          "desc": "Cumulative length at the end."
+        },
+        "nameOfField": {
+          "type": "string",
+          "desc": "Marker type."
+        }
+      },
+      "internal": false
+    },
+    "interpolateField": {
+      "desc": "Delegates to the type-specific interpolation function (for example interpolateBank, interpolateWidth) to write the interpolated value into point.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "t": {
+          "type": "number",
+          "desc": "Fraction in [0, 1]."
+        },
+        "a": {
+          "type": "table",
+          "desc": "Start value."
+        },
+        "b": {
+          "type": "table",
+          "desc": "End value."
+        },
+        "point": {
+          "type": "table",
+          "desc": "Point or markerInfo to write to."
+        },
+        "length": {
+          "type": "number",
+          "desc": "Length of the interval."
+        }
+      },
+      "internal": false
+    },
+    "caps": {
+      "desc": "Computes the start and end caps between consecutive segments for centerMesh, leftMesh, rightMesh (if the values differ), and for leftWall, rightWall, ceilingMesh (if the active state differs). Segment 1 is skipped; if closed is true, the last segment is compared to the second.",
+      "params": {
+        "segments": {
+          "type": "table[]",
+          "desc": "Track segments."
+        },
+        "closed": {
+          "type": "boolean|nil",
+          "desc": "Closed-loop track."
+        }
+      },
+      "internal": false
+    },
+    "transformMarkers": {
+      "desc": "Creates, deletes and repositions the marker objects of the given type for the track's nodes; has no effect if the type has no transformMarkers function.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "allNodes": {
+          "type": "table[]",
+          "desc": "All the nodes/segments of the track."
+        }
+      },
+      "internal": false
+    },
+    "hideMarkers": {
+      "desc": "Hides the markers of the given type by setting their scale to 0.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Marker type present in names."
+        }
+      },
+      "internal": false
+    },
+    "clearMarkers": {
+      "desc": "Removes the markers of the given type from the scene.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Marker type present in names."
+        }
+      },
+      "internal": false
+    },
+    "addMarkerChange": {
+      "desc": "Notes that the segment at index index has a modified marker for the field name; interpolate then recomputes only the affected zones.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "index": {
+          "type": "integer",
+          "desc": "Index of the segment in the track."
+        }
+      },
+      "internal": false
+    },
+    "unloadAll": {
+      "desc": "Forgets all marker lists (reset to {}) without deleting the objects from the scene; use after a scene cleanup.",
+      "params": {},
+      "internal": false
+    }
+  }
+}

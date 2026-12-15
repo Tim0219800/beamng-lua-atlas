@@ -1,0 +1,61 @@
+{
+  "path": "lua/ge/extensions/ui/router/managers/breadcrumbManager.lua",
+  "module": "Builds a route's breadcrumb for the router. For a non-global route, it optionally adds a module decorator at the head, then one crumb per node of the route chain (label, abstract, isMinorRoute, routeName, params). Titles can be static (string or non-dynamic table) or dynamic (source function called with the parameters, with fallback value).",
+  "notes": [
+    "A dynamic title: {mode=\"dynamic\", source=<function reference>, paramKey?, fallback?}. If paramKey is set, only params[paramKey] is passed to the source, otherwise the whole params table. A nil or empty value gives fallback.",
+    "The decorator: the one provided, otherwise (if visible) the module's configuration via ui_router_routeManager.getModuleDecorator, in dynamic mode (source called with params, fallback config.fallback) or static ({label}). It is added as the first crumb with decorator=true and routeName=nil.",
+    "A route with global = true has no crumb."
+  ],
+  "functions": {
+    "buildBreadcrumbs": {
+      "desc": "Builds the list of crumbs for a route: optional decorator then one crumb per node returned by ui_router_routeManager.getRouteNodes(routename).",
+      "params": {
+        "routename": {
+          "type": "string",
+          "desc": "Base route name."
+        },
+        "route": {
+          "type": "table",
+          "desc": "Route configuration (route.global disables the breadcrumb)."
+        },
+        "params": {
+          "type": "table|nil",
+          "desc": "Route parameters (used for dynamic titles)."
+        },
+        "decorator": {
+          "type": "any|nil",
+          "desc": "Already resolved decorator (otherwise computed if the decorator is visible)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Crumbs {label, abstract, isMinorRoute, routeName, params}; the decorator is {label, routeName=nil, decorator=true}."
+        }
+      ],
+      "internal": false
+    },
+    "setDecoratorVisible": {
+      "desc": "Shows or hides the decorator in the breadcrumb (delegates to NavigationState.setDecoratorVisible).",
+      "params": {
+        "visible": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isDecoratorVisible": {
+      "desc": "Indicates whether the decorator is visible (NavigationState.isDecoratorVisible).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

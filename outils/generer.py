@@ -403,12 +403,17 @@ def cpp_section(rt, usage, vlabel):
          T("Relevé en jeu par le mod `tim19_atlas` (métatables luaBinding) et complété par les appels trouvés dans le Lua du jeu."),
          T("Les paramètres des fonctions C++ ne sont pas visibles depuis le Lua : les stubs les déclarent en `...`."),
          T("Accès : `objet:methode(...)` pour une instance (`obj`, `be`, un objet de la scène), `Module.fonction(...)` pour un module."), ""]
+    old = sorted({str(d["version"]) for d in rt.values() if d and d.get("version") and not vlabel.startswith(re.sub(r"\.0$", "", str(d["version"])))})
+    if old:  # relevé repris d'une version précédente
+        C += [(f"> ⚠ **The in-game scan has not been redone for this version: the C++ data below was collected in {old[0]}.** Additions or removals since then are not shown." if LANG == "en" else
+               f"> ⚠ **Le relevé en jeu n'a pas encore été refait pour cette version : les données C++ ci-dessous viennent de la {old[0]}.** Les ajouts ou retraits depuis ne sont pas visibles."), ""]
     stubs = {}
     ID = r"[A-Za-z_]\w*"
     PAR = "---@param ... any\n---@return any\n"
     for vm in ("ge", "vehicle"):
         L = ["---@meta", f"-- tim19Atlas: C++ objects exposed to Lua ({vm} VM), BeamNG.drive {vlabel}. Do not edit.",
-             "-- Collected from the running game by the tim19_atlas mod. Contributor: Tim0219800 (tim19Atlas). See LICENSE.", ""]
+             "-- Collected from the running game by the tim19_atlas mod. Contributor: Tim0219800 (tim19Atlas). See LICENSE.",
+             *([f"-- WARNING: C++ data collected in BeamNG.drive {old[0]}, not yet rescanned for this version."] if old else []), ""]
         d = rt.get(vm)
         C += [f"## {VM_LABEL[vm]}", ""]
         uses = {recv.rstrip(":."): meths for (uvm, recv), meths in usage.items() if uvm == vm}

@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/missionControlHint.lua",
+  "module": "Flowgraph node \"Mission Control Hints\" (category repeat_instant, author BeamNG, duration): displays control hints (shift gear, clutch, horn, etc.) in the Mission Controls HUD app (ui_apps_missionControls). Input \"reset\" (pulse that clears everything). For each hint i (\"Hint Count\"): \"action_i\" (input action with templates shiftUp, shiftDown, clutch, throttle, brake, parkingbrake, horn), \"uiEvent_i\" (UI navigation event, hidden), \"label_i\" (text or translation key).",
+  "notes": [
+    "Without an action or uiEvent, the hint is cleared (category flowgraph_<id>_<i>)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_onDeserialized": {
+          "desc": "Restores count.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves count.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "\"Hint Count\" field.",
+          "internal": true
+        },
+        "init": {
+          "desc": "count = 1.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Creates the pins and loads the ui_apps_missionControls extension.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adjusts the number of pin trios (action, uiEvent, label).",
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "Old number of elements."
+            },
+            "new": {
+              "type": "integer",
+              "desc": "New number of elements."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Loads the extension if needed, clears if reset, otherwise sends or clears each hint via setControl.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

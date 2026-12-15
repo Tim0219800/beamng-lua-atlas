@@ -1,0 +1,82 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/customLua.lua",
+  "module": "Node \"Custom Lua\" (category repeat_instant, color debug). Lets you write Lua code directly in the flowgraph editor, with custom input/output pins (saved). Four code blocks: work (every frame if an input flow is active), _executionStarted, _executionStopped and onPreRender. The code is compiled with load in a restricted environment (buildBaseEnv) and run under pcall; errors are logged on the node. The editor allows naming the node and saving it to a library (preference flowgraph.general.customLuaNodes).",
+  "notes": [
+    "The code is executed without a useful argument: pcall receives debug.traceback as the chunk's argument.",
+    "The environment exposes require, dofile, loadfile, load, io and os: the code is not sandboxed.",
+    "The error log tag in exec contains a stray quote: 'Custom Lua Node: \" .. code'."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Creates the four empty code blocks and allows custom input and output pins (savePins=true).",
+          "internal": true
+        },
+        "compile": {
+          "desc": "Compiles the given code block with the base environment; stores the error message in self.status, otherwise the function in self.compiled (nop on error).",
+          "params": {
+            "code": {
+              "type": "string",
+              "desc": "Block name: work, _executionStarted, _executionStopped or onPreRender."
+            }
+          },
+          "internal": false
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the editor: loading from the library, name, save button, and a multiline field per block with a compile error indicator. Returns the description of the change or false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Compiles the four blocks then runs _executionStarted.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Runs _executionStopped then releases the environment.",
+          "internal": true
+        },
+        "onPreRender": {
+          "desc": "Runs the onPreRender block (before rendering).",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real-time delta."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated time delta."
+            }
+          },
+          "internal": true
+        },
+        "exec": {
+          "desc": "Runs the compiled block under pcall; on error, logs, marks the node as in error and adds an event to the manager.",
+          "params": {
+            "code": {
+              "type": "string",
+              "desc": "Block name."
+            }
+          },
+          "internal": false
+        },
+        "work": {
+          "desc": "Runs the work block.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores name and code then recompiles.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves name and code.",
+          "internal": true
+        },
+        "buildBaseEnv": {
+          "desc": "Builds (once) and returns the environment table of the user code: self, map, be, FS, scenetree, extensions, vec3/quat, JSON and math tools, all loaded extensions, etc. Also provides refreshExtensions, loadExtension, unloadExtension, log (also logs to the manager).",
+          "internal": false
+        }
+      }
+    }
+  }
+}

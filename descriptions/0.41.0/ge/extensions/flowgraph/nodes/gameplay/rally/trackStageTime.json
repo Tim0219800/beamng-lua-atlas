@@ -1,0 +1,34 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/trackStageTime.lua",
+  "module": "Flowgraph node \"Rally Track Stage Time\" (category repeat, timer icon, tag rally). Every frame, emits the onRallyDataUpdated hook with {activeState = stageActive} to signal to the rally system that the stage is active. Copies flow to the output.",
+  "notes": [
+    "Despite its name, the node measures no time: stageTime = os.clockhp() is computed but never used."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Empty.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Emits onRallyDataUpdated (stageActive) and copies the flow.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

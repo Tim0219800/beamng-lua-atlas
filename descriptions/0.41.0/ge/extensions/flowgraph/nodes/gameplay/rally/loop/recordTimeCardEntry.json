@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/loop/recordTimeCardEntry.lua",
+  "module": "Flowgraph node \"Rally Loop Record Time Card Entry\" (category once_instant, tag rally). Records a time card entry in the rally loop: rm:recordTimeCardEntry(name, time). Inputs: name (string) and time (number).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls rm:recordTimeCardEntry with the name and time pins.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

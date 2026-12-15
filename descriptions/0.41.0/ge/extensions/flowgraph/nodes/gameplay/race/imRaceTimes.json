@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/race/imRaceTimes.lua",
+  "module": "Flowgraph node \"im Race Times\" (category repeat_instant, tag scenario). Draws in imgui the race times of a vehicle by calling race:inDrawTimes(vehId, im, detailed) on the received raceData object. Inputs: raceData ('raceData' table) and vehId (number). If the function returns true (click in the UI), the data.detailed option is toggled.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes data.detailed to false.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Empty: no drawing in the node body.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Style."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "If raceData is present, draws the vehicle's times and toggles detailed mode when inDrawTimes returns true.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecals/layerTypes/brushStroke.lua",
+  "module": "\"Brush Stroke\" layer type of the Dynamic Decals tool: a virtual brush stroke that places a decal every frame during movement and interpolates decals between frames. It shares the properties of a decal layer. This module provides the \"Brush Stroke Properties\" section (number of interpolation steps, order 1070), the inspector GUI of the brushStroke type (uid, name, enabled, color, scale, rotation, alpha mask, SDF, textures, dataPoints, etc.) and the documentation pages (Brush Stroke Layers, Properties).",
+  "notes": [
+    "In the inspector, the data points (dataPoints) are drawn in the 3D world with debugDrawer:drawSphere and drawTextAdvanced (point index), size/color according to the preferences `dynamicDecalsTool.general.dataPointSphereSize` / `dataPointSphereColor`.",
+    "The \"Properties\" page lists api.properties[\"Brush Stroke Layer\"] and a \"Highlight\" button opens the \"Decal Properties\" section and highlights the matching widget."
+  ],
+  "functions": {
+    "registerEditorPreferences": {
+      "desc": "Declares no preference (body commented out).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "editorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes. Does nothing here.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setup": {
+      "desc": "Called by the tool: gets the related modules, registers the \"Brush Stroke Properties\" section, the inspector GUI of the brushStroke type and the documentation pages.",
+      "params": {
+        "tool_in": {
+          "type": "table",
+          "desc": "Reference to the editor_dynamicDecalsTool tool."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

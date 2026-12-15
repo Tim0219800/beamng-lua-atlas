@@ -1,0 +1,84 @@
+{
+  "path": "lua/ge/extensions/editor/camPathEditor.lua",
+  "module": "Camera path editor of the World Editor (\"Path Camera Tool\" window, \"Edit Camera Paths\" edit mode). It edits the paths managed by core_paths: each path is a list of markers {pos, rot, time, fov, positionSmooth, trackPosition, trackOffset, bullettime, cut, movingStart, movingEnd...} sorted by time. You can create/load/save/delete a path, add markers (Shift + left click in edit mode, or \"+ Add Marker\" at the camera position), adjust timings (Even Speed, Set Duration, Reverse, Relax Timings, Auto-smooth), orient the camera FPV-style (bank/aim), preview, link the path to a replay (core_replay) and play it (core_paths.playPath), optionally closing the editor. It draws the paths (splines, camera frustums, marker spheres) and framing overlays (rule of thirds, 16:9, 9:16). Depends on core_camera.",
+  "usage": "extensions.load('editor_camPathEditor')\n-- select an existing path in the editor:\neditor_camPathEditor.selectPath(core_paths.getPaths()[1])",
+  "notes": [
+    "Bug: the module assigns M.onExtensionLoaded = onExtensionLoaded, but no local variable onExtensionLoaded is defined: the field is nil (nonexistent hook, no effect).",
+    "onUpdate is empty (\"currently unused but kept for future functionality\").",
+    "Vehicle tracking offset: X (right/left), Y (forward/back), Z (up/down) sliders from -5 to +5 m, shown when a marker follows the player vehicle (trackPosition). getTrackingOffset() returns it to core/cameraModes/path.lua, which uses it when no marker has its own trackOffset.",
+    "Each marker added by addMarker has: time = time of the last marker + 2 s (or the replay position if \"Use with Replay\" is checked), positionSmooth = 0.5, bullettime = 1, movingStart = movingEnd = true, fov of the current camera, trackPosition copied from the previous marker. If the replay time is identical to that of the last marker, the latter becomes cut = true.",
+    "Marker sorting: by time; at equal time, a \"cut\" marker comes first (sortMarkers). The index of the selected marker is recomputed after each sort (setDirty).",
+    "Relax Timings (factor 0.5) brings the interior times closer to a distribution proportional to distances; Even Speed distributes the times for a constant speed, ignoring \"cut\" segments; Auto-smooth combines heading smoothing, constant speed, angular speed limit and enables movingStart/movingEnd on all markers.",
+    "The render preview in a dedicated window (\"cameraPathPreviewWindow\") is registered but its content is commented out in onEditorGui.",
+    "Resolution of the splines drawn according to distance: 0.1 / 0.2 / 0.25 / 0.5 m; drawing limited to a 600 m radius (drawDistance).",
+    "The M.currentPath field contains the path currently being edited (nil if none)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'core_camera'}: extensions loaded before this one."
+    },
+    "currentPath": {
+      "type": "table|nil",
+      "desc": "Currently selected camera path (core_paths object), updated by selectPath."
+    },
+    "onExtensionLoaded": {
+      "type": "nil",
+      "desc": "Reference to a local variable that is never defined: is nil (see notes)."
+    }
+  },
+  "functions": {
+    "selectPath": {
+      "desc": "Selects a camera path: updates M.currentPath, deselects the marker, and loads the associated replay (path.replay) if it exists and differs from the loaded replay; otherwise stops the current replay.",
+      "params": {
+        "path": {
+          "type": "table|nil",
+          "desc": "core_paths path, or nil to deselect"
+        }
+      }
+    },
+    "getTrackingOffset": {
+      "desc": "Provides core/cameraModes/path with the vehicle tracking offset set in the editor.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{x = right/left, y = forward/back, z = up/down} in meters, or nil if all three values are 0"
+        }
+      ]
+    },
+    "onEditorGui": {
+      "desc": "Draws the \"Path Camera Tool\" window (File menu: New, Load, Save, Delete, Render Options; path choice, replay, marker list and properties, timing tools, FOV, tracking, Play, Play (Close Editor) and Stop buttons) and the camera paths in the world. Called every frame by the editor.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Registers the camPathEditMode edit mode (icon, actionMap \"CamPathEditor\", shortcut Shift + left click = \"Add new marker\") and the \"pathCameraTool\" (200x400) and \"cameraPathPreviewWindow\" (600x400) windows.",
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Called before rendering: if the editor is active in \"Edit Camera Paths\" mode, stores the window aspect ratio and draws the framing overlay.",
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook, currently empty.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta"
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta"
+        }
+      },
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Called at the start of a level/mission: deselects the current path (selectPath(nil)).",
+      "internal": true
+    }
+  }
+}

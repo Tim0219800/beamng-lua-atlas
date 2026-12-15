@@ -1,0 +1,134 @@
+{
+  "path": "lua/ge/extensions/editor/objectTool.lua",
+  "module": "Main edit mode of the World Editor, \"Manipulate Object(s)\" (editor.editModes.objectSelect, pencil icon). It handles object selection (click, rectangle, hover), the axis gizmo (move, rotate, scale, local/world alignment, snapping, Shift drag-duplicate, surface alignment with Ctrl+Alt), the drawn bounding boxes (orange, red if locked; for a vehicle, the sphere and axes of the reference node), copy/paste/duplicate/delete with undo (editor.history), as well as the registration of the \"gizmos\" (general, brush, object icons) and \"snapping\" (general, terrain, grid) preferences. It also adds \"Move Selection At Camera\" and \"Align Objects Individually To The Grid\" to the scene tree menu. At initialization it registers functions on the global editor table (see class \"editor\").",
+  "usage": "-- functions added to `editor` by this module\neditor.selectObjectById(id)\neditor.duplicateSelectionAtCamera() -- copies the selection 10 m in front of the camera\neditor.moveSelectionAtCamera()      -- moves the selection 10 m in front of the camera",
+  "notes": [
+    "onCut is a stub: it checks the selection then does nothing (TODO in the code); cut is therefore not implemented.",
+    "The internal clipboard (copyObjectsArray) belongs to the module and is not the system clipboard (TODO in the code).",
+    "The copy/paste/duplicate/delete shortcuts only work if the 3D view has focus (editor.isViewportFocused()). Locked objects are not deleted (\"Some locked objects were not deleted!\" notification).",
+    "The functions drawSelectionBBox, drawSelectedObjectBBox, updateObjectSelectionAxisGizmo, duplicateSelectionAtCamera, duplicateSceneObjects and moveSelectionAtCamera are exposed via the editor table (registerApi), not via the module M.",
+    "onEditorInspectorFieldChanged: when the startTime field of a TimeOfDay object changes, the current time (core_environment) is set to startTime.",
+    "Each edit mode remembers the gizmo state (plane, grid, flag profiles, alignment, mode) when deactivated and restores it when activated."
+  ],
+  "functions": {
+    "onEditorInitialized": {
+      "desc": "Hook called at editor initialization: creates editor.editModes.objectSelect (action map ObjectTool, shortcuts for copy, paste, duplicate, delete), registers the API on editor, applies the default local alignment if the preference is active and adds two entries to the scene tree context menu.",
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Preferences registration hook: creates the gizmos and snapping categories and their preferences (selection highlight, object icons, colors, gizmo sizes, grid, etc.).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "internal": true
+    },
+    "onEditorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes: forwards the gizmos.* settings (object icons, colors, scales, fine snapping, etc.) to worldEditorCppApi.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path, e.g. \"gizmos.general.drawObjectIcons\"."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "internal": true
+    },
+    "onEditorAxisGizmoAligmentChanged": {
+      "desc": "Hook called when the gizmo alignment changes (name with a typo in the game: \"Aligment\"). If the current edit mode is \"Manipulate Object(s)\", repositions the gizmo on the selection.",
+      "internal": true
+    },
+    "onEditorInspectorFieldChanged": {
+      "desc": "Hook called when an inspector field is modified. Only handles the startTime field of a TimeOfDay.",
+      "params": {
+        "selectedIds": {
+          "type": "integer[]",
+          "desc": "Ids of the selected objects; only the first is examined."
+        },
+        "fieldName": {
+          "type": "string",
+          "desc": "Name of the modified field."
+        },
+        "fieldValue": {
+          "type": "any",
+          "desc": "New value (unused)."
+        },
+        "arrayIndex": {
+          "type": "integer|nil",
+          "desc": "Index in an array field (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onEditorEditModeActivated": {
+      "desc": "Hook called when an edit mode is activated: restores the gizmo state (editMode.axisGizmoRestoreState) remembered at its last deactivation.",
+      "params": {
+        "editMode": {
+          "type": "table",
+          "desc": "Edit mode activated."
+        }
+      },
+      "internal": true
+    },
+    "onEditorEditModeDeactivated": {
+      "desc": "Hook called when an edit mode is deactivated: remembers the gizmo state in editMode.axisGizmoRestoreState.",
+      "params": {
+        "editMode": {
+          "type": "table",
+          "desc": "Edit mode deactivated."
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Not a class: functions that this module adds to the global editor table during onEditorInitialized (registerApi).",
+      "functions": {
+        "drawSelectionBBox": {
+          "desc": "Draws with debugDrawer:drawLineInstance the 12 edges of a unit box transformed by the given matrix.",
+          "params": {
+            "objMat": {
+              "type": "MatrixF",
+              "desc": "Transform matrix (position, rotation, scale of the box)."
+            },
+            "color": {
+              "type": "ColorF",
+              "desc": "Line color."
+            }
+          }
+        },
+        "drawSelectedObjectBBox": {
+          "desc": "Draws the bounding box of a scene object (ignores objects without getTransform). For a BeamNGVehicle, instead draws a magenta sphere and three cylinders (red, blue, green axes) at the reference node, whose size follows the camera distance unless gizmos.general.fixedRefnodeVisualization is active.",
+          "params": {
+            "obj": {
+              "type": "userdata",
+              "desc": "Scene object (SimObject)."
+            },
+            "color": {
+              "type": "ColorF",
+              "desc": "Box color (unused for a vehicle)."
+            }
+          }
+        },
+        "updateObjectSelectionAxisGizmo": {
+          "desc": "Places the axis gizmo on the object selection: orientation of the last object in local mode, position of the last object, of the selection box center or of the centroid depending on the preferences (snapping and gizmos.general.useObjectBoxCenter)."
+        },
+        "duplicateSelectionAtCamera": {
+          "desc": "Creates, with possible undo (action \"DuplicateObjectsAtCamera\"), a copy of the selection moved so the gizmo ends up 10 m in front of the camera."
+        },
+        "moveSelectionAtCamera": {
+          "desc": "Moves the selection (outside SimGroup) 10 m in front of the camera, with possible undo (action \"MoveSelectionAtCamera\")."
+        },
+        "duplicateSceneObjects": {
+          "desc": "Duplicates the selection: if the left mouse button is held down, immediately pastes a copy of the manipulable objects and switches to drag-duplicate; otherwise records an undoable \"DuplicateObjects\" action."
+        }
+      }
+    }
+  }
+}

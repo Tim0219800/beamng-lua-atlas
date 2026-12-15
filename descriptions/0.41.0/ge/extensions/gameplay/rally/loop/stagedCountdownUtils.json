@@ -1,0 +1,235 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/loop/stagedCountdownUtils.lua",
+  "module": "Functions common to the stage start countdown (flowgraph node and test simulation): reading the environment's wall clock, countdown settings according to the rallyVisualPacenotes/rallyAudioPacenotes options, computing a countdown aligned on the next minute, freezing/unfreezing the vehicle, debug drawing of the start plane and ImGui status display in the node.",
+  "notes": [
+    "Wall clock: ((tod.time + 0.5) % 1) * 86400 seconds; tod.time = 0 corresponds to noon.",
+    "getStageCountdownSettings: the defaultMaxAnnounced parameter is ignored; maxAnnounced receives defaultDuration.",
+    "In the debug plane, the Y axis is the normal: +Y is \"back\" (behind the line) and -Y \"front\"."
+  ],
+  "functions": {
+    "getEnvironmentWallClockSecs": {
+      "desc": "Current wall-clock time of the environment, in seconds since midnight.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds (0 if core_environment or the time is unavailable)."
+        }
+      ]
+    },
+    "getStageCountdownSettings": {
+      "desc": "Builds the countdown settings table: duration, maxAnnounced, showVisualCountdown (rallyVisualPacenotes setting or nil), playSoundEffects (true if rallyAudioPacenotes is disabled), playVoiceCountdown (rallyAudioPacenotes setting).",
+      "params": {
+        "defaultDuration": {
+          "type": "number",
+          "desc": "Countdown duration in seconds."
+        },
+        "defaultMaxAnnounced": {
+          "type": "number",
+          "desc": "Unused (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{duration, maxAnnounced, showVisualCountdown, playSoundEffects, playVoiceCountdown}."
+        }
+      ]
+    },
+    "calculateImmediateMinuteCountdown": {
+      "desc": "Prepares a countdown that ends at the next full minute of the wall clock (launch window = duration + 1 s).",
+      "params": {
+        "duration": {
+          "type": "number",
+          "desc": "Countdown duration in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{environmentStartTimeSecs, epochTime = 0, scheduledEventTime, targetStartTime = 1, timer}."
+        }
+      ]
+    },
+    "getWallClockTime": {
+      "desc": "Wall-clock time = (environmentStartTimeSecs + epochTime) modulo 86400.",
+      "params": {
+        "environmentStartTimeSecs": {
+          "type": "number|nil",
+          "desc": "Start time, 0 if nil."
+        },
+        "epochTime": {
+          "type": "number|nil",
+          "desc": "Elapsed seconds, 0 if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds since midnight."
+        }
+      ]
+    },
+    "buildRallyClockData": {
+      "desc": "Clock data for the UI: wallClockSecs, wallClockTime (24 h text via rallyUtil.formatTime24Hour) and three skip flags set to false.",
+      "params": {
+        "wallClockSecs": {
+          "type": "number",
+          "desc": "Wall-clock time in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{wallClockSecs, wallClockTime, canSkipTimeControls, isTimeControlSkipAvailable, canSkipCountdown}."
+        }
+      ]
+    },
+    "drawDebugPlane": {
+      "desc": "Draws a purple plane (two triangles 10 m wide) with a sphere at the origin point; with normals, adds the \"back\" (green) and \"front\" (red) axes.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Plane position."
+        },
+        "rot": {
+          "type": "quat",
+          "desc": "Plane orientation."
+        },
+        "normals": {
+          "type": "boolean|nil",
+          "desc": "true to draw the normals."
+        }
+      }
+    },
+    "drawVehicleToPlaneDebug": {
+      "desc": "Draws the vehicle's projection onto the plane, a line and the signed distance (\"past\" orange if the vehicle has crossed the line, \"before\" green otherwise). The vec3 passed as parameters serve as buffers to avoid allocations.",
+      "params": {
+        "vehPos": {
+          "type": "vec3",
+          "desc": "Vehicle position."
+        },
+        "planePos": {
+          "type": "vec3",
+          "desc": "Plane position."
+        },
+        "rot": {
+          "type": "quat",
+          "desc": "Plane orientation."
+        },
+        "tmpPlaneNormal": {
+          "type": "vec3",
+          "desc": "Reusable buffer."
+        },
+        "tmpToVehicle": {
+          "type": "vec3",
+          "desc": "Reusable buffer."
+        },
+        "tmpClosestPoint": {
+          "type": "vec3",
+          "desc": "Reusable buffer."
+        },
+        "tmpMidPoint": {
+          "type": "vec3",
+          "desc": "Reusable buffer."
+        }
+      }
+    },
+    "drawDebugVehiclePoint": {
+      "desc": "Draws a small sphere at the vehicle: green if inside, red otherwise.",
+      "params": {
+        "vehPos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Vehicle in the zone."
+        }
+      }
+    },
+    "freezeVehicle": {
+      "desc": "Freezes the vehicle ('setFreeze' action true via core_vehicleBridge) during the staging phase.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        },
+        "logTag": {
+          "type": "string",
+          "desc": "Log label."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle was found."
+        }
+      ]
+    },
+    "unfreezeVehicle": {
+      "desc": "Unfreezes the vehicle ('setFreeze' action false).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        },
+        "logTag": {
+          "type": "string",
+          "desc": "Log label."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle was found."
+        }
+      ]
+    },
+    "drawMiddleInfo": {
+      "desc": "Displays in the node (drawMiddle, ImGui): TEST MODE indicator, clock, epoch, event time, remaining time, staging check, state, reschedulings, and zone/staged. Does nothing if nodeData.useImgui is false.",
+      "params": {
+        "im": {
+          "type": "table",
+          "desc": "ui_imgui."
+        },
+        "nodeData": {
+          "type": "table",
+          "desc": "Node data (useImgui, test, wallClockSecs, currentEpochTime, scheduledEventTime, stagingCheckTime, state, rescheduleCount, maxReschedules, inZone, staged...)."
+        },
+        "formatTimeFromSeconds": {
+          "type": "function",
+          "desc": "Function seconds -> text."
+        }
+      }
+    },
+    "drawMiddleProgress": {
+      "desc": "Node progress bar: \"Running\" with (duration - timer)/duration, \"Done\" (full) if finished, \"Waiting\" (empty) otherwise.",
+      "params": {
+        "im": {
+          "type": "table",
+          "desc": "ui_imgui."
+        },
+        "state": {
+          "type": "any",
+          "desc": "Current state of the node."
+        },
+        "duration": {
+          "type": "number",
+          "desc": "Total duration in seconds."
+        },
+        "timer": {
+          "type": "number",
+          "desc": "Remaining time in seconds."
+        },
+        "STATE_COUNTDOWN_RUNNING": {
+          "type": "any",
+          "desc": "\"Running\" state value."
+        },
+        "STATE_FINISHED": {
+          "type": "any",
+          "desc": "\"Finished\" state value."
+        }
+      }
+    }
+  }
+}

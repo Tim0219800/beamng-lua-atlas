@@ -1,0 +1,92 @@
+{
+  "path": "lua/ge/extensions/career/modules/spawnPoints.lua",
+  "module": "Discovery of a level's spawn points in career. Every second, if the player is driving an inventory vehicle, it tests the distance to undiscovered points (threshold 75 m); on discovery it adds a logbook entry (career_modules_logbook.spawnPointUnlocked), emits the onSpawnPointUnlocked(spawnPoint) hook and clears gameplay_rawPois. The state is saved in <save>/career/spawnPoints.json.",
+  "notes": [
+    "Data: table level -> spawn point object name -> true.",
+    "The file is ignored (empty table) if the info.json version is < 42.",
+    "No check is made during the tutorial.",
+    "getSpawnPointTranslation is defined but never used."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_career."
+    }
+  },
+  "functions": {
+    "getUnlockedSpawnpointsData": {
+      "desc": "Returns the table of discovered points, per level.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table<string, boolean>>",
+          "desc": "level -> point name -> true."
+        }
+      ],
+      "internal": false
+    },
+    "isSpawnPointDiscovered": {
+      "desc": "Indicates whether a spawn point is discovered (creates the level entry if needed).",
+      "params": {
+        "level": {
+          "type": "string",
+          "desc": "Level identifier."
+        },
+        "spawnPointName": {
+          "type": "string",
+          "desc": "Point object name (objectname)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if discovered, nil otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: every second (accumulated dtReal), looks for an undiscovered point within 75 m of the player vehicle and unlocks it.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Elapsed real time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time (s), unused."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time (s), unused."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook: loads the discovered points if the career is already active (returns false otherwise).",
+      "params": {},
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: loads the discovered points when the career becomes active.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "Nothing if false."
+        }
+      },
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes spawnPoints.json to <save>/career/.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,1044 @@
+{
+  "path": "lua/ge/extensions/core/trafficSignals.lua",
+  "module": "GE extension `core_trafficSignals` (Traffic Signals V2): simulates the traffic lights, stop signs and other signals of a level. Three object types: SignalInstance (a signal placed in the world with position, direction, controller and sequence), SignalController (signal type and list of states with durations: traffic light, stop...) and SignalSequence (phases chaining controllers, shared by the instances of an intersection). Loads signals.json and signalControllerDefinitions.json from the level folder, updates the lights of the linked TSStatic objects (dynamic fields signalInstance, instanceColor*), publishes the state to vehicles (mailbox 'trafficSignalUpdates') and through the onTrafficSignalUpdate hook.",
+  "usage": "-- State of the first signal\nlocal s = core_trafficSignals.getSignals()[1]\nlocal stateName, stateData = s:getState()   -- e.g. 'greenTrafficLight'\n-- Force a sequence to step 2 without the timer interfering\nlocal seq = s:getSequence()\nseq:enableTimer(false)\nseq:setStep(2)\n-- Nearest upstream signal of a vehicle\nlocal best = core_trafficSignals.getBestSignal(veh:getPosition(), veh:getDirectionVector())",
+  "notes": [
+    "Lifecycle: onClientStartMission -> loadSignals(); the system is only actually started (runSignals) by onNavgraphReloaded, when the road graph is ready (or immediately with autoRun=true). onClientEndMission -> resetSignals().",
+    "The module time (`timer`, read by getTimer) advances by dtSim on each onUpdate (or real dt if M.useDtReal). Step changes are scheduled in a priority queue (minheap) sorted by time.",
+    "Each state change is published to vehicles as a table {n1, n2, internalIndex, action} (action: 1 alert, 2 stop, 3 briefStop, 4 yield, 5 slow, 0 otherwise) sent in the 'trafficSignalUpdates' mailbox, and to GE Lua via extensions.hook('onTrafficSignalUpdate', results) where results[instanceName] = {state, linkedObjects, stateAction, lightColors, lightStates}.",
+    "Controller definitions come from settings/trafficSignals.json (keys states and types) merged with those of the level; signalActions and signalColors (debug ColorF) are added by the code.",
+    "BUG: setTimer(nil) calls resetTimer() (timer = 0) then executes `timer = val`, which sets timer back to nil; subsequent additions in onUpdate then cause an error.",
+    "Actual signatures differ from the automatic list: SignalController:autoSetTimings(speedMetresPerSecond, intersectionLength, isPermissive) ; SignalInstance:isVehAfterSignal(vehId, maxDist, minDot) ; SignalInstance:getStateAfterTime(seconds, isAbsolute) ; SignalInstance:createSignalObject(shapeFile, pos, rot) ; SignalInstance:setup(pos, dir, controllerId, sequenceId) ; SignalInstance:setStrictState(stateIdx) ; SignalInstance:getVehPlacement(vehId) ; SignalSequence:setStrictState(ctrlName, stateIdx) ; SignalSequence:createPhase(phase, idx) ; SignalSequence:deletePhase(idx) ; SignalSequence:setStep(index) ; SignalSequence:setPhase(index) ; SignalSequence:setActive(val) ; SignalSequence:enableTimer(val) ; SignalController:applyDefinition(key) ; SignalInstance:setActive(val) ; SignalInstance:setLights(lightsArray) ; SignalInstance:setController(id) ; SignalInstance:setSequence(id) ; SignalInstance:setAuxiliaryData().",
+    "The `isPermissive` parameter of autoSetTimings is accepted but not used in the code (the formulas already assume the permissive yellow rule).",
+    "The module functions named newSignal/getSignals/getSignalByName are internally newInstance/getInstances/getInstanceByName; do not look for these internal names. The getSignalsDict field equals `nop` (global empty game function): it never returns anything. The \"undefined nop reference\" warning is a false alarm.",
+    "SignalSequence:calcDuration(controllersRef) is called with an optional argument (used by the editor). SignalInstance:drawDebug(isEditMode, isSelected, showText, capColor, cylinderScl, arrowScl) draws via debugDrawer; onUpdate calls it when M.debugLevel > 0 for signals within 300 m of the camera (level 2: texts and arrows)."
+  ],
+  "fields": {
+    "useDtReal": {
+      "type": "boolean",
+      "desc": "false by default; if true, the timer advances with real time (dt) instead of simulation time (dtSim), so even while paused."
+    },
+    "debugLevel": {
+      "type": "number",
+      "desc": "0 = no debug drawing; 1 = simple drawing; 2 = with texts and arrows. Saved by onSerialize."
+    },
+    "getSignalsDict": {
+      "type": "function",
+      "desc": "Equals `nop` (empty function): no effect."
+    }
+  },
+  "functions": {
+    "getElementById": {
+      "desc": "Returns an element (instance, controller or sequence) by its unique id.",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "unique identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalInstance|SignalController|SignalSequence|nil",
+          "desc": "element"
+        }
+      ]
+    },
+    "setupSignalObjects": {
+      "desc": "Caches the scene's TSStatic objects that have a `signalInstance` dynamic field (instance name), keyed by instance name.",
+      "params": {},
+      "returns": []
+    },
+    "resetControllerDefinitions": {
+      "desc": "Reloads the default definitions (settings/trafficSignals.json: states and types) and adds signalActions (alert=1, stop=2, briefStop=3, yield=4, slow=5) and signalColors.",
+      "params": {},
+      "returns": []
+    },
+    "newSignal": {
+      "desc": "Creates a SignalInstance (not included in the system until :include() is called). Without pos: camera position on the ground; without dir: direction of the nearest road, otherwise of the camera.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{id?, name?, pos?, dir?, group?, controllerId?, sequenceId?, useCurrentLane?, startDisabled?}"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalInstance",
+          "desc": "new instance"
+        }
+      ]
+    },
+    "newController": {
+      "desc": "Creates a SignalController (not included until :include() is called).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{id?, name?, type?, isSimple?, defaultIndex?, states?}"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalController",
+          "desc": "new controller"
+        }
+      ]
+    },
+    "newSequence": {
+      "desc": "Creates a SignalSequence (not included until :include() is called).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{id?, name?, startTime?, phases?, startDisabled?, ignoreTimer?}"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalSequence",
+          "desc": "new sequence"
+        }
+      ]
+    },
+    "setControllerDefinitions": {
+      "desc": "Merges custom states and types into the controller definitions (tableMerge).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{states = {...}, types = {...}}"
+        }
+      },
+      "returns": []
+    },
+    "getControllerDefinitions": {
+      "desc": "Returns the controller definitions (states, types, signalActions, signalColors).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "definitions (not a copy)"
+        }
+      ]
+    },
+    "getSignals": {
+      "desc": "Returns the array of signal instances.",
+      "params": {},
+      "returns": [
+        {
+          "type": "SignalInstance[]",
+          "desc": "instances"
+        }
+      ]
+    },
+    "getSignalByName": {
+      "desc": "Returns an instance by its name.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "instance name"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalInstance|nil",
+          "desc": "instance"
+        }
+      ]
+    },
+    "getMapNodeSignals": {
+      "desc": "Returns the table that links road map nodes to signals: [n1][n2] = list of {instance, pos, useLane, state, action}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "reference table (sent to vehicles)"
+        }
+      ]
+    },
+    "getControllers": {
+      "desc": "Returns the array of controllers.",
+      "params": {},
+      "returns": [
+        {
+          "type": "SignalController[]",
+          "desc": "controllers"
+        }
+      ]
+    },
+    "getControllerByName": {
+      "desc": "Returns a controller by its name.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "name"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalController|nil",
+          "desc": "controller"
+        }
+      ]
+    },
+    "getSequences": {
+      "desc": "Returns the array of sequences.",
+      "params": {},
+      "returns": [
+        {
+          "type": "SignalSequence[]",
+          "desc": "sequences"
+        }
+      ]
+    },
+    "getSequenceByName": {
+      "desc": "Returns a sequence by its name.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "name"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalSequence|nil",
+          "desc": "sequence"
+        }
+      ]
+    },
+    "getTimer": {
+      "desc": "Returns the elapsed system time (s); -1 as long as it has never been started.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "timer"
+        }
+      ]
+    },
+    "getData": {
+      "desc": "Returns the main data of the module.",
+      "params": {
+        "full": {
+          "type": "boolean|nil",
+          "desc": "if true, adds instancesByName, controllersByName, sequencesByName, elementsById"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{instances, controllers, sequences, loaded, active, timer, nextTime (next deadline in the queue, 0 if empty)} (+ tables by name/id if full)"
+        }
+      ]
+    },
+    "getBestSignal": {
+      "desc": "Returns the most relevant signal near a position. With dirVec, favors signals ahead of the vehicle and facing the same way (distance divided by the smaller of the two dot products). The result is cached as long as the road segment (n1, n2) does not change.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "search position"
+        },
+        "dirVec": {
+          "type": "vec3|nil",
+          "desc": "travel direction"
+        },
+        "resetCache": {
+          "type": "boolean|nil",
+          "desc": "true to forget the cached result"
+        }
+      },
+      "returns": [
+        {
+          "type": "SignalInstance|nil",
+          "desc": "best valid instance; nil if the system is not running or no road is nearby"
+        }
+      ]
+    },
+    "resetTimer": {
+      "desc": "Sets the timer to 0, empties the queue, (re)activates the valid sequences and instances, then emits onTrafficSignalsReset.",
+      "params": {},
+      "returns": []
+    },
+    "setTimer": {
+      "desc": "Directly sets the timer (may change states instantly). See the bug in the notes if val is nil.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "new timer value (s)"
+        }
+      },
+      "returns": []
+    },
+    "setActive": {
+      "desc": "Enables or pauses the system. With autoRun=true and the system not loaded, runs runSignals immediately; otherwise waits for onNavgraphReloaded.",
+      "params": {
+        "val": {
+          "type": "boolean",
+          "desc": "active state"
+        },
+        "autoRun": {
+          "type": "boolean|nil",
+          "desc": "true: run right away (road graph already ready)"
+        }
+      },
+      "returns": []
+    },
+    "setLightsManual": {
+      "desc": "Directly turns on or off the 3 lights of a signal object (fields instanceColor, instanceColor1, instanceColor2) without changing the logical state.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "scene object id (TSStatic)"
+        },
+        "stateArray": {
+          "type": "boolean[]|nil",
+          "desc": "state of each light; default {false,false,false}"
+        }
+      },
+      "returns": []
+    },
+    "setupSignals": {
+      "desc": "Installs a set of signals (and clears the previous indexes). Without data, clears everything. With data, replaces (or merges if merge) instances, controllers and sequences, removes duplicate ids, then calls setActive(true, autoRun).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{instances, controllers, sequences} of SignalInstance/Controller/Sequence objects"
+        },
+        "merge": {
+          "type": "boolean|nil",
+          "desc": "true: adds to the existing elements"
+        },
+        "autoRun": {
+          "type": "boolean|nil",
+          "desc": "true: run the system immediately"
+        }
+      },
+      "returns": []
+    },
+    "resetSignals": {
+      "desc": "Deletes all signals, controllers and sequences (setupSignals without argument).",
+      "params": {},
+      "returns": []
+    },
+    "loadControllerDefinitions": {
+      "desc": "Reloads the default definitions then applies those of the level (signalControllerDefinitions.json in the level folder, or filePath).",
+      "params": {
+        "filePath": {
+          "type": "string|nil",
+          "desc": "definitions file; default = <level folder>/signalControllerDefinitions.json"
+        }
+      },
+      "returns": []
+    },
+    "loadSignals": {
+      "desc": "Loads a JSON signals file (instances, controllers, sequences) and installs it with setupSignals. Also loads the level's controller definitions.",
+      "params": {
+        "filePath": {
+          "type": "string|nil",
+          "desc": "file; default = <level folder>/signals.json"
+        },
+        "autoRun": {
+          "type": "boolean|nil",
+          "desc": "false if the road graph is not loaded yet (level loading case)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the file was read"
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: blinks the flashing-light states, advances the timer, pops the queue to advance sequences, applies pending state changes (lights, mailbox, onTrafficSignalUpdate hook) and draws debug if debugLevel > 0.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "real time (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "simulation time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onNavgraphReloaded": {
+      "desc": "Hook: the road graph is (re)loaded. If the system is active, runs runSignals (computes durations, roads, timer, mapNodeSignals table).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook: a level starts; loads the level's signals.json.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: the level ends; deletes the signals.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: serializes instances, controllers, sequences, active, loaded, useDtReal, debugLevel before a Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "data"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: recreates and includes the serialized elements, reloads the definitions and recomputes the id counter.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "data from onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "SignalInstance": {
+      "desc": "A signal placed in the world (light, sign). Fields: id, name, pos (vec3), dir (vec3), group, controllerId, sequenceId, startDisabled, active, road ({n1, n2, dist, pos, dir, radius}), linkedObjects (ids of linked TSStatic objects), priorityStateIndex (forced state that takes precedence over the sequence), targetPos/intersectionId (intersection center), _invalid (unusable signal: no road or controller). Created by newSignal.",
+      "functions": {
+        "new": {
+          "desc": "Constructor.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "see newSignal"
+            }
+          },
+          "returns": [
+            {
+              "type": "SignalInstance",
+              "desc": "instance"
+            }
+          ],
+          "internal": true
+        },
+        "setLights": {
+          "desc": "Directly turns on/off the lights of all linked objects (without changing the logical state). Mostly internal.",
+          "params": {
+            "lightsArray": {
+              "type": "string[]|nil",
+              "desc": "colors; 'black' = off, any other value = on; default all off"
+            }
+          },
+          "returns": []
+        },
+        "setStrictState": {
+          "desc": "Forces the state of this signal from the index in the controller's state list (takes precedence over the sequence; disable the sequence timer first). Without a valid stateIdx (nil or <= 0), the signal returns to its normal state.",
+          "params": {
+            "stateIdx": {
+              "type": "integer|nil",
+              "desc": "index (1-based) in controller.states"
+            }
+          },
+          "returns": []
+        },
+        "getSignalObjects": {
+          "desc": "Ids of the TSStatic objects linked to this signal (field signalInstance = name).",
+          "params": {
+            "refresh": {
+              "type": "boolean|nil",
+              "desc": "true: re-reads the scene"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer[]",
+              "desc": "ids"
+            }
+          ]
+        },
+        "clearSignalObjects": {
+          "desc": "Unlinks the linked objects (clears their signalInstance field) or deletes them.",
+          "params": {
+            "alsoDelete": {
+              "type": "boolean|nil",
+              "desc": "true: deletes the objects"
+            }
+          },
+          "returns": []
+        },
+        "linkSignalObject": {
+          "desc": "Links a scene object to this signal (dynamic field signalInstance = name).",
+          "params": {
+            "objId": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": []
+        },
+        "unlinkSignalObject": {
+          "desc": "Unlinks a scene object from this signal.",
+          "params": {
+            "objId": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": []
+        },
+        "createSignalObject": {
+          "desc": "Creates a TSStatic (light shape, default art/shapes/objects/trafficlight_overhead1.dae, searched in the level then in art/shapes/), places it, links it to the signal and puts it in the AutoTrafficSignals group.",
+          "params": {
+            "shapeFile": {
+              "type": "string|nil",
+              "desc": ".dae file or name fragment"
+            },
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "position; default camera"
+            },
+            "rot": {
+              "type": "quat|nil",
+              "desc": "rotation; default camera"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "created object; nil if the shape is not found"
+            }
+          ]
+        },
+        "setup": {
+          "desc": "Alternative setup: sets pos/dir, looks for the road, and creates a controller ('lightsBasic') and/or a sequence if the given ids are missing or invalid.",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "position"
+            },
+            "dir": {
+              "type": "vec3|nil",
+              "desc": "direction"
+            },
+            "controllerId": {
+              "type": "integer|nil",
+              "desc": "existing controller id"
+            },
+            "sequenceId": {
+              "type": "integer|nil",
+              "desc": "existing sequence id"
+            }
+          },
+          "returns": []
+        },
+        "getBestRoad": {
+          "desc": "Finds the nearest road to a position and returns the segment oriented in the signal's direction (one-way road: the road's direction).",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "position; default self.pos"
+            },
+            "dir": {
+              "type": "vec3|nil",
+              "desc": "direction; default self.dir"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{n1, n2, dist, pos, dir, radius} or nil if no road"
+            }
+          ]
+        },
+        "getVehPlacement": {
+          "desc": "Position of a vehicle relative to the signal.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle known to map.objects"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{dot (direction alignment), dist (m), relDist (negative before the signal)}"
+            }
+          ]
+        },
+        "isVehAfterSignal": {
+          "desc": "True if the vehicle has passed the signal point in the right direction and within maxDist.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle"
+            },
+            "maxDist": {
+              "type": "number|nil",
+              "desc": "max distance (m), default 20"
+            },
+            "minDot": {
+              "type": "number|nil",
+              "desc": "min dot product of directions, default 0.707"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "valid"
+            },
+            {
+              "type": "table|nil",
+              "desc": "data from getVehPlacement"
+            }
+          ]
+        },
+        "calcIntersectionPos": {
+          "desc": "Computes the intersection center by averaging the signals of the same sequence located less than 40 m ahead of this signal (at least 2) and fills in targetPos/intersectionId for all of them. Requires the system to be active.",
+          "params": {},
+          "returns": []
+        },
+        "drawDebug": {
+          "desc": "Draws the signal's debug cylinder, arrow and text.",
+          "params": {
+            "isEditMode": {
+              "type": "boolean",
+              "desc": "editor mode"
+            },
+            "isSelected": {
+              "type": "boolean",
+              "desc": "selected"
+            },
+            "showText": {
+              "type": "boolean",
+              "desc": "show texts"
+            },
+            "capColor": {
+              "type": "ColorF|nil",
+              "desc": "cap color"
+            },
+            "cylinderScl": {
+              "type": "number|nil",
+              "desc": "cylinder height, default 5"
+            },
+            "arrowScl": {
+              "type": "number|nil",
+              "desc": "arrow scale, default 2"
+            }
+          },
+          "returns": []
+        },
+        "getController": {
+          "desc": "Associated controller (via controllerId).",
+          "params": {},
+          "returns": [
+            {
+              "type": "SignalController|nil",
+              "desc": "controller"
+            }
+          ]
+        },
+        "getSequence": {
+          "desc": "Associated sequence (via sequenceId).",
+          "params": {},
+          "returns": [
+            {
+              "type": "SignalSequence|nil",
+              "desc": "sequence"
+            }
+          ]
+        },
+        "getStateAfterTime": {
+          "desc": "Signal state after `seconds` seconds (active system required), by simulating the sequence.",
+          "params": {
+            "seconds": {
+              "type": "number|nil",
+              "desc": "delay (s), default 0"
+            },
+            "isAbsolute": {
+              "type": "boolean|nil",
+              "desc": "true: counted from the start of the sequence instead of from now"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "state name ('none' if inactive)"
+            },
+            {
+              "type": "table",
+              "desc": "state data (lights, action...)"
+            }
+          ]
+        },
+        "getState": {
+          "desc": "Current state (getStateAfterTime(0)).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "state name"
+            },
+            {
+              "type": "table",
+              "desc": "state data"
+            }
+          ]
+        },
+        "refresh": {
+          "desc": "Refreshes this signal and its sequence (reactivates, restores the current step).",
+          "params": {},
+          "returns": []
+        },
+        "setController": {
+          "desc": "Changes the controller and refreshes if the system is active.",
+          "params": {
+            "id": {
+              "type": "integer|nil",
+              "desc": "controller id"
+            }
+          },
+          "returns": []
+        },
+        "setSequence": {
+          "desc": "Changes the sequence and refreshes if the system is active.",
+          "params": {
+            "id": {
+              "type": "integer|nil",
+              "desc": "sequence id"
+            }
+          },
+          "returns": []
+        },
+        "setActive": {
+          "desc": "Enables or disables the signal; on activation, queues the expected state (sequence, otherwise the controller's default state) for sending.",
+          "params": {
+            "val": {
+              "type": "boolean",
+              "desc": "active"
+            }
+          },
+          "returns": []
+        },
+        "setAuxiliaryData": {
+          "desc": "Looks for the road, checks that the controller exists and lists the linked objects; marks the signal _invalid on any problem (error log).",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "include": {
+          "desc": "Adds the instance (and its internal controller/sequence, if any) to the module data.",
+          "params": {},
+          "returns": []
+        },
+        "exclude": {
+          "desc": "Removes the instance from the module data.",
+          "params": {},
+          "returns": []
+        },
+        "onSerialize": {
+          "desc": "Data to save (id, name, pos, dir, group, controllerId, sequenceId, useCurrentLane, startDisabled).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "data"
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Restores the fields from data (pos/dir converted back to vec3).",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "data"
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    },
+    "SignalController": {
+      "desc": "Signal type with its ordered list of states ({state, duration}): traffic light, stop, etc. Fields: id, name, type, isSimple (durations ignored), defaultIndex (default state), totalDuration, states. Reusable by several sequences.",
+      "functions": {
+        "new": {
+          "desc": "Constructor (see newController).",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "{id?, name?, type?, isSimple?, defaultIndex?, states?}"
+            }
+          },
+          "returns": [
+            {
+              "type": "SignalController",
+              "desc": "controller"
+            }
+          ],
+          "internal": true
+        },
+        "applyDefinition": {
+          "desc": "Applies a signal type from the definitions (copies isSimple, defaultIndex and the states with their durations).",
+          "params": {
+            "key": {
+              "type": "string|nil",
+              "desc": "type key in controllerDefinitions.types; default 'none'"
+            }
+          },
+          "returns": []
+        },
+        "getStateData": {
+          "desc": "State data in the definitions (lights, action, flashingLights...).",
+          "params": {
+            "state": {
+              "type": "string",
+              "desc": "state name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "data"
+            }
+          ]
+        },
+        "calcDuration": {
+          "desc": "Computes the total duration of the states (math.huge if a duration is missing or negative; 0 if isSimple).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "total duration (s)"
+            }
+          ]
+        },
+        "autoSetTimings": {
+          "desc": "Automatically sets the durations: green = 0.7*speed + 0.6*intersection length (clamped 10..40 s), yellow = 1 + (speed - 4.167)/3.27 (clamped 3..7 s), red = 1 s.",
+          "params": {
+            "speedMetresPerSecond": {
+              "type": "number",
+              "desc": "road speed (m/s)"
+            },
+            "intersectionLength": {
+              "type": "number",
+              "desc": "intersection length (m)"
+            },
+            "isPermissive": {
+              "type": "boolean|nil",
+              "desc": "not used in the code"
+            }
+          },
+          "returns": []
+        },
+        "include": {
+          "desc": "Adds the controller to the module data.",
+          "params": {},
+          "returns": []
+        },
+        "exclude": {
+          "desc": "Removes the controller from the module data.",
+          "params": {},
+          "returns": []
+        },
+        "onSerialize": {
+          "desc": "Data to save (negative durations are set back to -1).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "data"
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Restores the fields.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "data"
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    },
+    "SignalSequence": {
+      "desc": "Chains phases ({controllerIds, startTime?, totalDuration}) to drive the controllers of an intersection. Fields: id, name, startTime, totalDuration, phases, timeline ([time] = list of {controllerName, phaseIndex, stateIndex}), timelineTimes (sorted times), controllerStates, currStep, currPhase, stateTime, startDisabled, ignoreTimer.",
+      "functions": {
+        "new": {
+          "desc": "Constructor (see newSequence).",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "{id?, name?, startTime?, phases?, startDisabled?, ignoreTimer?}"
+            }
+          },
+          "returns": [
+            {
+              "type": "SignalSequence",
+              "desc": "sequence"
+            }
+          ],
+          "internal": true
+        },
+        "createPhase": {
+          "desc": "Adds a phase (at the end or at index idx).",
+          "params": {
+            "phase": {
+              "type": "table|nil",
+              "desc": "{controllerIds, startTime?}"
+            },
+            "idx": {
+              "type": "integer|nil",
+              "desc": "insertion position"
+            }
+          },
+          "returns": []
+        },
+        "deletePhase": {
+          "desc": "Deletes a phase.",
+          "params": {
+            "idx": {
+              "type": "integer|nil",
+              "desc": "index; default last phase"
+            }
+          },
+          "returns": []
+        },
+        "calcDuration": {
+          "desc": "Computes the duration of each phase (longest duration of its controllers) and of the sequence (sum, or max of startTime + duration if startTime is given).",
+          "params": {
+            "controllersRef": {
+              "type": "table|nil",
+              "desc": "table [id] = controller to use instead of elementsById (editor)"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "total duration (s)"
+            }
+          ]
+        },
+        "resolveUpdates": {
+          "desc": "Pushes the state of the modified controllers to the active instances into the send queue.",
+          "params": {
+            "forceUpdate": {
+              "type": "boolean|nil",
+              "desc": "true: push everything"
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "onSequenceUpdate": {
+          "desc": "Internal: processes the current step and schedules the next one in the queue.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "resetSequence": {
+          "desc": "Resets the sequence to the beginning (controllers' default states) and schedules the first deadline.",
+          "params": {},
+          "returns": []
+        },
+        "setStep": {
+          "desc": "Jumps to the step with the given timeline index (if it exists).",
+          "params": {
+            "index": {
+              "type": "integer|nil",
+              "desc": "step, 1-based; default 1"
+            }
+          },
+          "returns": []
+        },
+        "setPhase": {
+          "desc": "Jumps to the first step of the given phase.",
+          "params": {
+            "index": {
+              "type": "integer|nil",
+              "desc": "phase, 1-based; default 1"
+            }
+          },
+          "returns": []
+        },
+        "advance": {
+          "desc": "Moves to the next step (loops back to the start). Called by the module queue when the deadline is reached.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "setStrictState": {
+          "desc": "Forces the state of a sequence controller for all its instances (lights and state). Disable the timer beforehand (enableTimer(false)).",
+          "params": {
+            "ctrlName": {
+              "type": "string",
+              "desc": "controller name"
+            },
+            "stateIdx": {
+              "type": "integer|nil",
+              "desc": "state index (1-based); default current state"
+            }
+          },
+          "returns": []
+        },
+        "setActive": {
+          "desc": "Activates the sequence (builds timeline and controllerStates, then resetSequence; ignored with a warning if the duration is zero) or deactivates it (instances set to state 'none').",
+          "params": {
+            "val": {
+              "type": "boolean",
+              "desc": "active"
+            }
+          },
+          "returns": []
+        },
+        "enableTimer": {
+          "desc": "Indicates whether the sequence follows the main timer; false freezes it (useful with setStep/setPhase/setStrictState).",
+          "params": {
+            "val": {
+              "type": "boolean",
+              "desc": "true: follows the timer"
+            }
+          },
+          "returns": []
+        },
+        "include": {
+          "desc": "Adds the sequence to the module data.",
+          "params": {},
+          "returns": []
+        },
+        "exclude": {
+          "desc": "Removes the sequence from the module data.",
+          "params": {},
+          "returns": []
+        },
+        "onSerialize": {
+          "desc": "Data to save (id, name, phases, startTime, startDisabled, ignoreTimer).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "data"
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Restores the fields.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "data"
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

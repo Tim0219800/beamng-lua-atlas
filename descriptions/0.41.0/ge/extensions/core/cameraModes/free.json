@@ -1,0 +1,162 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/free.lua",
+  "module": "Free camera (free flight, global camera of the 'world' group, hidden, order 10). Position and rotation are driven by MoveManager (translation right/left/forward/backward/up/down + absolute axes, rotation yaw/pitch/roll) with optional 'Newtonian' physics (force, mass, drag) for translation and rotation; a smoothed mode (setSmoothedCam(true), used by smoothFree) is softer. Optional planar translation mode that follows the terrain height (core_terrain). A manualzoom (FOV 65 by default) handles zoom. Returns a constructor.",
+  "usage": "local cam = core_camera.getCameraDataById ... -- or directly:\nlocal free = require('core/cameraModes/free')()\nfree:setPosition(vec3(0, 0, 100))\nfree:setRotation(quatFromDir(vec3(0, 1, 0)))\nfree:setFOV(70)",
+  "notes": [
+    "Translation speed: ((speed^2)/30)/40 (speed = the context's data.speed, tripled with data.fastSpeedModifier); without Newtonian physics the speed is this value * 15 m/s.",
+    "Default non-smoothed parameters: angularForce 400, angularDrag 16, mass 1, translationForce 250, translationDrag 17; smoothed: 150, 2.5, 10, 600, 2.",
+    "self.rot is a vec3 (yaw, pitch, roll in radians), pitch limited to ±1.5706. setRotation inverts the sign of y (YXZ conversion).",
+    "The extracted page says setPlanarTranslationInput(active) but the code is setPlanarTranslationInput(velocity, active)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Free camera mode. Fields: pos (vec3), rot (vec3 radians), velocity, angularVelocity, planarVelocity, manualzoom, smoothed, newtonTranslation, newtonRotation, planarTranslation (and planarTranslationScale/Drag/Response/SpeedMultiplier for the planar mode), group = 'world', groupOrder.",
+      "functions": {
+        "init": {
+          "desc": "Sets the default values (isGlobal, group, hidden, canUseVehicleTriggerCrosshair, non-smoothed physics) then reset.",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Cancels velocities and roll, recreates the manual zoom at 65 degrees."
+        },
+        "setSmoothedCam": {
+          "desc": "Chooses the physics parameter set (smoothed or non-smoothed).",
+          "params": {
+            "smoothed": {
+              "type": "boolean",
+              "desc": "true for the smoothed cinematic mode"
+            }
+          }
+        },
+        "setPosition": {
+          "desc": "Sets the camera position (the table is kept by reference).",
+          "params": {
+            "position": {
+              "type": "vec3",
+              "desc": "world position"
+            }
+          }
+        },
+        "setRotation": {
+          "desc": "Sets the orientation from a quaternion.",
+          "params": {
+            "rotation": {
+              "type": "quat",
+              "desc": "world orientation"
+            }
+          }
+        },
+        "setFOV": {
+          "desc": "Resets the manual zoom with this FOV.",
+          "params": {
+            "fovDeg": {
+              "type": "number",
+              "desc": "degrees"
+            }
+          }
+        },
+        "setNewtonRotation": {
+          "desc": "Enables rotation with inertia.",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "enable"
+            }
+          }
+        },
+        "setNewtonTranslation": {
+          "desc": "Enables translation with inertia.",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "enable"
+            }
+          }
+        },
+        "listParams": {
+          "desc": "Settings exposed to the camera control UI / video stream: speed (2-100 m/s, read via core_camera.getSpeed), smooth, newtonRot, newtonTrans, fov (10-140).",
+          "params": {
+            "ctxId": {
+              "type": "any",
+              "desc": "view context identifier (inferred from code)"
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "parameter descriptors"
+            }
+          ]
+        },
+        "setParam": {
+          "desc": "Changes a listParams setting (speed goes through core_camera.setSpeed).",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "speed, smooth, fov, newtonRot, newtonTrans"
+            },
+            "value": {
+              "type": "any",
+              "desc": "new value"
+            },
+            "ctxId": {
+              "type": "any",
+              "desc": "view context"
+            }
+          }
+        },
+        "clearMotion": {
+          "desc": "Cancels the translation, planar and angular velocities."
+        },
+        "clearAngularMotion": {
+          "desc": "Cancels the angular velocity."
+        },
+        "setPlanarTranslationInput": {
+          "desc": "Provides an external planar velocity (for example from a gamepad) for the frame; cleared after each update.",
+          "params": {
+            "velocity": {
+              "type": "vec3|nil",
+              "desc": "world velocity"
+            },
+            "active": {
+              "type": "boolean",
+              "desc": "true to apply it (otherwise reset to zero)"
+            }
+          }
+        },
+        "clearPlanarTranslationInput": {
+          "desc": "Cancels the external planar input."
+        },
+        "clearPlanarTranslationMotion": {
+          "desc": "Cancels the planar velocity and the external planar input."
+        },
+        "onCameraChanged": {
+          "desc": "Hook: on focus gain, calls reset.",
+          "params": {
+            "focused": {
+              "type": "boolean",
+              "desc": "true if the mode takes focus"
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Integrates rotation and translation from MoveManager and writes data.res.pos / rot, then applies the zoom.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData (data.speed, data.fastSpeedModifier read)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

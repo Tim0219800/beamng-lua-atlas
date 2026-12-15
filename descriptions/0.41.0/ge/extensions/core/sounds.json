@@ -1,0 +1,316 @@
+{
+  "path": "lua/ge/extensions/core/sounds.lua",
+  "module": "Bridge between the game and the FMOD audio engine on the GE side. On each render (onPreRender), it pushes global parameters (camera speed and rotation, time of day, wind, player vehicle speed, interior camera, underwater, height above ground and sea, audio blur). It also provides functions to initialize and drive a vehicle's engine/exhaust sounds, and handles the audio blur when a mission menu is open.",
+  "usage": "core_sounds.setAudioBlur(1) -- audio blur active\ncore_sounds.setAudioBlur(0)",
+  "notes": [
+    "onPreRender alternates on each call (frameFlag) between two batches of parameters: one frame out of two for g_Tod, g_WindSpeedMS, g_CamRotationAngle, g_VehicleSpeedPlayerMS; the other for g_CamOnboard, c_CabinFilterReverbStrength, g_CamFree, g_CamUnderwater, g_UnderwaterDepth, g_CamHeightToGround, g_CamHeightToSea. g_GameAudioBlur, g_CamSpeedMS and g_CamRotationSpeedMS are updated every frame.",
+    "Time of day: tod.time is 0 at noon, 0.25 at 6 pm, 0.5 at midnight, 0.75 at 6 am; the code converts it to hours (0 to 24) for g_Tod.",
+    "g_CamOnboard = AudioInsideModifier (setting) to the power of 4, multiplied by the result of core_camera.isCameraInside.",
+    "The downward castRayStatic ray for g_CamHeightToGround is limited to 200 m.",
+    "Automatic audio blur is only enabled while an interaction with a mission marker is in progress (missionMarkerInteraction, set by onActivityAcceptGatherData).",
+    "The \"debugEnabled\" comment says to change the line to enable audio blur logs; the variable is local and equals false."
+  ],
+  "fields": {
+    "cabinFilterStrength": {
+      "type": "number",
+      "desc": "Cabin filter/reverb strength (0 to 1, clamped when sent) for the interior camera of the player vehicle. Default 1. Written by setCabinFilterStrength."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "core_camera, core_settings_settings, core_input_bindings."
+    }
+  },
+  "functions": {
+    "onPreRender": {
+      "desc": "Render hook. Updates the global FMOD parameters (Engine.Audio.getGlobalParams) if available. See notes for the list of parameters.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real frame duration (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated duration (s); if 0, camera speeds are not updated."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw duration (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initEngineSound": {
+      "desc": "Initializes a vehicle's engine sound: vehicle:engineSoundInit, then sets wet_level = 0 and dry_level = 1. Does nothing if the vehicle does not exist.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier (inferred from code)."
+        },
+        "jsonPath": {
+          "type": "string",
+          "desc": "Path of the sound description file."
+        },
+        "nodeIdArray": {
+          "type": "integer|integer[]",
+          "desc": "Emitter node(s); a single number is wrapped into a table."
+        },
+        "noloadVol": {
+          "type": "number|nil",
+          "desc": "Volume at no load, 1 by default."
+        },
+        "loadVol": {
+          "type": "number|nil",
+          "desc": "Volume under load, 1 by default."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "initExhaustSound": {
+      "desc": "Like initEngineSound but for the exhaust, with node pairs. Also calls vehicle:engineSoundInit (same engine call).",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier."
+        },
+        "jsonPath": {
+          "type": "string",
+          "desc": "Path of the sound file."
+        },
+        "nodeIdPairArray": {
+          "type": "table|integer",
+          "desc": "Table of node pairs; a single number becomes {{n, n}}."
+        },
+        "noloadVol": {
+          "type": "number|nil",
+          "desc": "Volume at no load, 1 by default."
+        },
+        "loadVol": {
+          "type": "number|nil",
+          "desc": "Volume under load, 1 by default."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateEngineSound": {
+      "desc": "Updates the engine sound (vehicle:engineSoundUpdate).",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier."
+        },
+        "rpm": {
+          "type": "number",
+          "desc": "Engine speed (RPM)."
+        },
+        "onLoad": {
+          "type": "number",
+          "desc": "Engine load (inferred from code)."
+        },
+        "engineVolume": {
+          "type": "number",
+          "desc": "Engine volume."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setEngineSoundParameter": {
+      "desc": "Sets an engine sound parameter (vehicle:engineSoundParameter).",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier."
+        },
+        "paramName": {
+          "type": "string",
+          "desc": "Parameter name."
+        },
+        "paramValue": {
+          "type": "number",
+          "desc": "Value."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setEngineSoundParameterList": {
+      "desc": "Sets several engine sound parameters at once.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier."
+        },
+        "parameters": {
+          "type": "table<string, number>",
+          "desc": "Name -> value (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setExhaustSoundNodes": {
+      "desc": "Changes the exhaust sound emitter nodes (vehicle:engineSoundNodes).",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "engineId": {
+          "type": "integer",
+          "desc": "Engine identifier."
+        },
+        "nodeIdPairArray": {
+          "type": "table",
+          "desc": "Table of node pairs."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onSettingsChanged": {
+      "desc": "Hook called when settings change: re-reads AudioInsideModifier.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUiChangedState": {
+      "desc": "Hook called when the UI state changes. If a mission marker is active, handles gameAudioBlurValue: 1 while interacting with the mission UI, reset to 0 for transitions to play (from scenario.start, menu, fadeScreen, blank) or to scenario.end.",
+      "params": {
+        "toState": {
+          "type": "string",
+          "desc": "New UI state."
+        },
+        "fromState": {
+          "type": "string",
+          "desc": "Old UI state."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMissionInfoChangedState": {
+      "desc": "Hook called when the mission info window changes state: switching to 'opened' enables the interaction; 'opened' to 'closed' disables it and resets the blur to 0. No effect if no mission marker is active.",
+      "params": {
+        "fromState": {
+          "type": "string",
+          "desc": "Old state."
+        },
+        "toState": {
+          "type": "string",
+          "desc": "New state."
+        },
+        "content": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onActivityAcceptGatherData": {
+      "desc": "Hook called when an activity gathers its acceptance data. Remembers whether any of the items is of type \"mission\".",
+      "params": {
+        "elemData": {
+          "type": "table[]",
+          "desc": "List of items with a type field."
+        },
+        "activityData": {
+          "type": "any",
+          "desc": "Unused (log only)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMissionAvailabilityChanged": {
+      "desc": "Hook: if data.missionCount is 0, disables the mission interaction.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Table with missionCount."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setCabinFilterStrength": {
+      "desc": "Sets cabinFilterStrength, but only if objId is player vehicle 0. Typically called from the vehicle VM.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "Id of the emitting vehicle."
+        },
+        "value": {
+          "type": "number",
+          "desc": "Strength 0 to 1."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook: when player 0's vehicle changes, runs sounds.updateCabinFilter() in the new vehicle's VM.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old id."
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New id."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index; ignored if different from 0."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after Lua extensions are reloaded: reruns sounds.updateCabinFilter() on all vehicles to restore cabinFilterStrength.",
+      "params": {
+        "data": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setAudioBlur": {
+      "desc": "Manually sets the value of the global audio blur (parameter g_GameAudioBlur).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "0 = no blur, 1 = maximum blur (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

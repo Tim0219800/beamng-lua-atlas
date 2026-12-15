@@ -1,0 +1,327 @@
+{
+  "path": "lua/ge/extensions/scenario/scenariohelper.lua",
+  "module": "Scenario toolbox (GE extension scenario_scenariohelper). It wraps sending Lua commands to a vehicle by its name in the scenetree, AI control (mode, aggression, route, target, avoidance), breaking beam groups, and two interface messages. It is the API used by modders' scenarios. Each AI function sends a textual ai.xxx(...) command to the vehicle VM, then, if scenario_scenarios is loaded, stores the state via scenario_scenarios.updateVehicleAiState so it can be replayed after a reset.",
+  "usage": "local h = scenario_scenariohelper\nh.setAiPath({\n  vehicleName = 'ai1',\n  waypoints = {'scenario_wp01', 'scenario_wp02', 'scenario_wp03', 'scenario_wp01'},\n  lapCount = 3,\n  aggression = 1.2,\n  routeSpeed = 25,\n  routeSpeedMode = 'limit',\n  driveInLane = 'on'\n})\nh.flashUiMessage('Go !', 3)",
+  "notes": [
+    "The commands are built by string concatenation then executed in the vehicle VM via queueLuaCommand: string values are inserted between double quotes without escaping, so a name or value containing a quote breaks the command.",
+    "breakBreakGroup and triggerDeformGroup have no check: if vehicleName is not found in the scenetree, getVehicleByName returns nil and the call crashes (nil error). Only queueLuaCommandByName logs a 'Vehicle not found' error and continues.",
+    "setAiMode: if targetVehicleName is given but not found, vehicle.obj crashes (no nil check).",
+    "The target name of setAiMode is converted to a numeric ID (vehicle.obj:getId()) and sent as targetObjectID.",
+    "setAiAvoidCars stores the state under the key 'value' ({value = value}) and not 'avoidCars': probable inconsistency with the other functions that use an explicit key name (aggression, mode, target...).",
+    "setAiPath: default values when an option is absent: routeSpeed 0, routeSpeedMode 'off', driveInLane 'off', speeds {}, lapCount 0, aggression 1, avoidCars 'off', aggressionMode ''. avoidCars is converted by tostring() so a boolean is accepted.",
+    "setAiPath does not send resetLearning in the ai.driveUsingPath command built here, although the usage comment documents it: the option is only stored in arg (checkpoints / scenario state). To check in ai.lua.",
+    "setAiPath saves arg via core_checkpoints.saveAIPath (if core_checkpoints is loaded) in order to reapply the path when AI vehicles are reset.",
+    "Units: routeSpeed in m/s. Maximum aggression 2 according to the code comment (the internal multiplier is 0.7 per unit).",
+    "getDistanceBetweenSceneObjects returns -1 (not nil) if either object does not exist, distance in meters otherwise.",
+    "M.setAiTargetVehicle is commented out in the public interface: not exported."
+  ],
+  "fields": {},
+  "functions": {
+    "queueLuaCommand": {
+      "desc": "Sends a string of Lua code to be executed in the given vehicle's VM (calls vehicle:queueLuaCommand). No check on vehicle.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Already resolved vehicle object (BeamObject), for example returned by getVehicleByName."
+        },
+        "command": {
+          "type": "string",
+          "desc": "Lua code to execute on the vehicle side."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getVehicleByName": {
+      "desc": "Returns the scenetree object with this name (scenetree.findObject), typically a vehicle.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Object name in the scenetree."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The object, or nil if it does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "queueLuaCommandByName": {
+      "desc": "Sends a Lua command to a vehicle found by its name. If the vehicle does not exist, writes an error to the log (tag scenarioHelper) and does nothing else.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name in the scenetree."
+        },
+        "command": {
+          "type": "string",
+          "desc": "Lua code to execute on the vehicle side."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "breakBreakGroup": {
+      "desc": "Breaks a break group (breakGroup) of the vehicle by executing beamstate.breakBreakGroup(group) in its VM.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name. Must exist, otherwise error."
+        },
+        "group": {
+          "type": "string",
+          "desc": "Name of the breakGroup defined in the jbeam."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "triggerDeformGroup": {
+      "desc": "Triggers a deform group (beamstate.triggerDeformGroup): switches to a broken material, for example to shatter a window.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name. Must exist, otherwise error."
+        },
+        "group": {
+          "type": "string",
+          "desc": "Name of the deformGroup defined in the jbeam."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "trackVehicle": {
+      "desc": "Enables map tracking of the vehicle (mapmgr.enableTracking) under a custom tracking name.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name in the scenetree."
+        },
+        "trackingName": {
+          "type": "string",
+          "desc": "Tracking name to use."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiMode": {
+      "desc": "Sets the vehicle's AI mode via ai.setState({mode=...}). If targetVehicleName is provided, that vehicle's ID is passed as targetObjectID (useful for modes that target another vehicle, for example chase or flee). Stores the mode in the scenario state.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Name of the vehicle driven by the AI."
+        },
+        "mode": {
+          "type": "string",
+          "desc": "AI mode (values from the vehicle's ai.lua, for example 'manual', 'chase', 'flee', 'stop', 'disabled': inferred from code, not verified here)."
+        },
+        "targetVehicleName": {
+          "type": "string|nil",
+          "desc": "Target vehicle name, optional. Must exist if provided."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiAggression": {
+      "desc": "Sets the AI aggression (ai.setAggression) and stores it in the scenario state.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name."
+        },
+        "aggression": {
+          "type": "number",
+          "desc": "Aggression, inserted as is in the command (the setAiPath comment states a maximum of 2)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiAggressionMode": {
+      "desc": "Chooses the AI's dynamic aggression mode in manual mode (ai.setAggressionMode). With 'rubberBand', the aggression varies with the distance to the opponent: the closer the AI, the less aggressive.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name."
+        },
+        "aggrMode": {
+          "type": "string",
+          "desc": "Currently 'rubberBand' (only value mentioned in the code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiTarget": {
+      "desc": "Sets the AI target (ai.setTarget) and stores it in the scenario state.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Name of the vehicle driven by the AI."
+        },
+        "target": {
+          "type": "string",
+          "desc": "Target passed to ai.setTarget (name, in quotes in the command)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiAvoidCars": {
+      "desc": "Enables or disables the AI's avoidance of other cars (ai.setAvoidCars).",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name."
+        },
+        "value": {
+          "type": "string",
+          "desc": "'on' or 'off'."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiRoute": {
+      "desc": "Enables the AI's automatic progression along a list of waypoints (ai.driveUsingPath with wpTargetList). The AI mode must be manual or flee. Simple version of setAiPath, without speed or lap options.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name."
+        },
+        "waypoints": {
+          "type": "string[]",
+          "desc": "List of waypoint names, serialized with serialize()."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setCutOffDrivability": {
+      "desc": "Sets the AI's cut-off drivability threshold (ai.setCutOffDrivability), used to discard roads of too low drivability.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name."
+        },
+        "drivability": {
+          "type": "number",
+          "desc": "Drivability value, inserted as is in the command."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setAiPath": {
+      "desc": "Makes an AI vehicle follow a route between waypoints (ai.driveUsingPath) with many options. The AI computes the shortest path between consecutive waypoints. The arg table is also saved (core_checkpoints.saveAIPath and scenario_scenarios.updateVehicleAiState) to be reapplied on reset.",
+      "params": {
+        "arg": {
+          "type": "table",
+          "desc": "Options table. Only vehicleName and waypoints are required."
+        },
+        "arg.vehicleName": {
+          "type": "string",
+          "desc": "Name of the vehicle to switch to AI."
+        },
+        "arg.waypoints": {
+          "type": "string[]",
+          "desc": "List of waypoint names (required)."
+        },
+        "arg.routeSpeed": {
+          "type": "number|nil",
+          "desc": "Speed in m/s applied to the whole route. Default 0."
+        },
+        "arg.routeSpeedMode": {
+          "type": "string|nil",
+          "desc": "'limit' (capped speed) or 'set' (imposed speed). Default 'off'."
+        },
+        "arg.driveInLane": {
+          "type": "string|nil",
+          "desc": "'on' or 'off': drives on the correct side on two-way roads. Default 'off'."
+        },
+        "arg.speeds": {
+          "type": "table|nil",
+          "desc": "Speeds per waypoint, passed as wpSpeeds. Default {}."
+        },
+        "arg.lapCount": {
+          "type": "integer|nil",
+          "desc": "Number of laps (noOfLaps). The first and last waypoint must be identical (closed circuit). Default 0."
+        },
+        "arg.aggression": {
+          "type": "number|nil",
+          "desc": "Multiplier of the AI's internal aggression: 1 gives an effective 0.7. Maximum 2. Default 1."
+        },
+        "arg.avoidCars": {
+          "type": "string|boolean|nil",
+          "desc": "'on' or 'off' (passed through tostring). Default 'off'."
+        },
+        "arg.aggressionMode": {
+          "type": "string|nil",
+          "desc": "'rubberBand' (only option): aggression reduced near the opponent. Applies to manual mode; chase and flee are already rubberBand by default. Default '' (none)."
+        },
+        "arg.resetLearning": {
+          "type": "boolean|nil",
+          "desc": "If true, resets the learned acceleration envelopes (traction limits) on the call, to favor consistency. Documented in the code but not passed by this function (see notes)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "flashUiMessage": {
+      "desc": "Displays a flash message on screen via guihooks.trigger('ScenarioFlashMessage', {{msg, duration, 0, useBiggerText}}).",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Text to display."
+        },
+        "duration": {
+          "type": "number",
+          "desc": "Display duration (seconds, inferred from code)."
+        },
+        "useBiggerText": {
+          "type": "boolean|nil",
+          "desc": "true for larger text; any other value is treated as false."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "realTimeUiDisplay": {
+      "desc": "Updates the scenario's real-time display via guihooks.trigger('ScenarioRealtimeDisplay', {msg = msg}).",
+      "params": {
+        "msg": {
+          "type": "any",
+          "desc": "Content passed to the UI in the msg field."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getDistanceBetweenSceneObjects": {
+      "desc": "Computes the distance between the positions of two scenetree objects.",
+      "params": {
+        "sceneObjectName1": {
+          "type": "string",
+          "desc": "Name of the first object."
+        },
+        "sceneObjectName2": {
+          "type": "string",
+          "desc": "Name of the second object."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance in meters, or -1 if either object is not found."
+        }
+      ],
+      "internal": false
+    }
+  },
+  "classes": {}
+}

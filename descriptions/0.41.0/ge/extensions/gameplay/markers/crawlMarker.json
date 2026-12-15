@@ -1,0 +1,151 @@
+{
+  "path": "lua/ge/extensions/gameplay/markers/crawlMarker.lua",
+  "module": "Crawling zone marker (rock crawling) in play mode: a floating icon above a spherical zone. The player's vehicle entering the sphere (center of its bounding box within radius, 2 m by default) raises the icon and makes it interactive (list of activities to accept). The module returns {create, cluster}: cluster groups the crawlMarker POIs, create builds the marker object (class C).",
+  "notes": [
+    "cluster groups the POIs with the same pos and the same iconPos (key = tostring(pos)..tostring(iconPos)); the default icon is mission_rockcrawling01_triangle.",
+    "POIs must provide markerInfo.crawlMarker with pos, radius, iconPos and icon (optional); cluster.elemData takes poi.data of each POI.",
+    "The icon is only visible if the camera is within 35 m and a static ray (castRayStatic) does not hit an obstacle; it is hidden when the big map is active.",
+    "isInAreaChanged is \"in\" or \"out\" for one frame when entering/leaving a zone, otherwise nil.",
+    "update does nothing if the player has no vehicle (data.veh nil); walking is not required.",
+    "drawAxisBox draws a debug box (debugDrawer) but is not called anywhere in this file."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Builds a crawling marker object (instance of C) and calls init.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed to C:init (unused)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Marker instance."
+        }
+      ],
+      "internal": false
+    },
+    "cluster": {
+      "desc": "Groups identical crawlMarker POIs (same pos and iconPos) into clusters and adds them to allClusters.",
+      "params": {
+        "pois": {
+          "type": "table[]",
+          "desc": "POIs with markerInfo.crawlMarker."
+        },
+        "allClusters": {
+          "type": "table[]",
+          "desc": "List of clusters completed in place."
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Crawling zone marker with animated icon.",
+      "functions": {
+        "init": {
+          "desc": "Initializes visible = true.",
+          "internal": true
+        },
+        "setup": {
+          "desc": "Reads pos, rot, scl from the cluster and creates the icon (id <cluster.id>-gsIcon) with its smoothers; icon offset 0.5 m, lift 1.0 m.",
+          "params": {
+            "cluster": {
+              "type": "table",
+              "desc": "Cluster from cluster()."
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Every frame: tests entry into the sphere, animates the icon's height and opacity, draws a line when the icon is raised, updates isInAreaChanged, anyOverlap.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Frame data: veh, bbCenter, camPos, dt, bigMapActive."
+            }
+          },
+          "internal": true
+        },
+        "createObjects": {
+          "desc": "Cleans up existing objects (does not create new ones).",
+          "internal": true
+        },
+        "hide": {
+          "desc": "Becomes invisible and sets the icon opacity to 0.",
+          "internal": false
+        },
+        "show": {
+          "desc": "Becomes visible again.",
+          "internal": false
+        },
+        "clearObjects": {
+          "desc": "Removes the icon from the icon renderer and clears triggerArea.",
+          "internal": false
+        },
+        "interactInPlayMode": {
+          "desc": "If canInteract and the player is in the zone, adds the cluster's data (elemData) to the list of interactive elements.",
+          "params": {
+            "interactData": {
+              "type": "table",
+              "desc": "Frame data with canInteract."
+            },
+            "interactableElements": {
+              "type": "table[]",
+              "desc": "List completed in place."
+            }
+          },
+          "internal": false
+        },
+        "instantFade": {
+          "desc": "Does nothing.",
+          "params": {
+            "visible": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "drawAxisBox": {
+          "desc": "Draws an axis-aligned box (semi-transparent edges and faces) via debugDrawer; debug utility.",
+          "params": {
+            "corner": {
+              "type": "vec3",
+              "desc": "Starting corner."
+            },
+            "x": {
+              "type": "vec3",
+              "desc": "X edge vector."
+            },
+            "y": {
+              "type": "vec3",
+              "desc": "Y edge vector."
+            },
+            "z": {
+              "type": "vec3",
+              "desc": "Z edge vector."
+            },
+            "clr": {
+              "type": "ColorI|nil",
+              "desc": "Face color (default 128,64,64,32)."
+            }
+          },
+          "internal": false
+        },
+        "drawOnMinimap": {
+          "desc": "Draws a circle at the icon's position on the minimap (ui_apps_minimap_utils.simpleCircle).",
+          "params": {
+            "td": {
+              "type": "table",
+              "desc": "Minimap drawing data (unused)."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

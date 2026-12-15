@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/updatedUI/startScreenMainHeader.lua",
+  "module": "Node \"Screen Main Header\" (repeat_instant, color ui). Adds a large header to the screen (usually the mission name). Inputs: flow, header (string), preHeader (string, e.g. the mission type). Output: flow (chainFlow).",
+  "notes": [
+    "The preHeader pin has \"Header\" as its default value (same as header)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Copies flow then calls modules.ui:addHeader({header=..., preHeader=...}).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

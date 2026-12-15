@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/util/saveDynamicData.lua",
+  "module": "Internal automated tool: loads the \"autotest\" test level, then spawns each vehicle configuration (filterable by model or by .pc file) and runs the dynamicVehicleData extension in the vehicle to measure its dynamic data (dynamicVehicleData.performTests). Results are written to vehicles/<model>/info_<config>.touched; configs already processed are skipped. A watchdog (20 s without heartbeat) and a maximum duration (600 s) move on to the next vehicle. At the end, the game is quit (shutdown(0)).",
+  "usage": "extensions.util_saveDynamicData.work('', 'pickup')",
+  "notes": [
+    "Models listed in blacklist.json (or blacklistDefault.json by default) are ignored.",
+    "The work waits for the mod manager to be ready and the test level to be loaded (onClientStartMission hook).",
+    "The replaced vehicle is placed at (0, 0, 0.5) and the physics speed is set to physicsSpeedFactor (0: internal value of the file).",
+    "The code contains a TODO: work does not block until the work is done. The file uses the undeclared global newVehicle.",
+    "The filter test on pcFile is ignored if the string is empty or nil; a nil vehicleToTest tests all models."
+  ],
+  "functions": {
+    "onInit": {
+      "desc": "Called at module initialization; only logs.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Called on load: unloads/reloads the base extensions if core_camera is absent, then loads the vehicle blacklist (blacklist.json, otherwise blacklistDefault.json).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload; only logs.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when a level starts; marks the level as ready if it is the autotest test level.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Path of the started level"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "work": {
+      "desc": "Entry point: stores the filters, starts the test job and launches the autotest level if it is not already loaded.",
+      "params": {
+        "pcFile": {
+          "type": "string|nil",
+          "desc": "Configuration key to test (empty or nil = all)"
+        },
+        "vehicle": {
+          "type": "string|nil",
+          "desc": "Model key to test (nil = all)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "vehicleDone": {
+      "desc": "Called by the vehicle side (dynamicVehicleData) when the tests of the current configuration are finished; moves on to the next one.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "heartbeat": {
+      "desc": "Called by the vehicle side during the tests to signal that it is still active (rearms the 20 s watchdog).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

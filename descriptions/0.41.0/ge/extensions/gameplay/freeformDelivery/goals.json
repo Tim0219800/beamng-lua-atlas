@@ -1,0 +1,216 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/goals.lua",
+  "module": "Evaluates the goals of the freeform delivery mode. From delivery.goals, creates one goal per entry (types placement, playerInVehicle, engineRunning, coupled, unhitched, damage, distance), manages their prerequisites (requires, AND logic) and their state (active, completed), re-evaluates them every frame in two passes (completion then activation) and provides overall and per-goal progress. Also handles the 5 s automatic finish countdown when all active required goals are fulfilled.",
+  "usage": "local p = gameplay_freeformDelivery_goals.getProgress()\nif p.allRequiredComplete then print('delivery successful') end",
+  "notes": [
+    "Common fields of a delivery.goals goal: id (mandatory), type (placement by default), required (true unless false), requires, label, subtext, stayCompleted, stayCompletedAfterGoalId, removeOnComplete, showInTasklist (true unless false), showRequiredProgress.",
+    "placement: targetAreaId + vehicleId or vehicleIds (+ requiredAmount, all by default); succeeds when enough vehicles are in the target area (zone, location or parkingSpot). playerInVehicle and engineRunning: a single vehicle; playerInVehicle compares the player's vehicle, engineRunning reads the electric engineRunning > 0 via core_vehicleBridge. coupled/unhitched: vehicleId + trailerId (coupled if coupler attached or core_trailerRespawn). damage: vehicleId(s), maxDamage (10000 by default), true as long as no vehicle exceeds it. distance: vehicleListA and vehicleListB, failThreshold (1000 m by default), true as long as the maximum distance between a vehicle of A and one of B stays <= failThreshold; warningThreshold is used for the warning.",
+    "Prerequisites: each element of requires is an id (string) or a table {id|goalId, state}. state: \"complete\" (default) or \"completely_fulfilled\" (completed); \"not\" or \"not_fulfilled\" (not completed); any other (partial, any...) = partially or fully progressed.",
+    "A goal is only evaluated if its prerequisites are fulfilled; activation is recomputed after the completion pass to avoid pairs() iteration order artifacts.",
+    "The end countdown (completionTimerDuration) lasts 5 s in real time (dtReal); it resets if a required goal becomes incomplete again. It relies on areAllRequiredGoalsCompleted: at least one active required goal and all completed.",
+    "getProgress only counts active goals; allRequiredComplete requires required > 0.",
+    "Badly defined goals (missing id, unknown type, missing vehicle...) are ignored with a logged error.",
+    "Inconsistency: checkDamageGoal reads veh.damage on the vehicle object, whereas endScreen.collectStatistics reads map.objects[vehId].damage.",
+    "update() logs a warning every frame if there are no goals."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_freeformDelivery_utils, core_trailerRespawn, core_vehicles, core_vehicleBridge."
+    }
+  },
+  "functions": {
+    "setup": {
+      "desc": "Resets goals, states and caches, pre-fills the cache of target areas and their site objects, creates the delivery.goals goals and computes the initial activation according to prerequisites.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Loaded delivery (goals, targetAreas, sites)."
+        }
+      }
+    },
+    "update": {
+      "desc": "To be called every frame: updates the position cache of the relevant vehicles, evaluates the completion of each active goal (pass 1) then recomputes activation (pass 2).",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (unused)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (unused)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        },
+        "profiler": {
+          "type": "table|nil",
+          "desc": "Optional LuaProfiler."
+        }
+      }
+    },
+    "getProgress": {
+      "desc": "Counts active and completed goals, with the share of required goals.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{total, completed, required, requiredCompleted, allRequiredComplete}"
+        }
+      ]
+    },
+    "getGoals": {
+      "desc": "Returns only the active goals (prerequisites fulfilled), keyed by id.",
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Active goals."
+        }
+      ]
+    },
+    "getAllGoals": {
+      "desc": "Returns all created goals, active or not, keyed by id.",
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "All goals."
+        }
+      ]
+    },
+    "getGoalState": {
+      "desc": "Returns the state of a goal.",
+      "params": {
+        "goalId": {
+          "type": "string",
+          "desc": "Goal id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{completed, lastCheck, active}"
+        }
+      ]
+    },
+    "getGoalProgress": {
+      "desc": "Returns the detailed progress of a goal: for a multi-vehicle placement {total, requiredAmount, inArea, partial, complete}, otherwise {total = 1, inArea, partial = false, complete}.",
+      "params": {
+        "goalId": {
+          "type": "string",
+          "desc": "Goal id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Progress, nil if the goal does not exist."
+        }
+      ]
+    },
+    "isGoalActive": {
+      "desc": "Returns whether a goal's prerequisites are fulfilled.",
+      "params": {
+        "goalId": {
+          "type": "string",
+          "desc": "Goal id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ]
+    },
+    "getGoalsByTargetArea": {
+      "desc": "Lists the goals linked to a target area.",
+      "params": {
+        "targetAreaId": {
+          "type": "string",
+          "desc": "Target area id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Array of goals."
+        }
+      ]
+    },
+    "getGoalsByType": {
+      "desc": "Lists the goals of a given type.",
+      "params": {
+        "goalType": {
+          "type": "string",
+          "desc": "placement, playerInVehicle, engineRunning, coupled, unhitched, damage or distance."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Array of goals."
+        }
+      ]
+    },
+    "areAllGoalsInAreaComplete": {
+      "desc": "Returns whether all goals of a target area are completed (false if there are none).",
+      "params": {
+        "areaId": {
+          "type": "string",
+          "desc": "Target area id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if all completed."
+        }
+      ]
+    },
+    "isDistanceGoalWarningActive": {
+      "desc": "Returns whether the maximum distance of a distance-type goal exceeds 90% of its warningThreshold (to display a warning).",
+      "params": {
+        "goal": {
+          "type": "table",
+          "desc": "Distance-type goal (vehicleListA, vehicleListB, warningThreshold)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the warning must be active."
+        }
+      ]
+    },
+    "updateCompletionTimer": {
+      "desc": "Manages the automatic finish countdown: starts it when all active required goals are completed (message in the tasklist), cancels it if one becomes incomplete again, and returns true when it reaches 0.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true when the delivery must finish."
+        }
+      ]
+    },
+    "getCompletionTimer": {
+      "desc": "Returns the remaining time of the finish countdown.",
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Remaining seconds, nil if not started."
+        }
+      ]
+    },
+    "hideFromTasklist": {
+      "desc": "Removes the finish message from the tasklist and stops the countdown, but keeps goals and states for result evaluation."
+    },
+    "cleanup": {
+      "desc": "Full cleanup: clears goals, states, caches, pending requests, utils' vehicle cache and the finish message."
+    }
+  }
+}

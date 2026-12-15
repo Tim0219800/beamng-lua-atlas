@@ -1,0 +1,43 @@
+{
+  "path": "lua/ge/extensions/telemetry/vehicleInfo.lua",
+  "module": "Utilities shared by the telemetry trackers to describe a vehicle: model and configuration (`getData`) and originating mod (`getMod`). It is not a tracker itself, hence its place outside the `trackers` folder.",
+  "usage": "local data = telemetry_vehicleInfo.getData(be:getPlayerVehicleID(0))\nif data then print(data.model, data.config) end",
+  "notes": [
+    "A custom configuration (partConfig containing `{` or `[`) is reported as \":custom\", so that no user-built configuration leaves the machine.",
+    "getMod can only resolve zipped mods: an unpacked mod returns nil."
+  ],
+  "functions": {
+    "getData": {
+      "desc": "Returns the model (`vehicle.JBeam`) and configuration of a vehicle. The configuration is the file name without extension, or \":custom\" if it is custom. Returns nil (with a warning in the log if the id is unknown) if the vehicle does not exist or is not a BeamNGVehicle.",
+      "params": {
+        "vid": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "`{model = string, config = string}` or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getMod": {
+      "desc": "Returns the mod a vehicle model comes from, via `core_modmanager.getModForFilename('/vehicles/<model>/info.json')`. Nil for base content, if the model is nil or if `core_modmanager` is absent.",
+      "params": {
+        "model": {
+          "type": "string|nil",
+          "desc": "Vehicle model name (folder under /vehicles)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "`{name = string, modID = any}` (modID may be nil), or nil."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

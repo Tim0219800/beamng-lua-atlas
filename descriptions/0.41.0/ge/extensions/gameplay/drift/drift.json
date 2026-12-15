@@ -1,0 +1,572 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/drift.lua",
+  "module": "Drift detection engine. For each tracked vehicle (one state per vehId, player 0's vehicle is tracked automatically), computes every frame the drift angle, oversteer, speed, distance to walls (front/rear raycasts), crashes and spinouts, and decides whether the vehicle is drifting. Manages the driftActiveData (drift in progress) and driftChainActiveData (drift chain) structures and emits the hooks onDriftChainStarted, onDriftStatusChanged, onDriftTransition, onDriftActiveDataFinished, onDriftCompleted, onDriftCrash and onDriftSpinout that scoring, display, quickMessages, statistics, etc. consume. This is the module to read to know whether the player is drifting and at what angle.",
+  "usage": "if gameplay_drift_drift.getIsDrifting() then\n  local d = gameplay_drift_drift.getDriftActiveData()\n  print(d.currDegAngle, gameplay_drift_drift.getAirSpeed())\nend",
+  "notes": [
+    "Drift condition (isDrifting): oversteer detected, no reverse \"cheesing\" (angle > 120° with smoothed acceleration > -0.07), minAngle (7°) < angle < maxAngle (165°), average speed of the reference points > minAirSpeed (4 km/h), not in walking mode, vehicle on the ground, no failure cooldown (1.65 s), no reset timer (0.1 s), no crash in progress.",
+    "Units: angles in degrees; getAirSpeed and kphAirSpeed in km/h (vel * 3.6); getVehVel returns the normalized DIRECTION of the velocity (velDir), not the speed; distances in meters.",
+    "A drift chain ends (onDriftCompleted hook) when the confirmation time runs out with no drift and the cached score is > 0; this time ranges from 1.2 s (combo <= 5) to 2.25 s (combo >= 20). Cascade zones reset this time to the maximum.",
+    "The get* functions without vehId use player 0's vehicle if it is tracked, otherwise any tracked vehicle; with an unknown vehId they return nil/false/0.",
+    "Crash: onVehicleCrashStarted marks the vehicle as crashed only if its cached score is > 0; the onDriftCrash hook is emitted 0.3 s later. Spinout: speed < 1.5 km/h with angle > 110° after a drift with cached score > 0.",
+    "Walls are detected with castRayStatic over wallDetectionLength = 3 m, from the front and rear of the vehicle, with blue noise to sweep the width; the values are closestWallDistanceFront/Rear in driftActiveData.",
+    "driftActiveData: {driftDuration, driftDistance, closestWallDistanceFront/Rear, currDegAngle, direction (\"left\"/\"right\"), totalDriftAngle, totalDriftTime, angleVelocity, startPos, lastPos, score, totalAngles, totalSpeeds, totalPerformanceFactors, totalSteps, ...}. driftChainActiveData: {totalDriftDistance, totalDriftTime, rightDrifts, leftDrifts, chainedDrifts, currentCircleDrift = {totalAngle}}.",
+    "No detection during the firstDrive tutorial, when walking, when paused, when dtSim <= 0, nor in multiseat outside the inSplitscreen context.",
+    "simulateADrift(data) (audio debug) forces angle, speed, wall distance and simulated crash; passing nil stops the simulation.",
+    "The driftDuration field of driftActiveData is never updated (stays 0): use totalDriftTime or getCurrentDriftDuration.",
+    "getVehCorners returns a new table of 4 shared vec3 (reused every frame, do not modify them)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_walk, loaded beforehand."
+    }
+  },
+  "functions": {
+    "addTrackedVehicle": {
+      "desc": "Adds a vehicle to the drift tracking (creates its state) and returns that state. With opts.playerId, associates the vehicle with a player and removes any other vehicle tracked for that same player.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id (ignored if nil or < 0)."
+        },
+        "opts": {
+          "type": "table|nil",
+          "desc": "{playerId = integer}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Drift state of the vehicle."
+        }
+      ]
+    },
+    "removeTrackedVehicle": {
+      "desc": "Removes a vehicle from the drift tracking and from the crash tracking (gameplay_util_crashDetection).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      }
+    },
+    "getTrackedVehicles": {
+      "desc": "Returns the table of drift states, keyed by vehId (live table).",
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Drift states."
+        }
+      ]
+    },
+    "getPlayerIdForVehicle": {
+      "desc": "Returns the player id associated with a tracked vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "playerId, 0 if unknown."
+        }
+      ]
+    },
+    "setVehId": {
+      "desc": "Tracks only this vehicle: removes all the other tracked vehicles then adds it.",
+      "params": {
+        "newVehId": {
+          "type": "integer",
+          "desc": "Id of the vehicle to track."
+        }
+      }
+    },
+    "getVehId": {
+      "desc": "Returns the id of the main tracked vehicle (player 0 if possible).",
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      ]
+    },
+    "getPlVeh": {
+      "desc": "Returns the main tracked vehicle object.",
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "Scene vehicle object."
+        }
+      ]
+    },
+    "getVehData": {
+      "desc": "Returns the vehicle's map.objects data (pos, vel, dirVec, ...).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "map.objects entry."
+        }
+      ]
+    },
+    "getVehPos": {
+      "desc": "Returns the vehicle position tracked by the module.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position (shared vec3, do not modify)."
+        }
+      ]
+    },
+    "getVehVel": {
+      "desc": "Returns the normalized direction of the vehicle's velocity (velDir), not its magnitude.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Unit direction of the velocity."
+        }
+      ]
+    },
+    "getAirSpeed": {
+      "desc": "Returns the vehicle speed in km/h (velocity norm * 3.6).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Speed in km/h."
+        }
+      ]
+    },
+    "getVehCorners": {
+      "desc": "Returns the 4 corners of the bounding box used for the raycasts (front right, rear right, rear left, front left), at raycastHeight.",
+      "returns": [
+        {
+          "type": "vec3[]",
+          "desc": "{corner_FR, corner_BR, corner_BL, corner_FL}"
+        }
+      ]
+    },
+    "doesPlHaveVeh": {
+      "desc": "Indicates whether the tracked vehicle has valid map data.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if vehData exists."
+        }
+      ]
+    },
+    "getIsDrifting": {
+      "desc": "Indicates whether the vehicle is drifting.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Drift state."
+        }
+      ]
+    },
+    "getIsOverSteering": {
+      "desc": "Indicates whether the vehicle is oversteering (front and center go the same way as the rear).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Oversteer state."
+        }
+      ]
+    },
+    "getIsOverMinSpeedForDrift": {
+      "desc": "Indicates whether the average speed of the reference points exceeds minAirSpeed (4 km/h).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if fast enough."
+        }
+      ]
+    },
+    "getIsInTheAir": {
+      "desc": "Indicates whether the vehicle is not on its wheels.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true in the air."
+        }
+      ]
+    },
+    "getIsCrashing": {
+      "desc": "Indicates whether the vehicle is crashing (gameplay_util_crashDetection).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Crash state."
+        }
+      ]
+    },
+    "getDriftActiveData": {
+      "desc": "Returns the data of the current drift (nil if there is none).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "driftActiveData."
+        }
+      ]
+    },
+    "getDriftChainActiveData": {
+      "desc": "Returns the data of the current drift chain (nil if none).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "driftChainActiveData."
+        }
+      ]
+    },
+    "getDriftChainChainedDrifts": {
+      "desc": "Returns the number of drifts chained in the current chain.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of drifts, 0 if no chain."
+        }
+      ]
+    },
+    "getCurrDegAngleSigned": {
+      "desc": "Returns the current drift angle in degrees, signed (the sign gives the side).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Angle in degrees."
+        }
+      ]
+    },
+    "getAngleDiff": {
+      "desc": "Returns the change in angle of the velocity direction since the previous frame (degrees), computed during a drift.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Change in degrees."
+        }
+      ]
+    },
+    "getCurrDriftCompletedTime": {
+      "desc": "Returns the remaining fraction (0..1) of the drift chain's confirmation time (1 = the drift just happened, 0 = confirmed).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Fraction of the remaining time."
+        }
+      ]
+    },
+    "getDistSinceLastFrame": {
+      "desc": "Returns the distance traveled since the previous frame, in meters.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance in m."
+        }
+      ]
+    },
+    "getCurrentDriftDuration": {
+      "desc": "Returns the duration of the current drift (totalDriftTime), 0 if not drifting.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Duration in seconds."
+        }
+      ]
+    },
+    "getDriftOptions": {
+      "desc": "Returns the table of detection settings: minAngle 7, maxAngle 165, allowDonut, allowTightDrifts, raycastHeight 0.5, wallDetectionLength 3, baseDriftCompleteTime 1.2, failPointsCooldown 1.65, minAirSpeed 4, maxWasDriftingTime 4, crashDamageThreshold 150, etc. Live table, modifiable.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "driftOptions."
+        }
+      ]
+    },
+    "setAllowDonut": {
+      "desc": "Enables/disables taking donuts into account (driftOptions.allowDonut), read by the cascade zones.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "true to allow."
+        }
+      }
+    },
+    "setAllowTightDrift": {
+      "desc": "Enables/disables tight drifts (driftOptions.allowTightDrifts).",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "true to allow."
+        }
+      }
+    },
+    "setBalanceMode": {
+      "desc": "Enables \"balance\" mode: while it is active the confirmation time stays frozen at 1 and the drift chain is not concluded.",
+      "params": {
+        "_balanceMode": {
+          "type": "boolean",
+          "desc": "true to enable."
+        },
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      }
+    },
+    "reset": {
+      "desc": "Resets a vehicle's drift state (or all if vehId is nil): removes the drift/chain in progress, resets the crash data.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle; nil for all."
+        }
+      }
+    },
+    "simulateADrift": {
+      "desc": "Enables a drift simulation for audio debug; nil stops it.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{currDegAngle, airSpeed, wallDistance, isCrashing}."
+        }
+      }
+    },
+    "getGC": {
+      "desc": "Returns the amount of garbage measured by the profiler.",
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "nil as long as general debug has never been active."
+        }
+      ]
+    },
+    "getDriftDebugInfo": {
+      "desc": "Returns {default=true, canBeChanged=true} for the drift debug window.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{default = true, canBeChanged = true}"
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: automatically tracks player 0's vehicle if nothing is tracked, then updates the detection for each tracked vehicle. Skipped during firstDrive, walking, pause or dtSim <= 0.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (unused)."
+        },
+        "_dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook: a player's vehicle change; removes the old vehicle if it belonged to this player and tracks the new one (reset timer 0.1 s).",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle (-1 if none)."
+        },
+        "newVehId": {
+          "type": "integer",
+          "desc": "New vehicle."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index (0 by default)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: removes the destroyed vehicle from the tracking.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Destroyed vehicle."
+        }
+      },
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: level end; empties the list of tracked vehicles.",
+      "internal": true
+    },
+    "onAnyStuntZoneAccomplished": {
+      "desc": "Hook: a cascade zone is completed; resets the drift chain's confirmation time to the maximum.",
+      "internal": true
+    },
+    "onDriftContextChanged": {
+      "desc": "Hook: on a context change, adds the vehicles to the crash tracking (except in inAnotherMissionType, where they are removed from it).",
+      "params": {
+        "context": {
+          "type": "string",
+          "desc": "New context."
+        },
+        "oldContext": {
+          "type": "string|nil",
+          "desc": "Old context."
+        }
+      },
+      "internal": true
+    },
+    "onDriftChallengeFinished": {
+      "desc": "Hook: end of a drift challenge; emits onDriftCompleted for the chains in progress and onDriftActiveDataFinished for the drifts in progress.",
+      "internal": true
+    },
+    "onDriftPlVehReset": {
+      "desc": "Hook: vehicle put back in place; resets its state and activates a 0.1 s reset timer during which it does not drift.",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle; nil for all."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleCrashStarted": {
+      "desc": "Hook: crash start detected by gameplay_util_crashDetection; marks the vehicle as crashed if its cached score is > 0 (outside pause, freeze, walking).",
+      "params": {
+        "crashStartData": {
+          "type": "table",
+          "desc": "Contains vehId."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: saves the debug checkbox before Lua reload.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{debugToggleSmothnessGraph}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: restores the debug checkbox.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    }
+  }
+}

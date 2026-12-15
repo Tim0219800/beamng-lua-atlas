@@ -1,0 +1,48 @@
+{
+  "path": "lua/vehicle/controller/hydraulics/truckCabTiltControl.lua",
+  "module": "Auxiliary controller for a truck's cab tilt: when at least one cab latch (group controller) is \"attached\", the tilt cylinders are in \"float\" valve mode; otherwise \"closed\" (adjustable modes).",
+  "notes": [
+    "jbeam keys (default): cabLatchControllers (names of controllers exposing getGroupState()), cabTiltCylinders (names of hydraulic cylinders), tiltCylinderValveModeLatched (\"float\"), tiltCylinderValveModeUnlatched (\"closed\")."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the latch controller names, the cylinder names and the valve modes.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: sets the valve type of the cylinders according to the latch state.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

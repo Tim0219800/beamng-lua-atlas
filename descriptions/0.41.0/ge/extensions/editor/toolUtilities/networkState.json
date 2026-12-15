@@ -1,0 +1,226 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/networkState.lua",
+  "module": "Exchange table between the editor's road network and the tools that build against it (parcels, sidewalks, parking lots). The network publishes its data once with provide(t) when the road tool loads; the other tools read (roads, surfaces, overRoad...). In the other direction, a tool that has paved verges publishes them (publishFootway) and can request pedestrian crossings (crossingSites, applyCrossings). Neither side knows the other.",
+  "notes": [
+    "As long as the network has not called provide, each reader gets an honest empty answer: empty tables, 0, false; busy() returns true.",
+    "busy(): true if the network is not loaded, has roads or junctions pending rebuild (long after a load or a Lua reload) or if a node is being moved; wait for it to be false before placing terrain against the roads.",
+    "Fields expected by provide: roads, groundSegs, surfaces, invalidate, sig, rev, features, heldPastEdge, footwayChanged (plus busy, overRoad, crossingSites, applyCrossings used by the footbridges).",
+    "overRoad calls net.overRoad without an existence test: with a network provided without this function, the call would fail (the code only guards against a nil 'net')."
+  ],
+  "functions": {
+    "provide": {
+      "desc": "Network side: registers the road network's function table. Called once when the road tool loads; everything else in the module refers back to it.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Table with roads, groundSegs, surfaces, invalidate, sig, rev, features, heldPastEdge, footwayChanged, etc."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "roads": {
+      "desc": "All placed roads, in plan geometry: id, divPoints, tangents, binormals. Junction nodes and the rest are excluded.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Roads (shared empty table if the network is not provided)."
+        }
+      ],
+      "internal": false
+    },
+    "groundSegs": {
+      "desc": "Indicates, per divPoint segment, which segments of a road rest on the ground (and not on a deck or in a tunnel); bridge abutments count as ground. Returns nil if all segments are on the ground.",
+      "params": {
+        "road": {
+          "type": "table",
+          "desc": "Road (element of roads())."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Per-segment markers, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "surfaces": {
+      "desc": "Everything the network has paved, in plan: the closed rings of roadway and sealed junction, then the edge lines that bound no area of their own.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Closed rings."
+        },
+        {
+          "type": "table[]",
+          "desc": "Edge lines."
+        }
+      ],
+      "internal": false
+    },
+    "overRoad": {
+      "desc": "Tells whether a ring falls on a network surface. Asked of the network rather than computed from surfaces, because a junction is partly bounded by lines.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "Ring of points."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the ring overlaps the network (false if the network is not provided)."
+        }
+      ],
+      "internal": false
+    },
+    "invalidate": {
+      "desc": "The surfaces are cached: this call tells the network that a tool has just moved something.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "sig": {
+      "desc": "Counter incremented when the network's surfaces change, so that a tool notices that a road has moved under its terrain.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Signature (0 without a network)."
+        }
+      ],
+      "internal": false
+    },
+    "busy": {
+      "desc": "True if the network's answers are still stabilizing (see notes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the network is not ready."
+        }
+      ],
+      "internal": false
+    },
+    "rev": {
+      "desc": "Counter incremented on each rebuild of a road or junction (heights included), for tools that place something on a road's surface.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Revision (0 without a network)."
+        }
+      ],
+      "internal": false
+    },
+    "features": {
+      "desc": "What the network asked of the terrain: the ground it leveled and the structures it placed there.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Leveled ground items."
+        },
+        {
+          "type": "table",
+          "desc": "Structure items."
+        }
+      ],
+      "internal": false
+    },
+    "heldPastEdge": {
+      "desc": "Distance beyond the edge of a road's surface over which its slope still holds the terrain at the road's height, taking priority over what a site places there.",
+      "params": {
+        "paved": {
+          "type": "boolean|nil",
+          "desc": "For a verge that another tool has declared a sidewalk: the road keeps no bare shoulder there."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance in meters (0 without a network)."
+        }
+      ],
+      "internal": false
+    },
+    "crossingSites": {
+      "desc": "Where the network would place a pedestrian crossing: one site on each approach of the junctions that count. Each site gives the road, the position along it and the two points its strip would reach. Sites that already have a crossing are omitted.",
+      "params": {
+        "density": {
+          "type": "number",
+          "desc": "Proportion of sites kept."
+        },
+        "depthM": {
+          "type": "number",
+          "desc": "Depth of the strip (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Crossing sites."
+        }
+      ],
+      "internal": false
+    },
+    "applyCrossings": {
+      "desc": "Places the crossings wanted by this owner (list of sites reduced to those retained) in place of its previous request. Empty list: removes its crossings. Crossings placed by hand or requested by another owner are left alone.",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner name (nil = nothing)."
+        },
+        "list": {
+          "type": "table[]",
+          "desc": "Retained sites."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number placed."
+        },
+        {
+          "type": "integer",
+          "desc": "Number removed (0, 0 without a network or without owner)."
+        }
+      ],
+      "internal": false
+    },
+    "publishFootway": {
+      "desc": "Paving tool side: publishes the verges this owner has paved, { [groupId] = { left = spans, right = spans } }, replacing its previous publication. The network is notified immediately (footwayChanged) because the blend under the slabs is painted terrain that must be repainted.",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner name; nil = no effect."
+        },
+        "byGroup": {
+          "type": "table",
+          "desc": "Left/right spans per road group id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "footwayFor": {
+      "desc": "Everything paved on a road's verges, merged across owners. Returns nil if nobody has paved there (the network understands: paint the blend over the whole length).",
+      "params": {
+        "groupId": {
+          "type": "any",
+          "desc": "Road group id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ left, right } lists of spans, or nil."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

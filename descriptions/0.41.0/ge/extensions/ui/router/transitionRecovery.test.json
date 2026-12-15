@@ -1,0 +1,109 @@
+{
+  "path": "lua/ge/extensions/ui/router/transitionRecovery.test.lua",
+  "module": "Targeted tests of the Vue startup recovery contract for the router: transition resent every second without limit (startup phase), acknowledgments that serve only as telemetry (routeChangeReceived), resends stopped by routeNavigationStarted, rejection of acknowledgments with a stale transition identifier, identifier kept on cancellation and cleanup of the pending entry. Uses Config, TransitionManager and NavigationState. Run with: extensions.testFramework_TestManager:runTestFiles(\"transitionRecovery\").",
+  "notes": [
+    "The testXxx(ctx) functions are run by testFramework_TestManager; the game does not call them in normal use."
+  ],
+  "functions": {
+    "testStartupResendIntervalIsOneSecond": {
+      "desc": "The startup resend interval in Config is one second.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testStartupResendsEverySecondIndefinitely": {
+      "desc": "In the startup phase, the transition is resent every second, indefinitely.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testReceivedDoesNotStopStartupResends": {
+      "desc": "routeChangeReceived is telemetry: it does not stop the resends.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testNavigationStartedStopsResends": {
+      "desc": "routeNavigationStarted stops the resends.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testPostStartTimersResetAfterLongStartup": {
+      "desc": "After a long startup, the end-of-transition timers restart from zero once navigation has started.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testStaleTransitionIdIsRejectedOnProgress": {
+      "desc": "A progress acknowledgment with a stale transition identifier is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testStaleTransitionIdIsRejectedOnComplete": {
+      "desc": "A completion acknowledgment with a stale identifier is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testCancelReturnsStartedTransitionId": {
+      "desc": "Cancellation returns the identifier of the started transition (used in the cancellation payload).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testCancelWhenIdleReturnsNilId": {
+      "desc": "Cancelling with no transition in progress returns a nil identifier.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testClearPendingEntryRemovesUncommittedEntry": {
+      "desc": "NavigationState clears the uncommitted pending entry.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

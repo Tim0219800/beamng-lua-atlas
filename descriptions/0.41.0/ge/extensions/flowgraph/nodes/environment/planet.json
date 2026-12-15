@@ -1,0 +1,235 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/environment/planet.lua",
+  "module": "Flowgraph node \"Planet\" (category once_p_duration, vehicle color/icon). Gives a vehicle planetary gravity (obj:setPlanets with position, radius and mass) and also generates a real solid planet: six procedural mesh faces (ProceduralMesh) deformed into a sphere from a cube-cross PNG height map (default \"cubemap_small.png\"), placed at the given position, with a \"procheightmapMat\" material created on the fly. Inputs: vehId (otherwise player), position (vec3), heightmap (PNG path), surfaceHeight (relief scale, 1 by default), radius (≥ 1), mass. On stop or reset, removes the vehicle's planets and deletes the created objects. The game notes that documentation of the parameters is missing.",
+  "notes": [
+    "Game C.todo: \"Needs further documentation on what each parameter does and how it should be used.\"",
+    "workOnce does nothing if position, radius or mass is nil or if |radius| < 1; does not check that the vehicle exists (nil veh crashes).",
+    "The local function `test` (end of the file) references M which does not exist in this file and is never called.",
+    "warpSphere (unused by workOnce) is an old version; workOnce uses warpSphereCubic.",
+    "Old pin renamed: vehID -> vehId. Constant C.gConst = 6.6742e-11.",
+    "In the editor, data.showDebug (true) draws the sphere, the mass, the force and the distance in drawMiddle."
+  ],
+  "fields": {
+    "gConst": {
+      "type": "number",
+      "desc": "Universal gravitational constant, 6.6742e-11."
+    }
+  },
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class, with the planet generation functions.",
+      "functions": {
+        "init": {
+          "desc": "Enables showDebug.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Removes the vehicle's planets (obj:setPlanets({})) and deletes the created ProceduralMesh objects.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Applies planetary gravity to the vehicle, creates the material, loads the height map, generates the six faces of the planet and reloads collisions (be:reloadCollision)."
+        },
+        "drawMiddle": {
+          "desc": "Editor: debug drawing and surface gravity (G*mass/radius²).",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "node constructor"
+            },
+            "style": {
+              "type": "table",
+              "desc": "style"
+            }
+          },
+          "internal": true
+        },
+        "createheightmapMesh": {
+          "desc": "Builds the mesh data (vertices, UVs, smoothed normals, faces, material) from a grid of points with a border.",
+          "params": {
+            "heightmap": {
+              "type": "table",
+              "desc": "2D grid of points {x,y,z,origX,origY}"
+            },
+            "uvScale": {
+              "type": "number|nil",
+              "desc": "UV scale (1 by default)"
+            },
+            "material": {
+              "type": "string|nil",
+              "desc": "material name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "mesh {verts, uvs, normals, faces, material}"
+            }
+          ],
+          "internal": true
+        },
+        "warpSphere": {
+          "desc": "Deforms a flat grid into a spherical cap (angular method, unused by workOnce).",
+          "params": {
+            "sphereRadius": {
+              "type": "number",
+              "desc": "radius"
+            },
+            "heightmap": {
+              "type": "table",
+              "desc": "grid of points"
+            },
+            "surfaceHeight": {
+              "type": "number",
+              "desc": "unused"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "deformed grid"
+            }
+          ],
+          "internal": true
+        },
+        "warpSphereCubic": {
+          "desc": "Projects a cube face onto a sphere of given radius, with relief = z * surfaceHeight.",
+          "params": {
+            "sphereRadius": {
+              "type": "number",
+              "desc": "radius"
+            },
+            "heightmap": {
+              "type": "table",
+              "desc": "cube face with border"
+            },
+            "cLength": {
+              "type": "number",
+              "desc": "recomputed in the function"
+            },
+            "surfaceHeight": {
+              "type": "number",
+              "desc": "relief scale"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "projected points with r"
+            }
+          ],
+          "internal": true
+        },
+        "normalFromPoints": {
+          "desc": "Normal (positive z) of triangle p1, p3, p2.",
+          "params": {
+            "p1": {
+              "type": "table",
+              "desc": "center point"
+            },
+            "p3": {
+              "type": "table",
+              "desc": "second neighbor"
+            },
+            "p2": {
+              "type": "table",
+              "desc": "first neighbor"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "normalized normal"
+            }
+          ],
+          "internal": true
+        },
+        "placeObject": {
+          "desc": "Creates an unsaved ProceduralMesh in MissionGroup with the given mesh, position and rotation.",
+          "params": {
+            "name": {
+              "type": "string|nil",
+              "desc": "object name"
+            },
+            "mesh": {
+              "type": "table",
+              "desc": "mesh"
+            },
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "position"
+            },
+            "rot": {
+              "type": "quat|nil",
+              "desc": "rotation"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata",
+              "desc": "ProceduralMesh object"
+            }
+          ],
+          "internal": true
+        },
+        "heightmapFromPNG": {
+          "desc": "Loads a PNG (GBitmap) and returns a grid of vec3(x, y, z) where z = average brightness 0-1 (sign inverted by default).",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "path of the PNG"
+            },
+            "scale": {
+              "type": "any",
+              "desc": "unused"
+            },
+            "invertColors": {
+              "type": "boolean|nil",
+              "desc": "if true, positive z instead of negative"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "height grid"
+            }
+          ],
+          "internal": true
+        },
+        "getSquare": {
+          "desc": "Extracts from the cross map the requested cube face (f, r, b, l, u, d), with a one-point border copied from the neighboring faces (blLookup table), and scales the x/y coordinates to the dimensions.",
+          "params": {
+            "grid": {
+              "type": "table",
+              "desc": "cube-cross height grid"
+            },
+            "size": {
+              "type": "integer",
+              "desc": "size of one face"
+            },
+            "identifier": {
+              "type": "string",
+              "desc": "face: f, r, b, l, u or d"
+            },
+            "dimensions": {
+              "type": "number",
+              "desc": "desired side length"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "(size+2)² face with border"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

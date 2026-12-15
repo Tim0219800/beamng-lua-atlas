@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/recording/startAutoReplay.lua",
+  "module": "Flowgraph node 'Start Auto Replay'. On the 'startNewRec' impulse, stops the current recording and starts a new one via the manager's missionReplay module; if the aiRecording module exists, also starts the AI recording and replay.",
+  "notes": [
+    "No C.category defined.",
+    "work runs every frame, without testing the input impulse 'startNewRec'."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "work": {
+          "desc": "Calls missionReplay:startNewRec() then, if aiRecording exists, startAiRecording() and startAiReplay().",
+          "internal": true
+        }
+      }
+    }
+  }
+}

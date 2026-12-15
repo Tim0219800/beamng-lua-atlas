@@ -1,0 +1,150 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/freeroam/driftSpots.lua",
+  "module": "Manages the drift spots of free roaming (and of career): start/finish zones as lines (lineOne/lineTwo), to be crossed while drifting. It detects the start (the player drifts in a line's rectangle, in the direction of startDir), switches to the inFreeroamChallenge context, configures the bounds (gameplay_drift_bounds) and the route (gameplay_drift_destination), then detects a clean end (finish line crossed against its startDir) or an unclean one (wrong way, off road, stop, vehicle reset). Records the score (top 10), validates the objectives and exposes the spots as POIs on the map.",
+  "notes": [
+    "Settings: maxWrongWayDist 5 m, maxDistToIntendedRoad 30 m, concluding phase 2.5 s, stopping (speed < 2 m/s) for more than 1 s = abandonment (reason stopped).",
+    "Failure reasons: wrongWay, outOfBounds, stopped, vehReset (translation keys missions.drift.display.endReason.*).",
+    "lineTwo is driven in the opposite direction: the route is loaded with reverse = (line.name == \"lineTwo\"). The finish line is the corresponding line (lineOne <-> lineTwo) of the same spot.",
+    "Keeps only 10 scores per spot; achieved objectives give rewards, paid out in career via career_modules_playerAttributes.",
+    "The spots are only offered as POIs if career is active or if the enableDriftInFreeroam setting is true. Ignored in multiseat and during a multiplayer gamemode.",
+    "Emitted hooks: onDriftSpotStarted({lineId}), onDriftSpotFinishLineCrossed(), onDriftSpotCompleted({duration, score, newRecord}), onDriftSpotFailed({reason, concludingPhaseDuration, lineId}), onFreeroamDriftZoneNewHighscore(), onDriftSpotForcedEnd({lineId}).",
+    "Bug: in onDriftCompletedScored, the done field of the \"New Highscore!\" message uses the variable `completed`, which does not exist in this scope (global nil).",
+    "Minor bug: in onUpdate, an early return (no vehicle position) skips profiler:finish(false) when general debug is active.",
+    "findNearestStartLine is defined but never called (dead code)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_drift_general, gameplay_drift_drift, gameplay_drift_scoring, gameplay_drift_saveLoad."
+    }
+  },
+  "functions": {
+    "detectStart": {
+      "desc": "Tests whether the player starts a spot through the given line: they must be in the line's rectangle, drive in the direction of startDir (dot product > 0) and be drifting. If so, starts the spot (inFreeroamChallenge context, bounds, route, onDriftSpotStarted hook, tasklist). No effect if already in a challenge, in multiseat or in a multiplayer gamemode. Logs an error if the line id is unknown.",
+      "params": {
+        "lineId": {
+          "type": "string",
+          "desc": "Line id of the form spotId..lineName (key of the lines table)."
+        }
+      }
+    },
+    "getDriftDebugInfo": {
+      "desc": "Returns {default=false, canBeChanged=true} for the drift debug window.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{default = false, canBeChanged = true}"
+        }
+      ]
+    },
+    "getGC": {
+      "desc": "Returns the amount of garbage measured by the profiler (0 outside debug).",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Garbage of the \"Drift driftSpots\" section."
+        }
+      ]
+    },
+    "getIsInFreeroamChallenge": {
+      "desc": "Indicates whether a drift spot is in progress.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true during a spot challenge."
+        }
+      ]
+    },
+    "getIsInTheConcludingPhase": {
+      "desc": "Indicates whether the spot is in its concluding phase (success or failure), during which the drift is frozen.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true during the ~2.5 s of conclusion."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: updates the player's position/speed then, during a spot, checks the clean end and the unclean ends.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (unused)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta, used for the stop timer."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook: if the vehicle put back in place is the drift vehicle during a spot, ends the spot as a failure (reason vehReset).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": true
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "Hook: reloads the level's lines then adds one POI per line (drift line marker); lineOne also adds a big map marker with name, preview, best score and teleport position.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level identifier (unused)."
+        },
+        "elements": {
+          "type": "table",
+          "desc": "List of raw POIs to fill."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCompletedScored": {
+      "desc": "Hook: at the end of a scored drift chain, updates the objectives tasklist and shows \"New Highscore!\" (once per spot) if the record is beaten.",
+      "internal": true
+    },
+    "onMultiplayerGamemodeStarted": {
+      "desc": "Hook: a multiplayer gamemode starts; forces the end of a spot in progress (onDriftSpotForcedEnd), disables the spots and empties the POIs.",
+      "internal": true
+    },
+    "onMultiplayerGamemodeStopped": {
+      "desc": "Hook: end of the multiplayer gamemode; re-enables the spots and empties the POIs.",
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: level end; cleans up the tasklist and the state of the current spot.",
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook: level start; empties the gameplay_drift_saveLoad cache and rebuilds the lines.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: saves isInFreeroamChallenge and activeLine before a Lua reload.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{isInFreeroamChallenge, activeLine}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: if a spot was in progress before the reload, emits onDriftSpotForcedEnd then ends it.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "internal": true
+    }
+  }
+}

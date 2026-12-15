@@ -1,0 +1,175 @@
+{
+  "path": "lua/ge/extensions/ui/router/routeManager.lua",
+  "module": "UI router route manager. It builds the route tree from the root registry (routes.lua), the modules in the routes/ folder (via `include`), then overlays the runtime routes (synchronized Vue routes or routes registered by mods). It resolves a route by its dotted name (e.g. \"menu.options\"), applies `ui` configuration inheritance, computes the back target (`backTarget`) and reconciles the active route when routes change. A modder mainly uses it through registerModRoutes / unregisterModRoutes.",
+  "usage": "local res = extensions.ui_router_routeManager.registerModRoutes(\"monMod\", {\n  { name = \"monMod\", meta = { uiTypes = {\"vue\"} } }\n})\nif not res.success then dump(res.errors) end\n-- later\nextensions.ui_router_routeManager.unregisterModRoutes(\"monMod\")",
+  "notes": [
+    "Route names are dotted: the first segment designates the module (file in routes/), the following ones the children. A single-segment name is first looked up in the \"global\" module (flat routes).",
+    "registerModRoutes/unregisterModRoutes are transactional: if parsing fails, the previous state is kept and `result.success` is false with `result.errors`.",
+    "For the same route name, the source registered last wins, with no composition (see runtimeRouteRegistry).",
+    "After a change, the active route is reloaded (`ui_router.reload`) if its config changed, or the router switches to `fallbackRoute`/\"pause\" (if a mission is loaded)/\"menu\" if it disappeared.",
+    "Relative references (resolveRouteName) use '.' and '..' separated by '/', e.g. \"./child\", \"../sibling\".",
+    "addModule (internal): addRuntimeModule calls dump() for each synthesized module, which pollutes the console.",
+    "routes.lua declares `include = \"livery\"` but no routes/livery.lua file exists: the entry is ignored with a warning \"Included route module ... not found or cyclic\".",
+    "Minor bug: if the routes/<module>.lua file exists but the matching extension fails to load, findModule indexes `mod.Children` on nil (error)."
+  ],
+  "fields": {
+    "RegisteredRoutes": {
+      "type": "table<string, table>",
+      "desc": "Cache of the resolved route trees by module name. Cleared by invalidateCache and rebuilt by resolveAllRoutes."
+    },
+    "RuntimeRouteModules": {
+      "type": "table<string, table>",
+      "desc": "Modules synthesized for route families that exist only at runtime (no file in routes/)."
+    },
+    "RuntimeRoutes": {
+      "type": "table<string, table>",
+      "desc": "Route name -> winning definition coming from the runtime registry; overlaid on the static tree."
+    }
+  },
+  "functions": {
+    "getAllRoutes": {
+      "desc": "Returns the list (without duplicates) of all known route names: registered trees (except modules marked ExcludeFromDiscovery), global routes and effective runtime routes.",
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Dotted route names."
+        }
+      ],
+      "internal": false
+    },
+    "resolveRouteName": {
+      "desc": "Resolves a possibly relative reference against a base route. References that do not start with '.' are returned as is.",
+      "params": {
+        "reference": {
+          "type": "string",
+          "desc": "Absolute or relative reference (\"./x\", \"../x\")."
+        },
+        "baseRouteName": {
+          "type": "string|nil",
+          "desc": "Base route (required for a relative reference)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Resolved name, or nil on failure."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Failure reason: \"invalid_relative_route\" or \"relative_route_without_base\"."
+        }
+      ],
+      "internal": false
+    },
+    "getRoute": {
+      "desc": "Returns the full configuration of a route (copy): `ui` inheritance applied, `name`, computed `backTarget` (non-abstract parent route, or fallbackTarget) and `screenId` (defaults to the name). Returns nil if the route does not exist.",
+      "params": {
+        "routeKey": {
+          "type": "string",
+          "desc": "Dotted name of the route."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Route config."
+        }
+      ],
+      "internal": false
+    },
+    "getRouteNodes": {
+      "desc": "Returns the list of nodes from the root down to the requested route, each with `key` and `routeName`.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Dotted name of the route."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Nodes, or nil if a segment is not found."
+        }
+      ],
+      "internal": false
+    },
+    "addVueRoutes": {
+      "desc": "Vue synchronization (dev/HMR): registers the raw route array in the reserved source \"__vueSync\". No reconciliation of the active route. Errors are logged.",
+      "params": {
+        "routesObject": {
+          "type": "table",
+          "desc": "Raw Vue route array."
+        }
+      },
+      "internal": false
+    },
+    "removeRuntimeRoutes": {
+      "desc": "Removes only the \"__vueSync\" source; sources registered by mods remain. No reconciliation.",
+      "internal": false
+    },
+    "getModuleDecorator": {
+      "desc": "Returns the `ContextDecorator` of the route's module, or by default { mode = \"dynamic\", source = Config.ContextDecoratorDefaultSource }.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Dotted name of the route."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Context decorator."
+        }
+      ],
+      "internal": false
+    },
+    "registerModRoutes": {
+      "desc": "Registers (or replaces) the routes of a source, rebuilds the runtime state then reconciles the active route (reload or fallback).",
+      "params": {
+        "sourceId": {
+          "type": "string",
+          "desc": "Non-empty identifier of the source (e.g. mod name)."
+        },
+        "routes": {
+          "type": "table",
+          "desc": "Route array in Vue format (name, meta, children...)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "`fallbackRoute`: fallback route if the active route disappears."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, sourceId, isNew, names, added, removed, changed, reconciliation} or {success=false, errors}. reconciliation = {performed, action = none|fallback|reload, routeName, success, reason}."
+        }
+      ],
+      "internal": false
+    },
+    "unregisterModRoutes": {
+      "desc": "Removes a source from the registry, rebuilds the state and reconciles the active route. Removing an unknown source succeeds with existed=false.",
+      "params": {
+        "sourceId": {
+          "type": "string",
+          "desc": "Source identifier."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "`fallbackRoute`, as for registerModRoutes."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Registry result + `reconciliation`."
+        }
+      ],
+      "internal": false
+    },
+    "resolveAllRoutes": {
+      "desc": "Clears the cache and rebuilds all route modules: reads the global module declared in routes.lua (`Global.include`), the root modules and the runtime modules.",
+      "internal": true
+    }
+  }
+}

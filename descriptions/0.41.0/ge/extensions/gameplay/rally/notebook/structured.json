@@ -1,0 +1,184 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/structured.lua",
+  "module": "\"Structured\" storage of a rally pacenote in six fixed slots (string keys \"1\" to \"6\", which are also the reading order): 1 = caution, 2 and 3 = modifiers before the corner, 4 = corner, 5 and 6 = modifiers after. An empty slot is {}. Each item is a typed table { type = ..., ... }; the active style provides the labels. The module also migrates the old v1 (list) and v2 (4 slots) schemas on deserialization. The module returns an object constructor (class C) and exposes M.* helpers that accept an object or a raw table.",
+  "usage": "local Structured = require('extensions/gameplay/rally/notebook/structured')\nlocal s = Structured()\ns:setOrderedItems({ {type='caution', level=2}, {type='corner', descriptor='hairpin'} })\nprint(s:slotItem(4).descriptor) -- 'hairpin'",
+  "notes": [
+    "Current schema: 3 (six slots). Items beyond the six slots: ignored with a 'W' log (tag rallyStructured).",
+    "Canonical corner: descriptor, shape, measurementType (omitted if 'single'; only single/split2/split3 are valid), riskIntensity (-1, 1 or nil), lengthMode ('shorter'|'longer'|'skip'|nil). The old fields lengthFeel, radiusChange, intensityVariation are migrated (intensityVariation -1 -> shape 'opens', 1 -> 'tightens').",
+    "setOrderedItems distributes: caution -> slot 1, corner -> slot 4, modifiers -> 2/3 before the corner, 5/6 after.",
+    "Item types other than caution/corner are atomic modifiers copied as is (deepcopy)."
+  ],
+  "fields": {},
+  "functions": {
+    "orderedItems": {
+      "desc": "Utility version: returns the ordered list of non-empty items of a structured object or a raw table (also handles the old v2 schemas).",
+      "params": {
+        "structured": {
+          "type": "table",
+          "desc": "Structured object or raw table (with or without an items field)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Items in slot order; {} if the argument is not a table."
+        }
+      ],
+      "internal": false
+    },
+    "slotItems": {
+      "desc": "Utility version: returns the normalized table of the six slots (keys \"1\"..\"6\"), migrating v1/v2 schemas if needed.",
+      "params": {
+        "structured": {
+          "type": "table",
+          "desc": "Structured object or raw table."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Slot map; empty slots = {}."
+        }
+      ],
+      "internal": false
+    },
+    "slotItem": {
+      "desc": "Utility version: returns the item of a slot, or nil if it is empty.",
+      "params": {
+        "structured": {
+          "type": "table",
+          "desc": "Structured object or raw table."
+        },
+        "index": {
+          "type": "integer",
+          "desc": "Slot number from 1 to 6."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Item { type = ... } or nil."
+        }
+      ],
+      "internal": false
+    },
+    "setOrderedItems": {
+      "desc": "Utility version: replaces the content with an ordered list of items, distributed into the slots. Calls the instance method if it exists, otherwise writes items and schemaVersion into the table.",
+      "params": {
+        "structured": {
+          "type": "table",
+          "desc": "Structured object or raw table (modified in place)."
+        },
+        "items": {
+          "type": "table[]",
+          "desc": "Typed items."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Object returned by Structured(): fields schemaVersion and items (map of the six slots).",
+      "functions": {
+        "init": {
+          "desc": "Constructor: current schema, six empty slots.",
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Reloads from saved data (data.items, data.schemaVersion), migrating the v1 (ordered list) and v2 (four slots) schemas to schema v3.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "Serialized data; nil leaves the object empty."
+            }
+          },
+          "internal": true
+        },
+        "onSerialize": {
+          "desc": "Returns { schemaVersion, items } where items is the normalized map of the six slots.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Data to write as JSON."
+            }
+          ],
+          "internal": true
+        },
+        "orderedItems": {
+          "desc": "List of non-empty items in the order of slots 1 to 6.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Items."
+            }
+          ]
+        },
+        "slotItems": {
+          "desc": "Normalized copy of the map of the six slots.",
+          "returns": [
+            {
+              "type": "table<string, table>",
+              "desc": "Slots \"1\"..\"6\"."
+            }
+          ]
+        },
+        "slotItem": {
+          "desc": "Item of a slot, or nil if it is empty.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "Slot from 1 to 6."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Element or nil."
+            }
+          ]
+        },
+        "setOrderedItems": {
+          "desc": "Replaces the content from an ordered list (caution -> 1, corner -> 4, modifiers -> 2/3 before or 5/6 after the corner). Surplus items are ignored with a warning.",
+          "params": {
+            "items": {
+              "type": "table[]",
+              "desc": "Typed items."
+            }
+          }
+        },
+        "setSlotItems": {
+          "desc": "Replaces the content from a slot map (keys \"1\"..\"6\" or integers).",
+          "params": {
+            "items": {
+              "type": "table",
+              "desc": "Slot map."
+            }
+          }
+        },
+        "itemCount": {
+          "desc": "Number of non-empty items.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Count."
+            }
+          ]
+        },
+        "hasItems": {
+          "desc": "true if at least one slot is filled.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        }
+      }
+    },
+    "M": {
+      "desc": "Module table: helpers orderedItems, slotItems, slotItem, setOrderedItems (see functions). Calling the module as a function creates an instance of C."
+    }
+  }
+}

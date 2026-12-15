@@ -1,0 +1,196 @@
+{
+  "path": "lua/common/libs/lua-luaepnf/epnf.lua",
+  "module": "lua-luaepnf: third-party library (Gerhard Lipp) that makes it easy to define LPeg grammars in an EBNF-like syntax, with an automatic syntax tree (AST) and parsing error messages. Here it relies on LuLPeg (libs/LuLPeg/lulpeg), a pure-Lua reimplementation of LPeg. Limited role for a modder: parsing a custom language or text format.",
+  "usage": "local epnf = require('libs/lua-luaepnf/epnf')\nlocal g = epnf.define(function(_ENV)\n  START 'expr'\n  expr = ID * (P'+' * ID)^0 * EOF()\nend)\nlocal ast = epnf.parsestring(g, 'a+b')",
+  "notes": [
+    "In the file, 'epnf' is a local variable of the module (the auto doc says it is global).",
+    "raise (and parsing errors) write the message with print() to standard output (the faulty line and a ^ marker), without raising an exception; only define raises an assertion 'no start rule defined' if no START rule is defined.",
+    "Rule names are created by assignment in the environment; those declared by SUPPRESS do not generate an AST node."
+  ],
+  "functions": {
+    "define": {
+      "desc": "Prepares an environment where grammar rules are defined by simple assignment (name = pattern) with LPeg shortcuts (uppercase) and the helpers START, SUPPRESS, E, EOF, ID, W, WS. Each rule produces an AST node {id=name, pos=position, ...}.",
+      "params": {
+        "func": {
+          "type": "function",
+          "desc": "Definition function; receives the environment as argument (and its environment is replaced under Lua 5.1)."
+        },
+        "g": {
+          "type": "table|nil",
+          "desc": "Existing grammar table to complete."
+        },
+        "e": {
+          "type": "table|nil",
+          "desc": "Fallback environment for unknown names (default: func's environment, or _G)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Grammar usable with parse/parsestring/parsefile."
+        }
+      ]
+    },
+    "parse": {
+      "desc": "Applies a grammar to a string and returns the AST.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Grammar."
+        },
+        "name": {
+          "type": "string",
+          "desc": "Input name for error messages."
+        },
+        "input": {
+          "type": "string",
+          "desc": "Text to parse."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Extra arguments passed to the matching."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "AST."
+        },
+        {
+          "type": "string",
+          "desc": "name."
+        },
+        {
+          "type": "string",
+          "desc": "input."
+        }
+      ]
+    },
+    "parsefile": {
+      "desc": "Reads a whole file then applies the grammar. Raises an error if the file cannot be opened.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Grammar."
+        },
+        "fname": {
+          "type": "string",
+          "desc": "File path."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Extra arguments."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "AST."
+        },
+        {
+          "type": "string",
+          "desc": "Name (the path)."
+        },
+        {
+          "type": "string",
+          "desc": "Content."
+        }
+      ]
+    },
+    "parsestring": {
+      "desc": "Like parse, with an input name generated from the first 20 characters of the text.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Grammar."
+        },
+        "str": {
+          "type": "string",
+          "desc": "Text."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Extra arguments."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "AST."
+        },
+        {
+          "type": "string",
+          "desc": "Generated name."
+        },
+        {
+          "type": "string",
+          "desc": "Text."
+        }
+      ]
+    },
+    "dumpast": {
+      "desc": "Writes an indented representation of the AST to stderr (debugging).",
+      "params": {
+        "node": {
+          "type": "table",
+          "desc": "Root node."
+        }
+      }
+    },
+    "raise": {
+      "desc": "Reports a semantic validation error of the AST: prints 'name:line: message', the faulty line and a marker under the position (assert p <= #s).",
+      "params": {
+        "n": {
+          "type": "string",
+          "desc": "Input name."
+        },
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        },
+        "s": {
+          "type": "string",
+          "desc": "Parsed text."
+        },
+        "p": {
+          "type": "integer",
+          "desc": "Position in the text."
+        }
+      }
+    }
+  },
+  "classes": {
+    "env_index": {
+      "desc": "Table of helpers visible in the function passed to define (with START and SUPPRESS in addition).",
+      "functions": {
+        "E": {
+          "desc": "LPeg pattern that reports a parsing error with the given message.",
+          "params": {
+            "msg": {
+              "type": "string",
+              "desc": "Error message."
+            }
+          }
+        },
+        "EOF": {
+          "desc": "LPeg pattern: end of input, otherwise error with the given message.",
+          "params": {
+            "msg": {
+              "type": "string",
+              "desc": "Error message."
+            }
+          }
+        },
+        "W": {
+          "desc": "LPeg pattern: keyword s, not followed by a letter, digit or _ .",
+          "params": {
+            "s": {
+              "type": "string",
+              "desc": "Keyword."
+            }
+          }
+        }
+      }
+    }
+  }
+}

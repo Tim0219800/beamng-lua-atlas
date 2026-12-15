@@ -1,0 +1,100 @@
+{
+  "path": "lua/ge/extensions/editor/api/navigation.lua",
+  "module": "Editor API module intended to manage navigation meshes (NavMesh), off-mesh links and covers for AI. In 0.40.5 it is an empty shell: all the functions are `--TODO` with no body. `initialize` attaches them to the `editor` object (editor.createNavMesh, etc.).",
+  "notes": [
+    "All the functions installed on `editor` do nothing and return nil (body = TODO).",
+    "The `navMeshInfo`, `linkInfo`, `coverInfo` parameters have no structure defined in the code."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Remembers the editor instance and installs the nine navmesh/cover/offmeshlink functions on it (not implemented).",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "`editor` object on which to place the functions"
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the `editor` object by `initialize`. All are empty stubs (TODO).",
+      "functions": {
+        "createNavMesh": {
+          "desc": "Stub: should create a navmesh.",
+          "params": {
+            "navMeshInfo": {
+              "type": "any",
+              "desc": "navmesh description (inferred from the name)"
+            }
+          }
+        },
+        "deleteNavMesh": {
+          "desc": "Stub: should delete a navmesh.",
+          "params": {
+            "navMeshObjectId": {
+              "type": "integer",
+              "desc": "navmesh object id (inferred from the name)"
+            }
+          }
+        },
+        "createOffMeshLink": {
+          "desc": "Stub: should create an off-mesh link.",
+          "params": {
+            "navMeshObjectId": {
+              "type": "integer",
+              "desc": "navmesh id (inferred from the name)"
+            },
+            "linkInfo": {
+              "type": "any",
+              "desc": "link description"
+            }
+          }
+        },
+        "deleteOffMeshLink": {
+          "desc": "Stub: should delete an off-mesh link.",
+          "params": {
+            "linkId": {
+              "type": "any",
+              "desc": "link identifier"
+            }
+          }
+        },
+        "createCover": {
+          "desc": "Stub: should create a cover.",
+          "params": {
+            "coverInfo": {
+              "type": "any",
+              "desc": "cover description"
+            }
+          }
+        },
+        "deleteCover": {
+          "desc": "Stub: should delete a cover.",
+          "params": {
+            "coverObjectId": {
+              "type": "integer",
+              "desc": "cover object id (inferred from the name)"
+            }
+          }
+        },
+        "getNavMeshes": {
+          "desc": "Stub: should list the navmeshes."
+        },
+        "getCovers": {
+          "desc": "Stub: should list the covers of a navmesh.",
+          "params": {
+            "navMeshObjectId": {
+              "type": "integer",
+              "desc": "navmesh id"
+            }
+          }
+        },
+        "getOffMeshLinks": {
+          "desc": "Stub: should list the off-mesh links."
+        }
+      }
+    }
+  }
+}

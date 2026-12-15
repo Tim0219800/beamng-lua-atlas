@@ -1,0 +1,516 @@
+{
+  "path": "lua/ge/extensions/core/vehicleActivePooling.lua",
+  "module": "GE extension `core_vehicleActivePooling`: manages vehicle \"pools\" of which only a part is active (visible and simulated) at a time, to limit the load (traffic, parked vehicles...). A pool (class VehPool) keeps two lists (activeVehs, inactiveVehs), a maxActiveAmount limit, a distance mode (activation based on distance to the camera) and a mesh fade. A vehicle's active state is that of the object (`obj:setActive(0|1)`).",
+  "usage": "local pool = core_vehicleActivePooling.createPool({name = 'myTraffic', maxActiveAmount = 8})\npool:insertVeh(vehId)            -- adds a vehicle (active if the limit allows it)\npool.useDistanceMode = true      -- activates/deactivates based on distance to the camera\npool.activeDistance = 250\npool:cycle()                     -- deactivates the 1st active, activates the 1st inactive",
+  "notes": [
+    "Pool fields: id, name, activeVehs (array of ids), inactiveVehs (array of ids), allVehs ([id] = 1 active / 0 inactive), fadeQueue ([id] = 1 fading in / 0 fading out), total, maxActiveAmount (math.huge by default), useSceneVehiclesCap (count all active vehicles of the scene instead of those of the pool), useDistanceMode (takes precedence over the other methods), updateActiveStatePostFade (change the active state after the fade), activeDistance (300 m), fadeDuration (0.25 s).",
+    "Active state changes go through obj:setActive, which triggers the onVehicleActiveChanged hook, which calls VehPool:_setVeh to keep the lists up to date.",
+    "Inconsistency: the module function deletePool(id) merely removes the pool from the table (no deletion of inactive vehicles, no onVehiclePoolRemoved hook), whereas VehPool:deletePool() deletes the inactive vehicles (except keepVehicles) and emits onVehiclePoolRemoved.",
+    "VehPool:getSceneActiveAmount(vehTypes) reads a vehTypes argument (list of types) that the automatic list does not report; nil = default types of getAllVehiclesByType, parked vehicles (isParked) excluded.",
+    "The signatures of several methods in the automatic list omit the first argument vehId (e.g. fadeVeh(vehId, dt)); the actual signatures are given below."
+  ],
+  "fields": {
+    "logErrors": {
+      "type": "boolean",
+      "desc": "false by default; if true, warnings (vehicle already active, limit reached...) are logged."
+    }
+  },
+  "functions": {
+    "createPool": {
+      "desc": "Creates a pool, registers it and emits onVehiclePoolAdded(id).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "{id?, name?, activeVehs?, inactiveVehs?, maxActiveAmount?}; name defaults to 'pool<id>'"
+        }
+      },
+      "returns": [
+        {
+          "type": "VehPool",
+          "desc": "the created pool"
+        }
+      ]
+    },
+    "deletePool": {
+      "desc": "Removes the pool from the pool table (without deleting vehicles or emitting a hook; see notes).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "pool identifier"
+        }
+      },
+      "returns": []
+    },
+    "deleteAllPools": {
+      "desc": "Calls VehPool:deletePool() on each pool (deletes their inactive vehicles) then empties the table.",
+      "params": {},
+      "returns": []
+    },
+    "getPool": {
+      "desc": "Finds a pool by its name.",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "pool name"
+        }
+      },
+      "returns": [
+        {
+          "type": "VehPool|nil",
+          "desc": "pool found"
+        }
+      ]
+    },
+    "getPoolById": {
+      "desc": "Finds a pool by its id.",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "VehPool|nil",
+          "desc": "pool found"
+        }
+      ]
+    },
+    "getPoolOfVeh": {
+      "desc": "Finds the pool containing a vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "VehPool|nil",
+          "desc": "pool"
+        },
+        {
+          "type": "boolean|nil",
+          "desc": "true if the vehicle is active in it"
+        }
+      ]
+    },
+    "getAllPools": {
+      "desc": "Returns the table of all pools (not a copy).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, VehPool>",
+          "desc": "[id] = pool"
+        }
+      ]
+    },
+    "onVehicleActiveChanged": {
+      "desc": "Hook: a vehicle's active state changes; updates the lists of all pools that contain it.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "active": {
+          "type": "boolean",
+          "desc": "new state"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: a vehicle is destroyed; removes it from all pools.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: end of the level; deletes all pools (deleteAllPools).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: applies the distance mode (activateByDistanceTo) and advances the fadeQueue fades with dtSim / fadeDuration.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "real elapsed time (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "simulation elapsed time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: serializes all pools before a Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "pool data"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: recreates the pools from the serialized data.",
+      "params": {
+        "data": {
+          "type": "table[]",
+          "desc": "data from onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "VehPool": {
+      "desc": "Vehicle pool created by createPool. Methods are called with `:` (pool:insertVeh(id)).",
+      "functions": {
+        "__tostring": {
+          "desc": "Text '[id] active: {...}, inactive: {...}'.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "description"
+            }
+          ]
+        },
+        "new": {
+          "desc": "Constructor (prefer createPool). Initializes lists, limits and default values, and guarantees a unique id.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "id, name, activeVehs, inactiveVehs, maxActiveAmount"
+            }
+          },
+          "returns": [
+            {
+              "type": "VehPool",
+              "desc": "new pool"
+            }
+          ],
+          "internal": true
+        },
+        "onSerialize": {
+          "desc": "Returns the pool data to save.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "data"
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Copies the fields of data into the pool.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "data"
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "getSceneActiveAmount": {
+          "desc": "Total number of active vehicles in the scene (all pools combined), parked vehicles excluded unless 'PropParked' is requested.",
+          "params": {
+            "vehTypes": {
+              "type": "string[]|nil",
+              "desc": "vehicle types to count; nil = default"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "count"
+            }
+          ]
+        },
+        "checkActiveLimit": {
+          "desc": "Returns true if the active vehicle limit is reached (counts the pool's active vehicles, or the scene's if useSceneVehiclesCap).",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "limit reached"
+            }
+          ]
+        },
+        "clearPool": {
+          "desc": "Empties all the pool's lists without touching the vehicles.",
+          "params": {},
+          "returns": []
+        },
+        "deletePool": {
+          "desc": "Deletes the pool; unless keepVehicles, also deletes the inactive vehicles. Emits onVehiclePoolRemoved(id).",
+          "params": {
+            "keepVehicles": {
+              "type": "boolean|nil",
+              "desc": "true: deletes no vehicle"
+            }
+          },
+          "returns": []
+        },
+        "cycle": {
+          "desc": "Deactivates an active vehicle and activates an inactive one from the same pool (the limit is ignored during the operation).",
+          "params": {
+            "vehId1": {
+              "type": "integer|nil",
+              "desc": "vehicle to deactivate; default = 1st active"
+            },
+            "vehId2": {
+              "type": "integer|nil",
+              "desc": "vehicle to activate; default = 1st inactive"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|false",
+              "desc": "vehId1 (or false if impossible)"
+            },
+            {
+              "type": "integer|nil",
+              "desc": "vehId2"
+            }
+          ]
+        },
+        "crossCycle": {
+          "desc": "Deactivates a vehicle of this pool and activates a vehicle of another pool.",
+          "params": {
+            "otherPool": {
+              "type": "VehPool|nil",
+              "desc": "other pool; nil or same pool = cycle"
+            },
+            "vehId1": {
+              "type": "integer|nil",
+              "desc": "vehicle of this pool to deactivate"
+            },
+            "vehId2": {
+              "type": "integer|nil",
+              "desc": "vehicle of the other pool to activate"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|false",
+              "desc": "vehId1 (or false)"
+            },
+            {
+              "type": "integer|nil",
+              "desc": "vehId2"
+            }
+          ]
+        },
+        "fadeVeh": {
+          "desc": "Directly increases or decreases the alpha of the vehicle's meshes by `dt` (clamped 0..1). Use it every frame for a progressive fade.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle in the pool and active"
+            },
+            "dt": {
+              "type": "number",
+              "desc": "alpha change (negative to disappear)"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "new alpha, -1 if the vehicle is not in the pool or inactive"
+            }
+          ]
+        },
+        "fadeInVeh": {
+          "desc": "Schedules a fade toward opaque. If the vehicle is inactive and updateActiveStatePostFade is true, activates it first.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle in the pool"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if scheduled"
+            }
+          ]
+        },
+        "fadeOutVeh": {
+          "desc": "Schedules a fade toward transparent (active vehicle required). With updateActiveStatePostFade, it is deactivated at the end of the fade.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle in the pool"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if scheduled"
+            }
+          ]
+        },
+        "tryInsertActiveVeh": {
+          "desc": "Checks whether one more active vehicle is allowed; with forceInsert, increases maxActiveAmount by 1 instead of refusing.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle (not used in the computation)"
+            },
+            "forceInsert": {
+              "type": "boolean|nil",
+              "desc": "force by raising the limit"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if allowed"
+            }
+          ]
+        },
+        "insertVeh": {
+          "desc": "Adds a vehicle to the pool; it is active if the object is active and the limit allows it, otherwise inactive (and deactivated via obj:setActive).",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "existing vehicle, not already in this pool"
+            },
+            "forceInsert": {
+              "type": "boolean|nil",
+              "desc": "raise the limit if needed"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if inserted"
+            }
+          ]
+        },
+        "removeVeh": {
+          "desc": "Removes a vehicle from the pool (without deleting it).",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if removed"
+            }
+          ]
+        },
+        "setAllVehs": {
+          "desc": "Activates (within the maxActiveAmount limit) or deactivates all vehicles of the pool.",
+          "params": {
+            "activate": {
+              "type": "boolean",
+              "desc": "true to activate, false to deactivate"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if at least one vehicle is concerned"
+            }
+          ]
+        },
+        "_setVeh": {
+          "desc": "Internal: updates the lists when a vehicle's active state has changed (called by onVehicleActiveChanged). Do not call.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle"
+            },
+            "activate": {
+              "type": "boolean",
+              "desc": "new state"
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setVeh": {
+          "desc": "Activates or deactivates a vehicle of the pool while respecting the limit.",
+          "params": {
+            "vehId": {
+              "type": "integer",
+              "desc": "vehicle in the pool"
+            },
+            "activate": {
+              "type": "boolean",
+              "desc": "desired state"
+            },
+            "forceInsert": {
+              "type": "boolean|nil",
+              "desc": "raise the limit if it is reached"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the state changed"
+            }
+          ]
+        },
+        "setMaxActiveAmount": {
+          "desc": "Sets the active vehicle limit and deactivates the excess if any.",
+          "params": {
+            "amount": {
+              "type": "integer|nil",
+              "desc": "new limit; nil keeps it"
+            }
+          },
+          "returns": []
+        },
+        "activateByDistanceTo": {
+          "desc": "Deactivates active vehicles farther than dist + buffer and activates inactive ones closer than dist (the buffer avoids rapid toggling).",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "reference position; default = camera"
+            },
+            "dist": {
+              "type": "number|nil",
+              "desc": "distance (m); default = activeDistance"
+            },
+            "buffer": {
+              "type": "number|nil",
+              "desc": "deactivation margin (m); default 10"
+            }
+          },
+          "returns": []
+        },
+        "getVehs": {
+          "desc": "List of all pool ids (active first).",
+          "params": {},
+          "returns": [
+            {
+              "type": "integer[]",
+              "desc": "ids"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

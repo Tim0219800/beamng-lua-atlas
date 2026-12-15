@@ -1,0 +1,9 @@
+{
+  "path": "lua/ge/extensions/core/chat.lua",
+  "module": "Old IRC chat client (irc.beamng.com, channel #beamng). All the code in the file is commented out (--[[ ... ]] block, marked \"not working atm\"): the module therefore returns nothing usable and defines no function.",
+  "notes": [
+    "The file contains no active code; require returns nil. Do not use it.",
+    "The commented-out code provided for M.activate, M.deactivate, M.send(target, message), M.requestState, M.onInit, M.onUpdate and emitted the onChatMessage hook and the ChatMessage/ChatState UI event."
+  ],
+  "functions": {}
+}

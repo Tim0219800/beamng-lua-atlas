@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/telemetry/core.test.lua",
+  "module": "Unit test of telemetry/core (extensions.testFramework_TestManager:runTestFiles(\"core\")).",
+  "functions": {
+    "testTelemetryPlatformSupport": {
+      "desc": "Checks that isPlatformSupported returns false for 'ps5' and 'ps5pro' and true for the PC platform (empty string).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

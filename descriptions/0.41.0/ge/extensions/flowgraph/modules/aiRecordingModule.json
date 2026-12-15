@@ -1,0 +1,90 @@
+{
+  "path": "lua/ge/extensions/flowgraph/modules/aiRecordingModule.lua",
+  "module": "Flowgraph module (moduleOrder 1, after missionReplayModule) that records or replays the player vehicle's AI route (AI script) for missions. It is active only if the command-line argument enableAiRecordingForMissions is true, or if the mission has startingOptions.aiPath. When recording stops, the vehicle sends its trace back via the onVehicleSubmitRecordingForMission hook and the module writes a recording_<date>.missionTestData.json file in <mission folder>/tests/.",
+  "notes": [
+    "The 'enabled' flag and the state tables are file-local variables (shared among all instances of the module).",
+    "The test file contains aiPath, userSettings, vehicle (model, config, isConfigFile, licensePlate), attemptData, attemptStars and aiDuration.",
+    "Inconsistency: the key attemptStars is defined twice in the testData table (the second, lastAttempt.unlockedStars, overwrites the first, lastTotalChange.unlockedStarsAttempt).",
+    "onVehicleSubmitRecordingForMission assumes that lastAttempt and lastTotalChange are not nil (error if stopAiRecording was called without arguments, which executionStopped does).",
+    "startAiReplay also sets vehicleStates[...] = 'recording': the replay is itself re-recorded."
+  ],
+  "functions": {
+    "init": {
+      "desc": "Called when the module is created (empty).",
+      "internal": true
+    },
+    "executionStarted": {
+      "desc": "Called when the project starts: enables the module if parseArgs.args.enableAiRecordingForMissions is true or if the mission has startingOptions.aiPath.",
+      "internal": true
+    },
+    "executionStopped": {
+      "desc": "Called when the project stops: calls stopAiRecording() without arguments.",
+      "internal": true
+    },
+    "stopAiRecording": {
+      "desc": "Stores attempt and totalChange then, if the module is active and the player vehicle is in the 'recording' state, asks the vehicle to stop recording (ai.stopRecording()) and to send the result back via the onVehicleSubmitRecordingForMission hook.",
+      "params": {
+        "attempt": {
+          "type": "table|nil",
+          "desc": "mission attempt (fields data, unlockedStars) (inferred from code)"
+        },
+        "totalChange": {
+          "type": "table|nil",
+          "desc": "total progression changes (field unlockedStarsAttempt) (inferred from code)"
+        }
+      }
+    },
+    "stopAiReplay": {
+      "desc": "If active and the mission has an aiPath, sends 'ai:scriptStop(false, false)' to the player vehicle.",
+      "params": {}
+    },
+    "onVehicleSubmitRecordingForMission": {
+      "desc": "Hook called via extensions.hook from the vehicle when the AI recording is finished. Writes the missionTestData.json file in the mission's tests folder.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle id"
+        },
+        "aiPath": {
+          "type": "table",
+          "desc": "AI trace (field path = list of points with t)"
+        }
+      }
+    },
+    "startAiRecording": {
+      "desc": "If active, marks the player vehicle as 'recording' and sends it ai.startRecording().",
+      "params": {}
+    },
+    "startAiReplay": {
+      "desc": "If active and the mission has startingOptions.aiPath, starts ai.startFollowing with this trace ('noReset' mode) on the player vehicle.",
+      "params": {}
+    },
+    "setenabled": {
+      "desc": "Forces the module on or off.",
+      "params": {
+        "newEnabled": {
+          "type": "boolean",
+          "desc": "new state"
+        }
+      }
+    },
+    "isRecordingScriptAi": {
+      "desc": "Returns whether the module is active.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "value of the enabled flag"
+        }
+      ]
+    },
+    "getVehicleStates": {
+      "desc": "Returns the table of states by vehicle id (value 'recording' or nil).",
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "vehicle states"
+        }
+      ]
+    }
+  }
+}

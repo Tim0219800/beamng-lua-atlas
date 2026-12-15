@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/freeroam/levelStats.lua",
+  "module": "Usage statistics of levels and spawn points for the UI: counts how many times each level/spawn point was launched and when. The data is persisted in `/settings/cloud/uiStats.json` (`levels` table with count, lastUsed, spawnPoints, and `vehicles` table). Global: freeroam_levelStats.",
+  "notes": [
+    "The default spawn point has no name: it is stored under the internal name `__default__` and returned with spawnPointName=nil.",
+    "Dates are in ISO 8601 UTC (os.date '!%Y-%m-%dT%H:%M:%SZ').",
+    "Every recordLevelSpawn rewrites the whole JSON file.",
+    "The sorted lists put the most recently used item first, then the others by decreasing launch count (ties: most recent first)."
+  ],
+  "functions": {
+    "recordLevelSpawn": {
+      "desc": "Increments the counter and the date of the level and of the spawn point, then saves the stats file.",
+      "params": {
+        "levelName": {
+          "type": "string",
+          "desc": "Level name."
+        },
+        "spawnPointName": {
+          "type": "string|nil",
+          "desc": "Spawn point name; nil = default point."
+        }
+      },
+      "internal": false
+    },
+    "getTopLevels": {
+      "desc": "Levels sorted by usage (last used first, then by count).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of {levelName, count, lastUsed}."
+        }
+      ],
+      "internal": false
+    },
+    "getTopSpawnPoints": {
+      "desc": "A level's spawn points sorted the same way.",
+      "params": {
+        "levelName": {
+          "type": "string",
+          "desc": "Level name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of {spawnPointName|nil, count, lastUsed}."
+        }
+      ],
+      "internal": false
+    },
+    "getUiStats": {
+      "desc": "Groups topLevels and topSpawnPoints (the spawn points of all levels, concatenated, with no level name).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{topLevels, topSpawnPoints}"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

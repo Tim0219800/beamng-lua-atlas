@@ -1,0 +1,242 @@
+{
+  "path": "lua/ge/extensions/util/forestGenerator.lua",
+  "module": "Utility to create, modify, list and delete objects of the forest (Forest system) of the loaded level: trees, bushes, rocks, etc. On load, it reads the level's forest object (core_forest.getForestObject()) and indexes the ForestItemData templates by internal name. A modder or an editor script uses it to randomly scatter vegetation (rectangle with blue noise, or disk) or to move/delete items.",
+  "usage": "local fg = extensions.util_forestGenerator\nlocal types = fg.getForestItemTypes()\nfg.createRandomForestRadial({types[1]}, 50, vec3(0,0,0), 30)",
+  "notes": [
+    "initForest() runs as soon as the file loads: if no level (scenetree.MissionGroup) or no forest object exists at that moment, forestData stays nil and the other functions fail. Call initForest() again after the level loads.",
+    "Rotation angles are in degrees, around the Z axis only. The Z position is adjusted to the terrain height if a terrain exists (core_terrain.getTerrain()).",
+    "createRandomForestRect/Radial insert the result of createForestItem into the table: if a type is not found, createForestItem returns nil (nothing is inserted, but the error is logged by createForestItem).",
+    "clearForest does not remove the template items (the one whose key is the dictionary's)."
+  ],
+  "functions": {
+    "initForest": {
+      "desc": "(Re)initializes forestData from the level's forest object, rebuilds the dictionary of templates by internal name and the sorted list of types. Warns (log W) if the level or the forest object is absent.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "createForestItem": {
+      "desc": "Creates a forest item from a template.",
+      "params": {
+        "itemType": {
+          "type": "string",
+          "desc": "Internal name of the template (see getForestItemTypes)"
+        },
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "World position (default vec3())"
+        },
+        "rotDeg": {
+          "type": "number|nil",
+          "desc": "Rotation in degrees around Z (default 0)"
+        },
+        "scl": {
+          "type": "number|nil",
+          "desc": "Uniform scale (default 1)"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "Item created, or nil if the template does not exist (error logged)"
+        }
+      ],
+      "internal": false
+    },
+    "createRandomForestRect": {
+      "desc": "Creates amount random items in a rectangle around pos. XY positions follow blue noise (getBlueNoise2d), the type is chosen at random from itemTypeArray, the rotation by steps, the scale between minScl and maxScl.",
+      "params": {
+        "itemTypeArray": {
+          "type": "string[]|nil",
+          "desc": "Possible types (default: all templates)"
+        },
+        "amount": {
+          "type": "integer",
+          "desc": "Number of items to create"
+        },
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Reference center (default 0,0,0)"
+        },
+        "minX": {
+          "type": "number|nil",
+          "desc": "Minimum X offset from pos (default -100)"
+        },
+        "maxX": {
+          "type": "number|nil",
+          "desc": "Maximum X offset (default 100)"
+        },
+        "minY": {
+          "type": "number|nil",
+          "desc": "Minimum Y offset (default -100)"
+        },
+        "maxY": {
+          "type": "number|nil",
+          "desc": "Maximum Y offset (default 100)"
+        },
+        "rotSteps": {
+          "type": "number|nil",
+          "desc": "Number of rotation steps over 360° (default 360, minimum 1)"
+        },
+        "minScl": {
+          "type": "number|nil",
+          "desc": "Minimum scale (default 0.75)"
+        },
+        "maxScl": {
+          "type": "number|nil",
+          "desc": "Maximum scale (default 1.25)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of created items"
+        }
+      ],
+      "internal": false
+    },
+    "createRandomForestRadial": {
+      "desc": "Creates amount random items in a disk of radius radius around pos (getRandomPointInCircle).",
+      "params": {
+        "itemTypeArray": {
+          "type": "string[]|nil",
+          "desc": "Possible types (default: all templates)"
+        },
+        "amount": {
+          "type": "integer",
+          "desc": "Number of items to create"
+        },
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Disk center (default 0,0,0)"
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius in meters (default 50)"
+        },
+        "rotSteps": {
+          "type": "number|nil",
+          "desc": "Number of rotation steps over 360° (default 360)"
+        },
+        "minScl": {
+          "type": "number|nil",
+          "desc": "Minimum scale (default 0.75)"
+        },
+        "maxScl": {
+          "type": "number|nil",
+          "desc": "Maximum scale (default 1.25)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of created items"
+        }
+      ],
+      "internal": false
+    },
+    "updateForestItem": {
+      "desc": "Updates the position, Z rotation and scale of an existing item (forestData:updateItem).",
+      "params": {
+        "item": {
+          "type": "userdata",
+          "desc": "Existing forest item"
+        },
+        "pos": {
+          "type": "vec3",
+          "desc": "New position"
+        },
+        "rotDeg": {
+          "type": "number|nil",
+          "desc": "Z rotation in degrees (default 0)"
+        },
+        "scl": {
+          "type": "number|nil",
+          "desc": "Scale (default 1)"
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Updated item (return of updateItem)"
+        }
+      ],
+      "internal": false
+    },
+    "getForestItemTypes": {
+      "desc": "Returns the sorted list of the internal names of the forest templates.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Item types"
+        }
+      ],
+      "internal": false
+    },
+    "getForestItemDict": {
+      "desc": "Returns the dictionary internal name -> template item.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, userdata>",
+          "desc": "Templates"
+        }
+      ],
+      "internal": false
+    },
+    "getForestItemsPolygon": {
+      "desc": "Returns the items located in a 2D polygon (projected on XY); without a polygon, returns all items.",
+      "params": {
+        "polygon": {
+          "type": "vec3[]|nil",
+          "desc": "Polygon vertices"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Forest items"
+        }
+      ],
+      "internal": false
+    },
+    "getForestItemsRadius": {
+      "desc": "Returns the items located in a circle around a position.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Center (default: camera position)"
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius in meters (default 20)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Forest items"
+        }
+      ],
+      "internal": false
+    },
+    "deleteForestItem": {
+      "desc": "Removes an item from the forest.",
+      "params": {
+        "item": {
+          "type": "userdata",
+          "desc": "Item to remove"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearForest": {
+      "desc": "Removes all items from the forest except the templates, then calls initForest() again.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

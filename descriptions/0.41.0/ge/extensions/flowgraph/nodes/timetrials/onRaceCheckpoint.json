@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/timetrials/onRaceCheckpoint.lua",
+  "module": "Node \"Race CP Reached\" (repeat_instant). Lets an impulse through when the player crosses a race checkpoint. Outputs: checked (impulse), vehId (hidden), index (checkpoint), lap (current lap, counted with data.lapDiff). Receives the hook onRaceWaypointReached.",
+  "notes": [
+    "Old pin name: vehicleID -> vehId (legacyPins)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes enterFlag, lap = 1 and clearOutPinsOnStart = false.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets lap = 1 and enterFlag = false.",
+          "internal": true
+        },
+        "onRaceWaypointReached": {
+          "desc": "Hook: stores vehId, index (data.cur) and updates the lap (data.lapDiff).",
+          "params": {
+            "data": {
+              "type": "any",
+              "desc": "{vehId, cur, lapDiff} table"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes checked = enterFlag then resets it to false.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          },
+          "internal": false
+        },
+        "onScenarioRestarted": {
+          "desc": "Scenario restart hook: resets the node.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/drift/driftClear.lua",
+  "module": "Flowgraph node \"Clear Drift\" (tags gameplay/utils). Clears the drift system: stunt zones, scores and other systems, via gameplay_drift_general.clear(). Input pin: clearDrift (flow).",
+  "notes": [
+    "work tests self.pinIn.flow.value while the declared pin is called clearDrift: the node's standard \"flow\" pin serves as the trigger, clearDrift is not read.",
+    "Empty category (C.category = '')."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Calls gameplay_drift_general.clear() if the input flow is active."
+        }
+      }
+    }
+  }
+}

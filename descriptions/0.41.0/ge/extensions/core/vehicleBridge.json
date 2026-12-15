@@ -1,0 +1,171 @@
+{
+  "path": "lua/ge/extensions/core/vehicleBridge.lua",
+  "module": "GE extension `core_vehicleBridge`: communication bridge between GE Lua and vehicle Lua (vlua). Sends commands to `extensions.gameplayInterface` on the vehicle side to read a value (requestValue), execute an action (executeAction) or subscribe to changes of an electrics key (registerValueChangeNotification), and receives the replies through callbackFromVlua. Values received through subscription are cached in `vehicleData[vehId].data`.",
+  "usage": "local veh = getPlayerVehicle(0)\ncore_vehicleBridge.requestValue(veh, function(data) dump(data) end, 'electrics')  -- arguments passed to gameplayInterface.getSystemData\ncore_vehicleBridge.registerValueChangeNotification(veh, 'ignitionLevel')\n-- later:\nlocal v = core_vehicleBridge.getCachedVehicleData(veh:getId(), 'ignitionLevel')",
+  "notes": [
+    "The extra arguments (`...`) of requestValue and executeAction are serialized with serialize() into the command string sent to the vehicle; their meaning depends on gameplayInterface.lua on the vehicle side.",
+    "Callback id -2 is reserved for value change notifications; the other ids are unique and single-use (the callback function is deleted after the call).",
+    "callbackFromVlua decodes data with lpack.decode; if data.failReason is present, an error is logged but the callback is still called.",
+    "The logCommand field equals `nop` (global empty game function) or logCommandFunction depending on setLogCommands; the automatic analysis reports it as an undefined reference, which is a false alarm."
+  ],
+  "fields": {
+    "vehicleData": {
+      "type": "table<integer, {data: table, registeredCallbacks: table<string, integer>}>",
+      "desc": "[vehId] = {data = latest values received per key, registeredCallbacks = [key] = callbackId}. Cleared for a destroyed or replaced vehicle."
+    },
+    "logCommand": {
+      "type": "function",
+      "desc": "Function called before each send (detailed log); `nop` by default, logCommandFunction if setLogCommands(true)."
+    }
+  },
+  "functions": {
+    "logCommandFunction": {
+      "desc": "Logs (level D) the command sent to a vehicle.",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "destination vehicle"
+        },
+        "id": {
+          "type": "integer",
+          "desc": "callback identifier"
+        },
+        "command": {
+          "type": "any",
+          "desc": "command (string or buffer)"
+        }
+      },
+      "returns": []
+    },
+    "setLogCommands": {
+      "desc": "Enables or disables logging of all commands sent to vehicles.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable"
+        }
+      },
+      "returns": []
+    },
+    "callbackFromVlua": {
+      "desc": "Called from the vehicle's Lua with the response to a request or a notification. Decodes the data, updates the cache (id -2) or calls the registered callback then forgets it.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "emitting vehicle"
+        },
+        "callbackId": {
+          "type": "integer",
+          "desc": "callback identifier, or -2 for a value change notification"
+        },
+        "data": {
+          "type": "string",
+          "desc": "data encoded by lpack"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "requestValue": {
+      "desc": "Requests a value from the vehicle (extensions.gameplayInterface.getSystemData on the vehicle side). The callback receives the decoded data asynchronously (at the earliest on the next frame).",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "vehicle queried (error log if nil)"
+        },
+        "callback": {
+          "type": "function",
+          "desc": "function(data) called with the response"
+        },
+        "...": {
+          "type": "any",
+          "desc": "extra arguments, serialized and passed to getSystemData"
+        }
+      },
+      "returns": []
+    },
+    "registerValueChangeNotification": {
+      "desc": "Subscribes GE to changes of an electrics key of the vehicle: on each change, the value is updated in vehicleData[vehId].data[key]. No effect if already subscribed to this key.",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "vehicle"
+        },
+        "electricsKey": {
+          "type": "string",
+          "desc": "key of the electrics table"
+        }
+      },
+      "returns": []
+    },
+    "unregisterValueChangeNotification": {
+      "desc": "Cancels the subscription created by registerValueChangeNotification (no effect if it does not exist).",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "vehicle"
+        },
+        "electricsKey": {
+          "type": "string",
+          "desc": "key of the electrics table"
+        }
+      },
+      "returns": []
+    },
+    "executeAction": {
+      "desc": "Executes an action on the vehicle side (extensions.gameplayInterface.executeAction). Checks that veh exists and has queueLuaCommand.",
+      "params": {
+        "veh": {
+          "type": "userdata",
+          "desc": "target vehicle"
+        },
+        "...": {
+          "type": "any",
+          "desc": "arguments (action name and parameters), serialized"
+        }
+      },
+      "returns": []
+    },
+    "getCachedVehicleData": {
+      "desc": "Reads a value cached by a change notification.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle identifier"
+        },
+        "key": {
+          "type": "string",
+          "desc": "key"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "last value received, nil if unknown"
+        }
+      ]
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: a vehicle is destroyed; clears its cache and subscriptions.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "vehicle identifier"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleReplaced": {
+      "desc": "Hook (emitted by core_vehicles.replaceVehicle): the vehicle was replaced; clears its cache and subscriptions (the new vehicle Lua must resubscribe).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "vehicle identifier"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

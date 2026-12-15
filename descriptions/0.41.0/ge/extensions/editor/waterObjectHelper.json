@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/editor/waterObjectHelper.lua",
+  "module": "Small world editor extension: when a texture field of a water object is modified in the inspector, it reloads the object's textures. It reacts only to the fields rippleTex, foamTex, depthGradientTex and cubemap, and only for objects of class WaterObject.",
+  "functions": {
+    "onEditorInspectorFieldChanged": {
+      "desc": "Editor hook called when an inspector field changes. For each selected id, if the field is rippleTex, foamTex, depthGradientTex or cubemap and the object is a WaterObject, calls object:reloadTextures().",
+      "params": {
+        "selectedIds": {
+          "type": "table<integer, integer>",
+          "desc": "ids of the selected objects"
+        },
+        "fieldName": {
+          "type": "string",
+          "desc": "name of the modified field"
+        },
+        "fieldValue": {
+          "type": "any",
+          "desc": "new value (unused)"
+        },
+        "arrayIndex": {
+          "type": "integer|nil",
+          "desc": "array index for an array field (unused)"
+        }
+      },
+      "internal": true
+    }
+  },
+  "notes": [
+    "The code does not check that scenetree.findObjectById returns a non-nil object before calling object:isSubClassOf: an invalid id would cause an error."
+  ]
+}

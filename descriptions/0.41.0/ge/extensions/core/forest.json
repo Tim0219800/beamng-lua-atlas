@@ -1,0 +1,20 @@
+{
+  "path": "lua/ge/extensions/core/forest.lua",
+  "module": "GE extension `core_forest`: provides cached access to the scene's `Forest` object (the level's instanced forest/vegetation). A modder uses it to get this object without searching the scene again.",
+  "usage": "local forest = core_forest.getForestObject()\nif forest then print(forest:getId()) end",
+  "notes": [
+    "The id of the first object of class Forest found is stored in forestId; if the object is deleted, a new search is done at the next call. Only the first Forest in the scene is used."
+  ],
+  "functions": {
+    "getForestObject": {
+      "desc": "Returns the scene's Forest object (first of class 'Forest'), with its id cached.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "Forest object, nil if there is none in the level."
+        }
+      ]
+    }
+  }
+}

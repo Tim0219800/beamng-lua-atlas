@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/career/modules/debug/insuranceDebug.lua",
+  "module": "\"Insurance\" career debug tab. Adds a single menu entry '> Reset insurance data' that calls career_modules_insurance_insurance.resetPlPolicyData() (resets the player's insurance policy data).",
+  "notes": [
+    "Development tool; debugOrder = 1."
+  ],
+  "fields": {
+    "debugOrder": {
+      "type": "number",
+      "desc": "Sort order (1)."
+    },
+    "debugName": {
+      "type": "string",
+      "desc": "'Insurance'."
+    }
+  },
+  "functions": {
+    "drawDebugFunctions": {
+      "desc": "Draws the '> Reset insurance data' entry; on click, resets the insurance policy data.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

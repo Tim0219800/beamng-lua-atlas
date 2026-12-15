@@ -1,0 +1,88 @@
+{
+  "path": "lua/ge/extensions/gameplay/sites/location.lua",
+  "module": "\"Location\" class of a sites set (*.sites.json file): a named map point with a position, a radius and a color. Used to mark places (start, finish, point of interest) in scenarios, missions and traffic. The module returns a constructor: require('/lua/ge/extensions/gameplay/sites/location')(sites, name, forceId).",
+  "usage": "local loc = require('/lua/ge/extensions/gameplay/sites/location')(sitesObj, 'Garage')\nloc:set(vec3(0,0,0), 8)\nlocal info = loc:findClosestRoadInfo()",
+  "notes": [
+    "Default radius 5 m; default drawMode 'faded'; default sortOrder 999999.",
+    "onDeserialized sets the radius via set(...) then rewrites it with \"data.radius or 5\"; if data.radius is nil, set() first sets radius to nil before the correction.",
+    "findClosestRoadInfo requires the global map module (returns nil otherwise)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Location object. Fields: sites, id, name, color (vec3), pos (vec3), radius, customFields (gameplay/util/customFields).",
+      "functions": {
+        "init": {
+          "desc": "Constructor called by the module. Takes a unique identifier from the sites object if forceId is absent, default name \"Location <id>\".",
+          "params": {
+            "sites": {
+              "type": "table",
+              "desc": "Parent sites object (provides getNextUniqueIdentifier)."
+            },
+            "name": {
+              "type": "string|nil",
+              "desc": "Displayed name."
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "Forced identifier (used on deserialization)."
+            }
+          },
+          "internal": true
+        },
+        "onSerialize": {
+          "desc": "Returns a serializable table (name, pos, radius, color, oldId, customFields).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "JSON-compatible data."
+            }
+          ]
+        },
+        "onDeserialized": {
+          "desc": "Restores name, color, position, radius and custom fields from a serialized table.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Table produced by onSerialize."
+            }
+          }
+        },
+        "set": {
+          "desc": "Sets the position and radius of the location.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "World position (copied)."
+            },
+            "radius": {
+              "type": "number",
+              "desc": "Radius in meters."
+            }
+          }
+        },
+        "drawDebug": {
+          "desc": "Draws a debug sphere (and the name if the mode is not 'faded'). In 'highlight' mode, also draws the closest road. Nothing beyond the view distance (300 m, or the editor preference).",
+          "params": {
+            "drawMode": {
+              "type": "string|nil",
+              "desc": "'none', 'faded', 'normal' or 'highlight'; default self._drawMode."
+            },
+            "clr": {
+              "type": "table|nil",
+              "desc": "Color {r,g,b}; default the location's color."
+            }
+          }
+        },
+        "findClosestRoadInfo": {
+          "desc": "Looks for the closest road segment via map.findClosestRoad and returns the point projected onto that segment, with the interpolated radius. Nodes a and b are swapped so that a is the closest.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{name_a, name_b, a, b, distance, pos, radius} or nil if no road / map missing."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

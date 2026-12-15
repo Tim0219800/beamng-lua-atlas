@@ -1,0 +1,104 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/directionMarker.lua",
+  "module": "\"Direction arrow\" checkpoint marker: a floating arrow (s_mm_arrow_floating.dae) oriented according to the checkpoint's rotation, with a slight back-and-forth along its forward axis. Its color follows core_groundMarkers.floatingArrowColor (blue 0, 0.4, 1 by default). The module returns a constructor: require('scenario/raceMarkers/directionMarker')(id) gives an object of class C.",
+  "notes": [
+    "setToCheckpoint(wp) requires wp.pos; wp.rot (quaternion as a table or x,y,z,w userdata) gives the orientation, wp.radius the scale (3 by default). Without wp.pos, the call is ignored.",
+    "Back-and-forth amplitude: 0.08 m, frequency tied to os.clock()*3.",
+    "The mode has no visual effect: only 'hidden' hides, the other modes show."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Direction arrow marker.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes the state.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Per-frame call: applies position (with back-and-forth), rotation and scale to the arrow.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real duration (s)."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated duration (s)."
+            }
+          },
+          "internal": true
+        },
+        "setToCheckpoint": {
+          "desc": "Places the arrow on a checkpoint and applies the color.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos, rot?, radius?}."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "'hidden' hides, other mode shows; remembers the mode.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "Mode name."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Shows or hides the arrow.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "createObject": {
+          "desc": "Creates a hidden TSStatic (with instanceColor and instanceColor1) registered under objectName and added to ScenarioObjectsGroup.",
+          "params": {
+            "shapeName": {
+              "type": "string",
+              "desc": "Model path."
+            },
+            "objectName": {
+              "type": "string",
+              "desc": "Registration name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The created object."
+            }
+          ]
+        },
+        "createMarkers": {
+          "desc": "Removes the old objects then creates the arrow.",
+          "params": {}
+        },
+        "clearMarkers": {
+          "desc": "Removes the created object.",
+          "params": {}
+        }
+      }
+    }
+  }
+}

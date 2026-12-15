@@ -1,0 +1,72 @@
+{
+  "path": "lua/ge/extensions/telemetry/hardwareInput.test.lua",
+  "module": "Unit tests of telemetry/hardwareInput (runTestFiles(\"hardwareInput\")).",
+  "functions": {
+    "testMapsEveryAvailableWheelField": {
+      "desc": "Checks that all the fields of a wheel (names, vidpid, productId/vendorId, GUID, FFB, revisions, controls, controlCounts) are carried over.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testUnknownDefaultUpdateRateStaysAbsent": {
+      "desc": "Checks that without a valid FFB sampling period, neither the period nor maxRawFfbUpdateRateHz is set.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testEnglishNameComesOnlyFromOfficialInputMap": {
+      "desc": "Checks that the English name is read from /settings/inputmaps/<vidpid>.json when the file is official.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testUnofficialInputMapCannotSupplyTelemetryName": {
+      "desc": "Checks that an unofficial input table cannot provide a name.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testNonWheelsKeepOnlyCommonIdentity": {
+      "desc": "Checks that a device that is not a wheel only keeps type, productName, vidpid and forceFeedback.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testSymbolicDeviceIdentityKeepsItsCase": {
+      "desc": "Checks that a symbolic identifier (e.g. 'XIDevice') is not uppercased.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

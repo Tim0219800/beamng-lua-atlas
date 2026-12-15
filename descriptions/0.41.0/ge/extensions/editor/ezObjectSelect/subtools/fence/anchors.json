@@ -1,0 +1,46 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/subtools/fence/anchors.lua",
+  "module": "Automatic fence discovery in the Easy Object Select tool. From a starting TSStatic (whose mesh is in the list of allowed assets), it looks for neighboring TSStatics whose anchors (midpoints of the short sides of the box, via objectBoxAnchors) mutually match within options.distance, builds the connection graph, orders the pieces, detects a loop and computes the spline junction points. draw() draws these junctions with debugDrawer.",
+  "notes": [
+    "Only non-\"global bounds\" TSStatics whose shapeName (normalized: lowercase, /, no leading /) is in assetPaths are eligible.",
+    "The match must be mutual: A's nearest anchor must have A as its nearest anchor.",
+    "Discovery is capped at options.maximumPieces (2048 by default); result.capped is then true.",
+    "A loop is detected when there are more than 2 pieces and the first and the last each have 2 neighbors."
+  ],
+  "functions": {
+    "discover": {
+      "desc": "Does a breadth-first walk over the fence pieces connected to the seed. Returns nil and a message if the starting object is not an eligible piece.",
+      "params": {
+        "seedObjectId": {
+          "type": "integer",
+          "desc": "ID of the starting TSStatic object."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "assetPaths (string[], allowed meshes), distance (m, default 0.5, min 0.001), maximumPieces (default 2048)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ids (ordered), graph, descriptors, joints (vec3[]), isLoop, capped}."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message if nil."
+        }
+      ],
+      "internal": false
+    },
+    "draw": {
+      "desc": "Draws with debugDrawer:drawLine the polyline of the junctions (and the closing segment if loop) from the discover result.",
+      "params": {
+        "result": {
+          "type": "table|nil",
+          "desc": "Result of discover; does nothing if nil."
+        }
+      },
+      "internal": false
+    }
+  }
+}

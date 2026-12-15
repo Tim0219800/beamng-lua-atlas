@@ -1,0 +1,216 @@
+{
+  "path": "lua/ge/extensions/gameplay/tutorial/markers.lua",
+  "module": "Manages the career tutorial's visual markers: attention markers above a vehicle or at a position, direction markers on a parking spot, and ground decals of parking spots whose color indicates whether the vehicle is properly parked (white: not parked, yellow: parked but badly oriented, green: parked and well oriented). Also provides the parking tests used to validate a parking objective.",
+  "usage": "local id = gameplay_tutorial_markers.createMarkerAboveVehicle(getPlayerVehicle(0))\n-- later\ngameplay_tutorial_markers.removeMarker(id)",
+  "notes": [
+    "Parking tolerance 0.8; \"stationary\" speed < 0.1 m/s; orientation correct if dot product with the spot's front >= 0.7.",
+    "Markers grow with distance from the camera: factor 1 up to 30 m, up to 3.5 at 250 m.",
+    "Parking decals are only drawn within a 300 m radius (fade between 250 and 300 m) and use the texture art/shapes/interface/parkDecalStripes.png.",
+    "Markers are identified by an increasing integer returned on creation.",
+    "update must be called every frame by the calling code (the file does not define an onUpdate hook)."
+  ],
+  "functions": {
+    "setDefaultParkingSpotVehicleGetter": {
+      "desc": "Sets the function that provides the vehicle to test for the parking decals' color, when no vehicle is associated with the spot.",
+      "params": {
+        "getter": {
+          "type": "function|nil",
+          "desc": "Function with no argument returning a vehicle (object) or nil."
+        }
+      },
+      "returns": []
+    },
+    "createMarker": {
+      "desc": "Creates an attention marker (scenario/raceMarkers/attention) at a position, 1.75 m above for the visible part, and displays it.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Marker position."
+        },
+        "rot": {
+          "type": "quat|nil",
+          "desc": "Optional rotation."
+        },
+        "scale": {
+          "type": "vec3|nil",
+          "desc": "Scale (1,1,1 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Marker id, or nil on failure."
+        }
+      ]
+    },
+    "createMarkerAboveVehicle": {
+      "desc": "Creates an attention marker 2 m above a vehicle (scale 1.5 by default).",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object (getPosition)."
+        },
+        "scale": {
+          "type": "vec3|nil",
+          "desc": "Marker scale."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Marker id, or nil."
+        }
+      ]
+    },
+    "createDirectionMarkerFromParkingSpot": {
+      "desc": "Creates a direction marker placed 1.75 m above a parking spot, oriented according to the spot's rotation.",
+      "params": {
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Parking spot with pos, rot (and name)."
+        },
+        "scale": {
+          "type": "vec3|nil",
+          "desc": "Scale; x is used as the radius (2 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Marker id, or nil if the spot is invalid or loading fails."
+        }
+      ]
+    },
+    "removeMarker": {
+      "desc": "Removes a marker by its id.",
+      "params": {
+        "markerId": {
+          "type": "integer",
+          "desc": "Id returned on creation."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if removed, false if not found."
+        }
+      ]
+    },
+    "clearAllMarkers": {
+      "desc": "Removes all markers.",
+      "params": {},
+      "returns": []
+    },
+    "addParkingSpotDecal": {
+      "desc": "Registers a ground decal for a parking spot (displayed by update).",
+      "params": {
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Spot with name, pos, rot, scl."
+        }
+      },
+      "returns": []
+    },
+    "removeParkingSpotDecal": {
+      "desc": "Removes a spot's decal and the vehicle that was associated with it.",
+      "params": {
+        "parkingSpotName": {
+          "type": "string",
+          "desc": "Spot name."
+        }
+      },
+      "returns": []
+    },
+    "setParkingSpotVehicle": {
+      "desc": "Associates a vehicle with a spot to determine its decal's color.",
+      "params": {
+        "parkingSpotName": {
+          "type": "string",
+          "desc": "Spot name."
+        },
+        "vehicle": {
+          "type": "table|nil",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": []
+    },
+    "checkVehicleInParkingSpot": {
+      "desc": "Tests whether a vehicle is parked in a spot, properly oriented and stationary.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Parking spot (checkParking method, rot)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "isParked: parked in the spot (tolerance 0.8)."
+        },
+        {
+          "type": "boolean",
+          "desc": "isFacingCorrect: compatible orientation (dot product >= 0.7)."
+        },
+        {
+          "type": "boolean",
+          "desc": "isStationary: speed < 0.1 m/s."
+        }
+      ]
+    },
+    "checkParkGoalWithStationaryTime": {
+      "desc": "Validates a parking objective: parked, properly oriented and motionless for the requested duration. The timer state is kept in the state table.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Parking spot."
+        },
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "requiredSeconds": {
+          "type": "number|nil",
+          "desc": "Required stationary duration (1 s by default)."
+        },
+        "state": {
+          "type": "table|nil",
+          "desc": "State table {stationaryTimer, wasStationary}, to reuse from one call to the next."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true when the objective is reached."
+        }
+      ]
+    },
+    "update": {
+      "desc": "Updates the markers (scale according to camera distance, update of each marker) then computes and sends the nearby parking decals to Engine.Render.DynamicDecalMgr.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Real-time delta."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        }
+      },
+      "returns": []
+    },
+    "cleanup": {
+      "desc": "Removes all markers and clears the decals and associated vehicles.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/updatedUI/endScreenWhole.lua",
+  "module": "Node \"EndScreen Whole\" (color ui, singleActive). All-in-one version of the end screen of a scenario/mission: builds the buttons (next missions, Retry, Continue at start, Continue here, custom buttons) and, if data.autoBuild (true by default), also generates the header, the Results panel, the objectives and ratings then ends the UI building. Inputs: flow, reset, text, failed (hidden), change, progressKey, customBtnsFirst (hidden) and pins per button; outputs: flow, build, retry, contStart, contHere and one flow per button.",
+  "notes": [
+    "The node's todo field indicates that two simultaneous nodes of this type break everything.",
+    "Auto-skip tests startingOptions.autoSkipStartScreen while EndScreen Begin tests autoSkipEndScreen (probable inconsistency).",
+    "Unlike EndScreen Begin, openDialogue accesses self.mgr.activity.setupModules without checking that mgr.activity exists."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes open, options, data.includeRetryButton=true, data.autoBuild=true and auto-skip.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Called right after init, once the pins are created.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Called when the flowgraph project starts executing; resets the node state.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the custom button list in the flowgraph editor (text field per button, \"add\" and \"rem\" buttons). Returns the reason for the change (string) or nil.",
+          "internal": true
+        },
+        "updateButtons": {
+          "desc": "Recreates the node's pins for each button name in self.options: string input pin (label), bool input pin \"<name>_active\" (hidden, true by default) and flow output pin. Reconnects the existing links when the name has not changed.",
+          "internal": false
+        },
+        "_onSerialize": {
+          "desc": "Saves the list of custom buttons (options).",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Reloads the custom buttons then recreates the pins.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Called when the project stops; closes the dialogue.",
+          "internal": true
+        },
+        "onClientEndMission": {
+          "desc": "Hook called at the end of the mission on the client side; closes the dialogue.",
+          "internal": true
+        },
+        "_afterTrigger": {
+          "desc": "Called after the node is triggered; empty body (commented-out code).",
+          "internal": true
+        },
+        "buttonPushed": {
+          "desc": "Called when a button is clicked: sets the output pin with the same name as the action to true, then closes the dialogue (navigation to \"play\").",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the output pin (contStart, contHere, or name of a custom button)."
+            }
+          },
+          "internal": false
+        },
+        "getCmd": {
+          "desc": "Returns the Lua command (string) that finds this node via core_flowgraphManager.getManagerGraphNode and calls buttonPushed(action); usable from the UI.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the button/pin."
+            }
+          },
+          "internal": false
+        },
+        "onResetGameplay": {
+          "desc": "Gameplay reset hook; if the screen is open and Retry is included, closes the dialogue and activates the retry pin.",
+          "internal": true
+        },
+        "closeDialogue": {
+          "desc": "If built, navigates to \"play\".",
+          "internal": false
+        },
+        "openDialogue": {
+          "desc": "Builds the buttons (see EndScreen Begin) and, if autoBuild, fills the screen (header, Results textPanel, objectives, ratings) then calls finishUIBuilding.",
+          "internal": false
+        },
+        "onNodeReset": {
+          "desc": "Called when the node is reset (reset pin or graph reset).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Handles reset, builds the screen on the first frame of flow, activates build for one frame, and applies auto-skip (startingOptions.autoSkipStartScreen, 2 s) by stopping the mission.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

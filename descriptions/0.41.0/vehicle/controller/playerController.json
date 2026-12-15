@@ -1,0 +1,268 @@
+{
+  "path": "lua/vehicle/controller/playerController.lua",
+  "module": "Main controller (type \"main\", defaultOrder 500) of the \"unicycle\" vehicle used for the on-foot player (walking mode). The character is a physical ball (nodes with tag \"ball\") on which a torque propels the player, with PID stabilization forces that keep the body upright and turn it toward the camera direction. It handles walking, sprinting, jumping, crouching (ball pressure), locking the ball when stopped and freezing. It also implements, as nop, the mandatory main controller API (gearbox, starter...) to be interchangeable with a vehicle controller.",
+  "usage": "local pc = controller.mainController\npc.setCameraControlData({cameraRotation = quat(0, 0, 0, 1)})\npc.walkUpDownRaw(1)   -- move forward\npc.setSpeedCoef(1)    -- sprint\npc.jump(1)",
+  "notes": [
+    "jbeam keys read in init (default): movementSpeedNormal (5, m/s), movementSpeedSprint (11, m/s), maxBallTorque (700, N·m), stabilizationMaxForce (8000, N), yawMaxForce (200, N), ballPressureNormal (1.0), ballPressureCrouch (0.5), jumpForce (50000, N), jumpForceTime (0.01, s), slipUsageCoef (1). Nodes (node names/cid): stabilizationTopCenter/TopFront/TopRear/TopLeft/TopRight, stabilizationBottomCenter/BottomFront/BottomRear/BottomLeft/BottomRight, ballCenter. Beam tags: stabilizationBeamFront/Rear/Left/Right/FrontLeft/FrontRight/RearLeft/RearRight/BottomTop (tag values to find on the beams); the beams with tag \"lockBeam\" are used to lock the ball.",
+    "The code assumes fixed node names: ib7, ib2, ib8 (define the plane where the propulsion torque is applied) and a \"ball\" pressure group (v.data.pressureGroups.ball); the nodes with tag \"ball\" define the ball.",
+    "walkLeftRight/walkUpDown add to the current value, the *Raw versions replace it; walkVector is only reset to zero on reset. The vector is expressed relative to the camera's orientation (yaw only) provided by setCameraControlData.",
+    "setSpeedCoef: 0 = walk (movementSpeedNormal), 1 = sprint (movementSpeedSprint), linearly interpolated between the two.",
+    "Without walking (walkVector zero) the ball locks (lockBeam beams stiff); while walking it is unlocked. The lock ramp-up takes 0.4 s + 0.3 s * speedCoef.",
+    "electrics.values: head_rotation (body/camera yaw error, rad), head_tilt, gearboxMode=\"none\", freezeState (boolean). M.engineInfo is a fixed array of 21 elements (default values) for compatibility with engine controllers.",
+    "Fields throttle, brake, clutchRatio, fireEngineTemperature: constant values at 0 provided for the main controller interface. The functions shiftUp, shiftDown, shiftToGearIndex, cycleGearboxModes, setGearboxMode, smartParkingBrake, setStarter, setEngineIgnition, sendTorqueData, vehicleActivated, setAggressionOverride, setDefaultForwardMode are all nop (nop = global engine function that does nothing).",
+    "The lockBeams, ballNodes and ballTorqueNodes arrays are not cleared in init: they accumulate if init is called again on the same Lua state (inferred from code).",
+    "update(dt) applies every physics step the forces prepared by updateFixedStep; nodeCollision(p) is called by the engine at each node particle collision and accumulates the particle rate to estimate the ball's speed."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"main\" (mandatory main controller for this vehicle)."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Default order (500)."
+    },
+    "fireEngineTemperature": {
+      "type": "number",
+      "desc": "Always 0 (main controller API)."
+    },
+    "throttle": {
+      "type": "number",
+      "desc": "Always 0."
+    },
+    "brake": {
+      "type": "number",
+      "desc": "Always 0."
+    },
+    "clutchRatio": {
+      "type": "number",
+      "desc": "Always 0."
+    },
+    "engineInfo": {
+      "type": "table",
+      "desc": "Array of 21 static values (index 14 = \"manual\", index 15 = vehicle object id, index 18 = 1) compatible with the engine info format of the other main controllers."
+    },
+    "shiftUp": {
+      "type": "function",
+      "desc": "nop (mandatory main API)."
+    },
+    "shiftDown": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "shiftToGearIndex": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "cycleGearboxModes": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setGearboxMode": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "smartParkingBrake": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setStarter": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setEngineIgnition": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "sendTorqueData": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "vehicleActivated": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setAggressionOverride": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setDefaultForwardMode": {
+      "type": "function",
+      "desc": "nop."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the jbeam parameters, locates the stabilization, ball and locking nodes and beams, enables mapmgr tracking and disables the vehicle's physics sleep.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data (see notes)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets freeze, locking, crouching, walk vector, forces and PIDs to zero.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "update": {
+      "desc": "Every physics step: applies stabilization forces, yaw forces, the ball's propulsion torque and the jump force.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFixedStep": {
+      "desc": "Fixed step: computes tilt, stabilization and yaw PIDs, the propulsion torque according to the desired speed and handles the ball locking.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: detects ground/water contact, handles the pressure recovery after crouching, decrements the jump delay and writes electrics.values.gearboxMode and freezeState.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Graphics time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodeCollision": {
+      "desc": "Called by the engine at each collision particle of a node; estimates the player's speed from the ball's speed and the slip.",
+      "params": {
+        "p": {
+          "type": "table",
+          "desc": "Physics particle (fields slipVec, nodeVel, id1)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "debugDraw": {
+      "desc": "Draws the debug vectors stored in debugVectors (empty in practice).",
+      "params": {
+        "focusPos": {
+          "type": "vec3",
+          "desc": "Focus position (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setCameraControlData": {
+      "desc": "Provides the camera orientation that determines the walking direction and the look direction.",
+      "params": {
+        "controlData": {
+          "type": "table",
+          "desc": "Table with cameraRotation (quat)."
+        }
+      },
+      "returns": []
+    },
+    "setFreeze": {
+      "desc": "Freezes or unfreezes the character (no more movement, jumping or crouching).",
+      "params": {
+        "mode": {
+          "type": "integer",
+          "desc": "1 = frozen, any other value = free."
+        }
+      },
+      "returns": []
+    },
+    "jump": {
+      "desc": "Triggers a jump if the character touches the ground, outside the 0.5 s delay and outside freeze.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Input value (unused)."
+        }
+      },
+      "returns": []
+    },
+    "crouch": {
+      "desc": "Value < 0: crouches (reduces the ball pressure to ballPressureCrouch); value > 0: gradually stands back up.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Input value; only the sign matters."
+        }
+      },
+      "returns": []
+    },
+    "toggleCrouch": {
+      "desc": "Toggles crouched/standing.",
+      "params": {},
+      "returns": []
+    },
+    "walkLeftRightRaw": {
+      "desc": "Sets the left/right component of the walk (+1 = right).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "-1 to 1."
+        }
+      },
+      "returns": []
+    },
+    "walkLeftRight": {
+      "desc": "Adds to the left/right component (to combine several keys).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Increment."
+        }
+      },
+      "returns": []
+    },
+    "walkUpDownRaw": {
+      "desc": "Sets the forward/backward component of the walk (+1 = forward).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "-1 to 1."
+        }
+      },
+      "returns": []
+    },
+    "walkUpDown": {
+      "desc": "Adds to the forward/backward component.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Increment."
+        }
+      },
+      "returns": []
+    },
+    "setSpeedCoef": {
+      "desc": "Sets the speed coefficient (0 walk, 1 sprint).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "0 to 1."
+        }
+      },
+      "returns": []
+    },
+    "toggleSpeedCoef": {
+      "desc": "Inverts the speed coefficient (1 - value).",
+      "params": {},
+      "returns": []
+    }
+  }
+}

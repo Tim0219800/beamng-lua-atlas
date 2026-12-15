@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/progressMulti.lua",
+  "module": "\"Progress Multi\" tab of the mission editor: displays the saved progress of a multi-progress mission. It reads gameplay_missions_progress.formatSaveDataForUi(mission.id), offers a progress key combo and a table of the mission's aggregates (ownAggregate: labels and rows). Read-only. The module returns a constructor: require(...)(missionEditor).",
+  "notes": [
+    "The pushStyle/popStyle functions and the Raw checkbox are declared but not used in this file (code inherited from progressSingle).",
+    "draw raises an error if formattedProgressByKey[currentProgressKey] is nil (no test before accessing ownAggregate).",
+    "The code comment states that only the current mission is displayed since a change to formatSaveDataForUi."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the tab. Fields: missionEditor, tabName = 'Progress Multi', mission, missionInstance, formattedSaveData, currentProgressKey.",
+      "functions": {
+        "init": {
+          "desc": "Constructor.",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Sets the current mission, reloads the formatted progress data and chooses the progress key (currentProgressKey, defaultProgressKey or 'default').",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Current mission."
+            }
+          },
+          "internal": true
+        },
+        "draw": {
+          "desc": "Displays the progress key combo and the aggregates table.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

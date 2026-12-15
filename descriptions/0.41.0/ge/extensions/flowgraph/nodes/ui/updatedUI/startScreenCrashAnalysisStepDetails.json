@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/updatedUI/startScreenCrashAnalysisStepDetails.lua",
+  "module": "Node \"Start Screen Crash Analysis Step Details\" (repeat_instant, color ui). Adds a crash analysis step details panel to the simple start screen. Inputs: flow, stepScoreData (table). Output: flow (chainFlow).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Copies flow then calls modules.ui:addCrashAnalysisStepDetails({stepScoreData = ...}).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

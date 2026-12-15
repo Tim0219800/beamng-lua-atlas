@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/race/raceRequestRecovery.lua",
+  "module": "Flowgraph node \"Race Request Recovery\" (category repeat_instant, tag scenario). Attempts to put the vehicle back on the last recovery point via race:requestRecover(vehId). Outputs (hidden): success if the recovery was possible, fail otherwise.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Every frame: calls requestRecover and fills success/fail.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/signals/controller.lua",
+  "module": "Flowgraph node \"Get Signal Controller\" (repeat_instant). Reads a traffic light controller (signalControllerData): signalType, stateCount, duration (totalDuration) and, for each state i (adjustable count), stateName_i and stateDuration_i ('none' and 0 if absent).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_onDeserialized": {
+          "desc": "Restores the node's own settings from the saved data.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "serialization table to fill"
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Adds the node's own settings to the `res` table when saving the graph.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "serialization table to fill"
+            }
+          }
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Called after the node's pins are created; used to adjust the pins (value templates, file filters, dynamic keys).",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adds or removes the stateName_i / stateDuration_i pins and deletes their links.",
+          "internal": true,
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "old number of pins"
+            },
+            "new": {
+              "type": "integer",
+              "desc": "new number of pins"
+            }
+          }
+        },
+        "work": {
+          "desc": "Copies type, state count, total duration and the name/duration of each state to the outputs.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/missionVariableHelper.lua",
+  "module": "Shared utility that applies to a flowgraph project the variables of the mission selected in the Mission Editor (missionTypeData), and checks whether a project matches the mission. Used by the Task Manager window and the main editor before launching a project.",
+  "usage": "local helper = require('/lua/ge/extensions/editor/flowgraph/missionVariableHelper')\nlocal ok = helper.applyMissionVariablesToManager(mgr, 'myTool')",
+  "notes": [
+    "Requires editor_missionEditor to be loaded and a mission selected (editor_missionEditor.getSelectedMissionId() is treated as a mission object with id, missionType, missionTypeData, fgPath).",
+    "Only variables that already exist in the project (mgr.variables:variableExists) are modified, via changeBase.",
+    "The variables playerID, playerId, vehID and vehId receive the player vehicle ID (getPlayerVehicle(0):getID()); this code has no guard if no player vehicle exists (possible error).",
+    "If the mission has no missionTypeData, the function returns false before the vehicle ID injection."
+  ],
+  "functions": {
+    "checkMissionMatch": {
+      "desc": "Compares the project's file path (savedDir + savedFilename, .flow.json appended if missing) to the mission's flowgraph path (fgPath, or that of the mission instance), after normalization (/, no leading /, lowercase).",
+      "params": {
+        "mgr": {
+          "type": "table|nil",
+          "desc": "Flowgraph manager."
+        },
+        "selectedMission": {
+          "type": "table|nil",
+          "desc": "Selected mission (id, fgPath, missionType)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"exact\", \"missionTypeMain\" (main gameplay flowgraph gameplay/missiontypes/<type>/<type>.flow.json), \"sameMissionType\", \"differentMissionType\" or \"noMission\"."
+        },
+        {
+          "type": "string",
+          "desc": "Normalized project path."
+        },
+        {
+          "type": "string",
+          "desc": "Normalized mission path."
+        }
+      ],
+      "internal": false
+    },
+    "applyMissionVariablesToManager": {
+      "desc": "Copies the missionTypeData variables of the selected mission to the project, then injects the player vehicle ID into the variables with known names. Logs the match type (warning if the project does not belong to the mission, but applies anyway).",
+      "params": {
+        "mgr": {
+          "type": "table",
+          "desc": "Target flowgraph manager."
+        },
+        "logTag": {
+          "type": "string|nil",
+          "desc": "Log label (default \"missionVariableHelper\")."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one variable was applied or injected; false otherwise (mission editor absent, no mission, no variable)."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

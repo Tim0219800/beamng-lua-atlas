@@ -1,0 +1,93 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/overlays.lua",
+  "module": "Generation of the overlay roads of Road Architect junctions: fictitious trajectory lines crossing the junction, from an entry lane to an exit lane. Each function adds to the roads array a road marked isOverlay, isJctRoad and not drivable (isDrivable = false), with a profile created by profileMgr.createOverlayProfile, and adds its name to jct.roads. Lanes and exits are drawn at random with math.randomseed(jct.seed[0]), so the result is reproducible for the same seed. The number of overlays is jct.numCrossings[0]. Called by the Road Architect junction manager when finalizing a junction.",
+  "notes": [
+    "The jct parameter is the Road Architect junction table; the fields used are ImGui pointers (access with [0]): seed, numCrossings, laneWidthX, numLanesX (highways), numRBLanes (roundabout), isYOneWay, isY1Outwards, isY2Outwards (Y junction), plus jct.roads (names of the junction's roads, fixed indices depending on the type).",
+    "The points are read from renderData[i][lane][7] of the junction's roads (lane center), so the roads' render data must already be computed.",
+    "Crossroads, T, Y and roundabout randomly pick a start and end exit in a while loop; it only stops if the start road has at least one right lane and the end road at least one left lane. If no combination satisfies this condition, the loop may run forever.",
+    "Each function ends with roadMgr.recomputeMap() to rebuild the name -> index table of the roads."
+  ],
+  "functions": {
+    "addCrossroadsOverlays": {
+      "desc": "Adds jct.numCrossings[0] overlay roads to a 4-branch crossroads (roads jct.roads[5..8]): a trajectory between an exit lane of one branch and an entry lane of another, smoothed by chordal Catmull-Rom points.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Junction table (roads, seed, numCrossings, laneWidthX...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addTJunctionOverlays": {
+      "desc": "Adds jct.numCrossings[0] overlay roads to a T junction (roads jct.roads[4..6]), with the same lane drawing and smoothing method as for a crossroads.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "T junction table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addYJunctionOverlays": {
+      "desc": "Adds overlay roads to a Y junction. Handles one-way branches (jct.isYOneWay[0]) and their orientation (isY1Outwards, isY2Outwards) to reverse the point direction if needed.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Y junction table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addRoundaboutOverlays": {
+      "desc": "Adds overlay roads to a roundabout (branches jct.roads[5..8], ring jct.roads[9]): each trajectory goes through an arc of the ring, built by rotating the radius vector around the vertical axis in 45-degree steps (17 points) for each of the ring's jct.numRBLanes[0] lanes.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Roundabout junction table."
+        },
+        "cen": {
+          "type": "vec3",
+          "desc": "Center of the roundabout."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addHighwayMergeOverlays": {
+      "desc": "Adds overlay roads to a highway merge junction (roads jct.roads[1..3]): one trajectory per crossing that starts from a lane of road 1, passes onto road 2 (with a possible random one-lane change) then onto road 3.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Junction table (numLanesX, laneWidthX, numCrossings, seed, roads)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addHighwayTransOverlays": {
+      "desc": "Adds overlay roads to a highway-urban transition junction (roads jct.roads[1..3]), on the same principle as the highway merge.",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Transition junction table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addHighwaySlipOverlays": {
+      "desc": "Adds overlay roads to a highway junction with slip roads (main roads jct.roads[1..4] and entry/exit slip roads jct.roads[5] and [6]).",
+      "params": {
+        "jct": {
+          "type": "table",
+          "desc": "Slip road junction table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/getLevelData.lua",
+  "module": "Node \"Get Level Data\" (once_instant). Gives information about the current level based on getMissionFilename(): level folder name (devName), directory (directory, hidden) and full path (path, hidden). No input.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Splits the mission file path (path.split) and writes devName, directory and path as strings.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,220 @@
+{
+  "path": "lua/ge/extensions/career/modules/delivery/progress.lua",
+  "module": "Progress tracking and drop-off screen of career delivery. Counts deliveries per type (parcel, vehicle, trailer, fluid, dryBulk) globally and per facility (deliveredFromHere / deliveredToHere), prepares the drop-off screen data (cargos of nearby vehicles, vehicle tasks), applies the confirmation (cargo moves, rewards, weight update, autosave) and sends the result to the UI. Also handles the visibility and unlocking of facilities and the progress sounds.",
+  "notes": [
+    "Drop-off flow: requestDropOffData -> (asynchronous, getNearbyVehicleCargoContainers) -> openDropOffScreenGatheringComplete -> either the material selection screen (SetDeliveryDropOffCargoSelection), or confirmDropOffData directly -> confirmDropOffCheckComplete -> SetDeliveryDropOffRewardResult.",
+    "requestDropOffData and confirmDropOffData use local state variables (dropOffDataStatus, confirmedDropOffData): a second call while a first is in progress logs a warning; confirmDropOffData then aborts without doing anything.",
+    "aggregateAfter is a skeleton: the unlock computation is commented out (\"TODO: reimplement\"); always returns an empty table.",
+    "isFacilityVisible reads fac.unlockCondition.target in the visibleCondition 'minItemCount' branch (and not visibleCondition.target): crashes if unlockCondition is nil.",
+    "isFacilityUnlocked only handles unlockCondition.type == 'minItemCount'; the 'branchLevel' type is empty, so unlocked by default. The reason texts are in English, not translated.",
+    "getMoneyMultiplerForSkill ignores its parameters and returns the multiplier of the 'logistics' branch.",
+    "unloadMaterialsManualStart is obsolete (prints \"No longer used!\").",
+    "In confirmDropOffCheckComplete, the loop `for key, _ in ipairs(branchInfo)` runs over a table with string keys: it never executes (dead code for aggregateChange).",
+    "onBranchTierReached is defined locally and exported at the end of the file: if skill == 'delivery' and tier > 1, unlocks the vehicleDelivery branch.",
+    "onVehicleTasksFinished increments progress.cargoDeliveredByType[offer.data.type] with no default value: crashes if the type is not in the table (expected types: vehicle, trailer)."
+  ],
+  "functions": {
+    "onCareerActivated": {
+      "desc": "Hook called on career activation: stores the delivery extensions used and util_stepHandler.",
+      "internal": true
+    },
+    "setProgress": {
+      "desc": "Replaces the progress table (save loading), or resets it (cargoDeliveredByType to zero for parcel, vehicle, trailer, fluid, dryBulk) if data is nil.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Saved progress."
+        }
+      }
+    },
+    "getProgress": {
+      "desc": "Returns the global progress table (cargoDeliveredByType).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Progress."
+        }
+      ]
+    },
+    "onCargoDelivered": {
+      "desc": "Internal hook called after the confirmed delivery of cargos: updates the global counters, the statistics of the origin and destination facilities (count per type and money sum), the modifier statistics, then emits onDeliveryFacilityProgressStatsChanged(affectedFacilities). For a material, the counted quantity is cargo.slots, otherwise 1.",
+      "params": {
+        "cargoItems": {
+          "type": "table|nil",
+          "desc": "List of delivered cargos."
+        }
+      }
+    },
+    "onVehicleTasksFinished": {
+      "desc": "Same for completed vehicle/trailer deliveries (offers); emits onDeliveryFacilityProgressStatsChanged.",
+      "params": {
+        "offers": {
+          "type": "table|nil",
+          "desc": "List of items {offer=...}."
+        }
+      }
+    },
+    "aggregateBefore": {
+      "desc": "Stores the level of each career branch before a delivery."
+    },
+    "aggregateAfter": {
+      "desc": "Was supposed to return the unlocks obtained since aggregateBefore; currently returns an empty table and forgets the stored state.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Empty table."
+        }
+      ]
+    },
+    "requestDropOffData": {
+      "desc": "Starts preparing the drop-off screen at a facility spot: requests the containers of nearby vehicles, keeps the cargos whose destination (or one of the possible destinations) is this spot, computes their rewards, adds the vehicle tasks to finish, then calls openDropOffScreenGatheringComplete.",
+      "params": {
+        "facId": {
+          "type": "string",
+          "desc": "Facility identifier."
+        },
+        "psPath": {
+          "type": "string",
+          "desc": "Path of the drop-off parking spot."
+        }
+      }
+    },
+    "unloadMaterialsManualStart": {
+      "desc": "Obsolete: prints \"No longer used!\".",
+      "params": {
+        "cargoId": {
+          "type": "integer",
+          "desc": "Unused."
+        },
+        "destination": {
+          "type": "table",
+          "desc": "Unused."
+        }
+      }
+    },
+    "openDropOffScreenGatheringComplete": {
+      "desc": "Called when the data is gathered (and all vehicle tasks are finished): separates automatic and manual drop-offs (materials with a custom quantity). If there are materials to choose, opens the screen via guihooks 'SetDeliveryDropOffCargoSelection'; otherwise confirms everything directly."
+    },
+    "confirmDropOffData": {
+      "desc": "Applies the confirmed drop-off: splits the material cargos if a partial quantity is chosen, moves the cargos to the spot, finalizes the material distances/rewards, computes the rewards, finishes the vehicle tasks, updates the container weights (vehicles frozen during the update) then moves on to confirmDropOffCheckComplete.",
+      "params": {
+        "confirmedDropOffs": {
+          "type": "table",
+          "desc": "Table {confirmedCargoIds = {{id=, amount=?}}, confirmedOfferIds = {...}}."
+        },
+        "facId": {
+          "type": "string",
+          "desc": "Facility."
+        },
+        "psPath": {
+          "type": "string",
+          "desc": "Parking spot path."
+        }
+      }
+    },
+    "confirmDropOffCheckComplete": {
+      "desc": "Finishes the drop-off when all vehicle tasks are finished and the weight update is done: sums the rewards, adds them to the player via career_modules_playerAttributes.addAttributes (tags gameplay, reward, delivery), prepares the branch/reputation info for the animation, sends 'SetDeliveryDropOffRewardResult', plays a sound, updates the statistics, leaves delivery mode if necessary and triggers an autosave if enabled."
+    },
+    "unloadCargoPopupClosed": {
+      "desc": "Called by the UI when the unloading popup closes: plays a sound, shows the intro popups (cargoDelivered and any \"<key>Unlocked\") and forces the marker prompt to be re-evaluated."
+    },
+    "isFacilityUnlocked": {
+      "desc": "Indicates whether the facility is unlocked ('minItemCount' condition on the number of items delivered here).",
+      "params": {
+        "facId": {
+          "type": "string",
+          "desc": "Facility identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if unlocked."
+        },
+        {
+          "type": "table|nil",
+          "desc": "If locked: disabledReasonHeader, disabledReasonContent and a progress bar."
+        }
+      ]
+    },
+    "isFacilityVisible": {
+      "desc": "Indicates whether the facility is visible: during the delivery tutorial only the isTutorialForCargoDelivery facilities are, then the visibleCondition 'minItemCount' condition is tested.",
+      "params": {
+        "facId": {
+          "type": "string",
+          "desc": "Facility identifier."
+        },
+        "isCargoDeliveryTutorialActive": {
+          "type": "boolean",
+          "desc": "Delivery tutorial in progress."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ]
+    },
+    "getFacilityCountForCargoCount": {
+      "desc": "Counts the facilities with at least one delivery in the given direction.",
+      "params": {
+        "direction": {
+          "type": "string",
+          "desc": "'deliveredFromHere' or 'deliveredToHere' (key of facility.progress)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of facilities."
+        }
+      ]
+    },
+    "getMoneyMultiplerForSkill": {
+      "desc": "Returns the reward multiplier of the 'logistics' branch (parameters ignored).",
+      "params": {
+        "skill": {
+          "type": "string",
+          "desc": "Ignored."
+        },
+        "tier": {
+          "type": "integer",
+          "desc": "Ignored."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Multiplier."
+        }
+      ]
+    },
+    "onBranchTierReached": {
+      "desc": "Branch level reached hook: for the delivery skill beyond tier 1, unlocks the vehicleDelivery branch.",
+      "params": {
+        "skill": {
+          "type": "string",
+          "desc": "Skill identifier."
+        },
+        "tier": {
+          "type": "integer",
+          "desc": "Tier reached."
+        }
+      }
+    },
+    "activateSound": {
+      "desc": "Plays in a loop the 'money' or 'progressBar' progress sound (audio sources created on demand); with active=false, stops all these sounds.",
+      "params": {
+        "soundLabel": {
+          "type": "string",
+          "desc": "'money' or 'progressBar'."
+        },
+        "active": {
+          "type": "boolean",
+          "desc": "true to play, false to stop everything."
+        }
+      }
+    }
+  }
+}

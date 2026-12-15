@@ -1,0 +1,55 @@
+{
+  "path": "lua/ge/extensions/util/showroom.lua",
+  "module": "Small \"showroom\" utility: spawns on demand a garage prefab (art/prefabs/garage_simple.prefab) at the fixed position (0, 0, 1000) in the current level and lets you move a vehicle into it. The prefab is loaded at the first call that needs its position (moveInside, getPosRot) and unloaded at the end of the level (onClientEndMission).",
+  "usage": "local veh = getPlayerVehicle(0)\nutil_showroom.moveInside(veh) -- loads the garage if needed, teleports and places the vehicle\nprint(util_showroom.isInside(veh:getPosition()))",
+  "notes": [
+    "Garage position: vec3(0, 0, 1000), identity rotation; these values are fixed (getSuitablePosition).",
+    "isInside returns nil (not false) if the prefab is not loaded; otherwise true when the position is less than 20 m from the garage center (deliberately simple test, marked TODO in the code).",
+    "If the prefab fails to load, the logged error message displays the position variable, which is still nil at that point; getPosRot does not check the failure and the following function would then do position + pos with position nil (Lua error).",
+    "The code does not detect an already present prefab (TODO comment): a Lua reload can leave several.",
+    "isInside uses core_camera without declaring it as a dependency."
+  ],
+  "functions": {
+    "moveInside": {
+      "desc": "Loads the garage if needed, places the vehicle at its position (setPosRot) then calls veh:autoplace(false) to set it down.",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object to move."
+        }
+      }
+    },
+    "isInside": {
+      "desc": "Indicates whether a position is in the garage (distance to center < 20 m). With no argument, uses the player vehicle's position or, failing that, the camera's.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "World position to test."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if inside; false outside the garage; nil if the prefab is not loaded."
+        }
+      ]
+    },
+    "getPosRot": {
+      "desc": "Returns the position and rotation of the garage interior (loads the prefab if needed).",
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "World position of the garage (0, 0, 1000)."
+        },
+        {
+          "type": "quat",
+          "desc": "Identity rotation (0, 0, 0, 1)."
+        }
+      ]
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the level: removes the prefab and reloads collision (be:reloadCollision).",
+      "internal": true
+    }
+  }
+}

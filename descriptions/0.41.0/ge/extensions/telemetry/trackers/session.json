@@ -1,0 +1,61 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/session.lua",
+  "module": "Session telemetry tracker: marks the start and end of the session. It loads first and unloads last, so it brackets all other events. A game engine Lua reload continues the current session. At the start: \"session\" event (type start) with facts about the client, languages, telemetry version, tech license, timezone, anonymous ID, Big Picture mode, power and VR. At the end: \"session\" (type end) with the duration.",
+  "notes": [
+    "All local times can be off by several hours. The \"login\" event (emitted as soon as authentication is available) gives the offset from the server clock (clockOffset), the local UTC time, the adjusted time and the server timestamp as received, to anchor the other events.",
+    "On a session continued after a Lua reload, no new start event is emitted; loginLogged is taken from the previous state.",
+    "The session end is emitted only once and not during a Lua reload (onSerialize with reason == \"reload\")."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: emits the session start event (except for a continued session), tries to emit the login and switches to manual unload.",
+      "params": {
+        "previousState": {
+          "type": "table|nil",
+          "desc": "State returned by onSerialize ({loginLogged}) during a reload."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: emits the session end event with the duration (except on a Lua reload).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before unload: remembers whether it is a Lua reload and returns {loginLogged}.",
+      "params": {
+        "reason": {
+          "type": "string",
+          "desc": "Reason (\"reload\" for a reload)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{loginLogged}"
+        }
+      ],
+      "internal": true
+    },
+    "onOnlineStateChanged": {
+      "desc": "Hook called when the online connection state changes: once the connection is back (first moment the server clock is known), emits the login event.",
+      "params": {
+        "connected": {
+          "type": "boolean",
+          "desc": "true if connected."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

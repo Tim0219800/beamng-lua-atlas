@@ -1,0 +1,130 @@
+{
+  "path": "lua/ge/extensions/ui/router/navigationObserver.test.lua",
+  "module": "Unit tests of the non-shipping NavigationObserver module (duplicate_navigation / conflicting_navigation classification, caller attribution, single warning, reset). Not an API for modders: file run by the test framework.",
+  "notes": [
+    "Launch: extensions.testFramework_TestManager:runTestFiles(\"navigationObserver\")."
+  ],
+  "functions": {
+    "testIdenticalRequestsAreDuplicate": {
+      "desc": "Checks that two identical requests (route, scope, params, options) are classified duplicate_navigation.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDifferentRouteIsConflict": {
+      "desc": "Checks that a different route gives conflicting_navigation.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDifferentParamsIsConflict": {
+      "desc": "Checks that different effective parameters give conflicting_navigation.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDifferentScopeIsConflict": {
+      "desc": "Checks that a different scope gives conflicting_navigation.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDifferentOptionsIsConflict": {
+      "desc": "Checks that different router options give conflicting_navigation.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testBeginAttemptAttributesExternalCaller": {
+      "desc": "Checks that beginAttempt ignores the router's internal frames and attributes the external Lua caller.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testBeginAttemptFallsBackToBridgeUnknown": {
+      "desc": "Checks the fallback to \"bridge/unknown\" when no Lua frame is available.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testPreemptedAttemptIsReportedOnlyOnce": {
+      "desc": "Checks that a preempted attempt is reported only once.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testResetClearsCounterAndReportState": {
+      "desc": "Checks that reset() resets the counter, the current attempt and the deduplication state.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testMissingAttemptsAreNotReported": {
+      "desc": "Checks that reportPreemption does nothing if one of the attempts is missing.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testSelfPreemptionIsNotReported": {
+      "desc": "Checks that an attempt never preempts itself.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/fadeSequence.lua",
+  "module": "Flowgraph node \"Fade Sequence\" (category once_f_duration, obsolete): chains fade to black, pause and fade from black via ui_fadeScreen.fadeSequence. Inputs: \"startDuration\" (0.75), \"pauseDuration\" (0), \"endDuration\" (0.75). Output \"faded\" (pulse when the screen is black). The code recommends Fade To Black + Fade From Black instead.",
+  "notes": [
+    "C.todo: \"Obsolete; use Fade To Black and Fade From Black nodes instead.\""
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Resets the state and the faded pin.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Duration state 'inactive', fadedTriggered = false.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Resets the state and the faded pin.",
+          "internal": true
+        },
+        "onScreenFadeState": {
+          "desc": "Hook: state 1 -> faded = true; state 3 -> finished.",
+          "params": {
+            "state": {
+              "type": "integer",
+              "desc": "Screen fade state (1 = black reached, 3 = fade finished)."
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Duration templates at 0.75 for startDuration and endDuration.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Turns 'faded' into a pulse (reset to false on the next frame).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Starts the sequence with the three durations (defaults 1, 0, 1 if nil).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

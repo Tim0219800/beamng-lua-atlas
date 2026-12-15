@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/zoneByName.lua",
+  "module": "Flowgraph node \"Zone by Name\". Looks up a zone in sitesData.zones.byName. Inputs: flow, sitesData, zoneName; outputs: flow, exists (hidden), zone (zoneData).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Called when the flowgraph project execution starts; resets the node's internal state.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the flowgraph editor (ImGui).",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "work": {
+          "desc": "Looks up the zone by name, publishes zone and activates flow/exists if it exists and is not missing.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

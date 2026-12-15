@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/ui/vehicleSelector/vehicleMetadataEditor.lua",
+  "module": "Sketch of a vehicle metadata editor for the selector. The module is almost empty: its only function returns fixed values. Its reference in the dependencies of ui_vehicleSelector_general is commented out.",
+  "notes": [
+    "getVehicleMetadataDetails ignores its data parameter and always returns {name = 'Default Vehicle Name', description = 'Default vehicle description', type = 'Car'}: it is a placeholder."
+  ],
+  "functions": {
+    "getVehicleMetadataDetails": {
+      "desc": "Returns dummy vehicle metadata (name, description, type), whatever the argument.",
+      "params": {
+        "data": {
+          "type": "any",
+          "desc": "Ignored."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{name, description, type} with fixed default values."
+        }
+      ]
+    }
+  }
+}

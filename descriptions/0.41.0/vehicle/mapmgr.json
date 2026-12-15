@@ -1,0 +1,285 @@
+{
+  "path": "lua/vehicle/mapmgr.lua",
+  "module": "Bridge between the vehicle and the game's road map (navgraph). It receives the map from the game Lua (GE) through a mailbox, decodes it into a graph (graphpath) and a spatial tree (kd-tree of edges), and provides to the AI and the extensions: nearest road search (findClosestRoad, findBestRoad), point-to-point path (getPointToPointPath), surface normal (surfaceNormalBelow), nearby objects (getObjects) and traffic signals. It also sends the vehicle state to the GE every frame (map.objectData: seated player, damage, horn, lights, collisions) via sendTracking.",
+  "usage": "local a, b, dist = mapmgr.findBestRoad(obj:getPosition(), obj:getDirectionVector())\nlocal path = mapmgr.getPointToPointPath(obj:getPosition(), vec3(100, 200, 0), 0.5, 1e4, 1, 100)\nlocal n = mapmgr.surfaceNormalBelow(obj:getPosition(), 2)",
+  "notes": [
+    "mapData (also M.mapData) is a graphpath imported from the map; M.nodeAliases, M.rules, M.signalsData and M.changeSet are also published. mapData stays nil until the map has been received (call requestMap or wait for the onVehicleMapmgrUpdate hook on the GE side): findClosestRoad / findBestRoad would crash if mapData or edgeKdTree is nil (no check), unlike getPointToPointPath which returns {}.",
+    "sendTracking is a nop by default (dynamically assigned): enableTracking replaces it with the real function, disableTracking sets it back to nop. main.lua calls mapmgr.sendTracking() every frame (before ai.updateGFX). The field therefore appears as \"undefined nop\" in the extraction but nop is a global function defined elsewhere.",
+    "init enables tracking if the vehicle has wheels (wheels.wheelCount > 0) or if v.data.general.enableTracking is true.",
+    "sendTracking sends the GE a call `map.objectData(id, anyPlayerSeated, damage, states, collisions)`, where states = horn, lightbar, hazard_enabled, turnsignal (if non-zero) and ignitionLevel (if 0 or 1) read from electrics.values; collisions = ids of colliding objects (obj:getObjectCollisionIds). It also requests the map from the GE (map.request(id, -2)) when the traffic signals change version unexpectedly.",
+    "Dynamic drivability: updateDrivabilities reads the 'updateDrivabilities' mailbox (flat list {nodeA, nodeB, drivability,…}) and modifies the length and drivability of the graph's edges.",
+    "findClosestRoad doubles the search area until it finds an edge or exceeds 200 m; the returned distance is in meters, with a wZ bias (default 1.85) that penalizes height differences. The code comment notes that the same function exists in ge/map.lua.",
+    "findBestRoad picks, among the edges whose radius covers the position, the one most aligned with the vehicle direction (absolute value if the edge is two-way), penalized by edge.gated; falls back to findClosestRoad."
+  ],
+  "fields": {
+    "objects": {
+      "type": "table",
+      "desc": "Nearby objects decoded from the 'objUpdate' mailbox (filled by getObjects; reset to {} by reset)."
+    },
+    "objectCollisionIds": {
+      "type": "table",
+      "desc": "Ids of the objects colliding with this vehicle, refreshed at each sendTracking."
+    },
+    "sendTracking": {
+      "type": "function",
+      "desc": "nop until tracking is enabled (enableTracking), then the function that sends the state to the GE. Called every frame by main.lua."
+    },
+    "mapData": {
+      "type": "table|nil",
+      "desc": "Imported road graph (graphpath) or custom map; nil before reception."
+    },
+    "nodeAliases": {
+      "type": "table",
+      "desc": "Node aliases provided with the map (created by setMap)."
+    },
+    "rules": {
+      "type": "table",
+      "desc": "Traffic rules of the map (created by setMap)."
+    },
+    "signalsData": {
+      "type": "table|nil",
+      "desc": "Traffic signals (set by setSignals)."
+    },
+    "changeSet": {
+      "type": "table",
+      "desc": "Last batch of drivability changes (set by updateDrivabilities)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Enables tracking to the GE if the vehicle has wheels or general.enableTracking. Called by main.lua (initSystems, last step).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Empties the M.objects list on vehicle reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestMap": {
+      "desc": "Asks the GE to send the map (map.request(id, serial of the current map)).",
+      "params": {},
+      "returns": []
+    },
+    "setMap": {
+      "desc": "Loads the map from the 'mapData' mailbox: builds the graph, the edge kd-tree, the rules and aliases, applies the drivabilities then notifies the GE via the onVehicleMapmgrUpdate hook. Does nothing if the build number is already the loaded one or if the data is incomplete.",
+      "params": {
+        "newbuildSerial": {
+          "type": "number|nil",
+          "desc": "Build number of the announced map; ignored if identical to the one already loaded."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setCustomMap": {
+      "desc": "Replaces the map with a provided graph (tool/scenario) and forgets the build number.",
+      "params": {
+        "map": {
+          "type": "table",
+          "desc": "Graph in graphpath format."
+        }
+      },
+      "returns": []
+    },
+    "clearCustomMap": {
+      "desc": "Removes the custom map if it was active (mapData set back to nil).",
+      "params": {},
+      "returns": []
+    },
+    "setSignals": {
+      "desc": "Sets the table of traffic signals (M.signalsData).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Signals indexed [group][?][?] with an action field."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateSignals": {
+      "desc": "Updates the signals' action from a batch {key1, key2, key3, action, …} (in groups of 4).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Flat list of updates."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "enableTracking": {
+      "desc": "Enables sending the state to the GE: associates an object name with the id (map.setNameForId) and installs sendTracking.",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "Vehicle name in the map; the vehicle id if nil."
+        }
+      },
+      "returns": []
+    },
+    "disableTracking": {
+      "desc": "Disables sending the state (sendTracking = nop) if forceDisable or if no player is seated.",
+      "params": {
+        "forceDisable": {
+          "type": "boolean|nil",
+          "desc": "true to disable even if a player is seated."
+        }
+      },
+      "returns": []
+    },
+    "getObjects": {
+      "desc": "Returns the table of nearby objects (mailbox 'objUpdate'), decoded at most once per simulation instant.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "M.objects (shared, do not keep between frames)."
+        }
+      ]
+    },
+    "updateDrivabilities": {
+      "desc": "Applies to the graph the drivability changes received through the 'updateDrivabilities' mailbox; does nothing if the mailbox is empty or there is no graph.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setSurfaceNormalBelow": {
+      "desc": "Computes the surface normal under a point by sampling the ground height at 3 points of a triangle of radius r around p (obj:getSurfaceHeightBelow). Accurate up to about 50° of slope; returns (0,0,1) if the terrain is too low/irregular. Writes the result into v without allocation.",
+      "params": {
+        "v": {
+          "type": "vec3",
+          "desc": "Output vector (modified; also used as a temporary sample point)."
+        },
+        "p": {
+          "type": "vec3",
+          "desc": "Point above the surface."
+        },
+        "r": {
+          "type": "number|nil",
+          "desc": "Sampling radius in meters (2 by default)."
+        }
+      },
+      "returns": []
+    },
+    "surfaceNormalBelow": {
+      "desc": "Allocating version of setSurfaceNormalBelow: returns a new vec3.",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "Point above the surface."
+        },
+        "r": {
+          "type": "number|nil",
+          "desc": "Sampling radius (2 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Unit normal of the surface."
+        }
+      ]
+    },
+    "findClosestRoad": {
+      "desc": "Finds the road edge closest to a position (distance to the segment with wZ height bias). Requires the map to be loaded.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Position; the vehicle's if nil."
+        },
+        "wZ": {
+          "type": "number|nil",
+          "desc": "Weight of the height difference (1.85 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Identifier of the first node of the edge (nil if nothing found within 200 m)."
+        },
+        {
+          "type": "any",
+          "desc": "Identifier of the second node of the edge."
+        },
+        {
+          "type": "number",
+          "desc": "Distance to the edge in meters."
+        }
+      ]
+    },
+    "findBestRoad": {
+      "desc": "Finds the most relevant road edge according to position AND direction (alignment, one-way, gates), falling back to findClosestRoad.",
+      "params": {
+        "pos": {
+          "type": "vec3|nil",
+          "desc": "Position; the vehicle's if nil."
+        },
+        "dir": {
+          "type": "vec3|nil",
+          "desc": "Direction; the vehicle's if nil."
+        },
+        "wZ": {
+          "type": "number|nil",
+          "desc": "Weight of the height difference."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "First node of the edge."
+        },
+        {
+          "type": "any",
+          "desc": "Second node of the edge."
+        },
+        {
+          "type": "number",
+          "desc": "Distance in meters."
+        }
+      ]
+    },
+    "getPointToPointPath": {
+      "desc": "Computes a path on the navgraph between two positions (the start point and the target are attached to nearby edges). Returns {} if the map is not loaded.",
+      "params": {
+        "startPos": {
+          "type": "vec3",
+          "desc": "Start position."
+        },
+        "targetPos": {
+          "type": "vec3",
+          "desc": "Target position."
+        },
+        "cutOffDrivability": {
+          "type": "number|nil",
+          "desc": "Roads of lower or equal drivability are penalized."
+        },
+        "dirMult": {
+          "type": "number|nil",
+          "desc": "Penalty if the path does not respect legal directions (> 1, typically >= 1e4); nil or 1 = none."
+        },
+        "penaltyAboveCutoff": {
+          "type": "number|nil",
+          "desc": "Cost multiplier above the drivability threshold."
+        },
+        "penaltyBelowCutoff": {
+          "type": "number|nil",
+          "desc": "Cost multiplier below the threshold."
+        },
+        "wZ": {
+          "type": "number|nil",
+          "desc": "Height bias (4 by default) to choose the arrival node."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of path nodes (graphpath format), {} if impossible."
+        }
+      ]
+    }
+  }
+}

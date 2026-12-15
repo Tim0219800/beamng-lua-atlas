@@ -1,0 +1,97 @@
+{
+  "path": "lua/vehicle/extensions/couplings.lua",
+  "module": "Extension managing fifth wheel type hitches. It reacts to beamstate events (enabling/disabling of automatic coupling, detaching) by relaying them to the 'couplings/fifthwheel' controllers and answers beamstate's questions about the coupling state.",
+  "usage": "-- called by beamstate, not by the modder directly\nextensions.couplings.isCouplerAttached()",
+  "notes": [
+    "isAutoCouplingActive always returns false; isCouplerAttached returns true if at least one fifth wheel is attached, otherwise nil (not false).",
+    "couplingAttached calls obj:stopLatching() then beamstate.disableAutoCoupling(): automatic coupling is cut as soon as a coupling is made.",
+    "couplingDetached and onReset are empty."
+  ],
+  "fields": {},
+  "functions": {
+    "onReset": {
+      "desc": "Vehicle reset hook; empty.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "couplingAttached": {
+      "desc": "Called by the engine/beamstate when a coupler attaches: stops the automatic latching and disables auto coupling.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Identifier of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the other vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "couplingDetached": {
+      "desc": "Called when a coupler detaches; does nothing.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBeamstateActivateAutoCoupling": {
+      "desc": "Called by beamstate on activation of automatic coupling: displays the indicator of each fifth wheel.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onBeamstateDisableAutoLatching": {
+      "desc": "Called by beamstate on deactivation of automatic coupling: hides the indicator of each fifth wheel.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onBeamstateDetachCouplers": {
+      "desc": "Called by beamstate to detach the couplers: detaches each fifth wheel.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "isAutoCouplingActive": {
+      "desc": "Indicates whether automatic coupling is active for this extension (always false).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": true
+    },
+    "isCouplerAttached": {
+      "desc": "Indicates whether at least one fifth wheel is attached.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if attached, otherwise nil."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/logic/sequencer.lua",
+  "module": "Flowgraph node 'Sequencer' (logic category). Activates the flow outputs value_1..value_N in turn. Increment mode 'auto' (+1 per frame), 'manual' (pins next/reset/count) or 'select' (pin index). Sequence mode: loop, random, once (pingpong is defined but not offered). Hidden outputs currentIndex, maxIndex, totalIndex.",
+  "notes": [
+    "The C.todo field in the code notes that the index starts at 2 in auto mode.",
+    "In work, 'self.mode == manual' is tested whereas 'manual' is an increment mode: self.pinIn.count is therefore never used and c = self.count.",
+    "In pingpong mode with count=1, modulo 0 (not offered in the UI).",
+    "updatePins does not delete the links of the removed pins."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "count=1, mode='loop', incMode='auto', index=1.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "index = 0.",
+          "internal": true
+        },
+        "updateMode": {
+          "desc": "Adds/deletes the input pins according to the increment mode (index for select; next, reset, count for manual).",
+          "internal": true,
+          "params": {
+            "m": {
+              "type": "string",
+              "desc": "'auto', 'manual' or 'select'"
+            }
+          }
+        },
+        "drawCustomProperties": {
+          "desc": "Panel: increment mode, sequence mode (except select), number of outputs.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Creates or deletes the flow outputs value_i.",
+          "internal": true,
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "old count"
+            },
+            "new": {
+              "type": "integer",
+              "desc": "new count"
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Saves mode, count, incMode.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Reads back the settings, recreates the pins and the mode.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Updates the index according to the increment mode, computes the active output, sets value_i to (i == active), writes currentIndex, maxIndex, totalIndex; flow equals the input flow.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the mode and the current index.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

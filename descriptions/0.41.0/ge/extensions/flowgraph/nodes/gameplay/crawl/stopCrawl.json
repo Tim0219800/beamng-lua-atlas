@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/crawl/stopCrawl.lua",
+  "module": "Flowgraph node \"Stop Crawl\" (category once_instant, crawl). Stops the active crawl. Outputs: success, failed (no active crawl) and isActive (always false).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Loads the crawl bridge.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Calls bridge.stopCrawl() and fills success/failed; isActive = false."
+        }
+      }
+    }
+  }
+}

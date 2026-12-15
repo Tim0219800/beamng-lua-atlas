@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/telemetry/configManager.test.lua",
+  "module": "Unit test of telemetry/configManager (extensions.testFramework_TestManager:runTestFiles(\"configManager\")).",
+  "functions": {
+    "testMissingTrackerConfigIsDisabledAndAllocationFree": {
+      "desc": "Checks that an unknown tracker is disabled by default and that getModuleConfig returns the same table on each call (no allocation).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

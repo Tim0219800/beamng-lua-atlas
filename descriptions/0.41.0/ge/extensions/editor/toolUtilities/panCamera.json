@@ -1,0 +1,79 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/panCamera.lua",
+  "module": "\"Pan\" camera shared by the editor's spline tools. It takes over the editor's free camera (via toolCamera), switches to a top-down view and allows moving with right-click and zooming with the mouse wheel. A host tool registers it with configure, calls it every frame with drive, and can have it frame the current selection.",
+  "usage": "local pan = extensions.editor_toolUtilities_panCamera\npan.configure({focusProvider = function() return selectedPoints end})\npan.toggle()\n-- every frame of the tool:\npan.drive(isDraggingNode)",
+  "notes": [
+    "The state (on, focusProvider) is local to the module: only one pan camera at a time.",
+    "gotoPoints returns false if neither the pan camera nor toolCamera is active: the caller must then do its own free-camera jump.",
+    "Framing goes through util.splineFocus then toolCamera.flyPan; the altitude is relative to the terrain."
+  ],
+  "functions": {
+    "configure": {
+      "desc": "Registers a callback supplying the points of the current selection, used to frame them when the camera opens.",
+      "params": {
+        "opts": {
+          "type": "table|nil",
+          "desc": "Table with the focusProvider field: function with no argument returning a list of {x,y,z} points or nil."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isOn": {
+      "desc": "Tells whether the pan camera is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the pan camera drives the view."
+        }
+      ],
+      "internal": false
+    },
+    "open": {
+      "desc": "Activates the pan camera (toolCamera.takeOver) and switches to top-down view: frames the selection supplied by focusProvider if there is one, otherwise switches to top-down view at the camera's current position and height.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "close": {
+      "desc": "Deactivates the pan camera and hands the free camera back to the editor (toolCamera.handBack).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "toggle": {
+      "desc": "Toggle: closes the pan camera if it is active, otherwise opens it.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "gotoPoints": {
+      "desc": "\"Go to\" routing: if the pan camera (or toolCamera) is active, makes it fly to the given points and returns true; otherwise returns false and the caller does its normal jump.",
+      "params": {
+        "points": {
+          "type": "table",
+          "desc": "List of {x,y,z} points to frame."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the request was handled by the pan camera."
+        }
+      ],
+      "internal": false
+    },
+    "drive": {
+      "desc": "To be called every frame: applies movement (right-click drag) and zoom (mouse wheel) via toolCamera.drive.",
+      "params": {
+        "blocked": {
+          "type": "boolean|nil",
+          "desc": "true to suspend movement during the tool's modal interactions (polygon drawing, node dragging, placement...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

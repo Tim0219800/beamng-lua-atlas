@@ -1,0 +1,61 @@
+{
+  "path": "lua/ge/extensions/gameplay/crashTest/crashTestTaskList.lua",
+  "module": "Feeds the UI's task list (SetTasklistHeader and SetTasklistTask events) for the crash test scenario. Each step becomes a 'goal'-type task identified by the player vehicle's id (plVehId); label and subtext are built from the objective, the impact speed and the damage conditions. The hooks mark the task as active, failed or completed.",
+  "notes": [
+    "The task id is stepData.plVehId: if several steps have the same player vehicle, they share the same id on the UI side.",
+    "Label: 'Simple crash' -> \"Crash into the marked target(s)\"; 'Crash target vehicle into target area' -> \"Redirect the target into the highlighted area\"; other objective -> nil.",
+    "Subtext: impact speed converted by translateVelocity (player's unit), followed by the damage text (\"Minimize damage\", \"Maximize damage\", \"At least X damage\", \"Not more than X damage\"). No space is inserted between the speed and the damage text.",
+    "resetTasklist is defined but never called nor exported.",
+    "clearTasklist and reset crash if setCrashTestDataAndInit has not been called (crashTestData nil)."
+  ],
+  "functions": {
+    "setCrashTestDataAndInit": {
+      "desc": "Stores the step list, displays the \"Crash analysis steps\" header and creates the first task (inactive).",
+      "params": {
+        "crashTestData_": {
+          "type": "table<integer, table>",
+          "desc": "List of the crash test's step data."
+        }
+      },
+      "internal": false
+    },
+    "onNewCrashTestStep": {
+      "desc": "Hook called at the start of a step: sends the corresponding task as active (neither completed nor failed).",
+      "params": {
+        "stepData": {
+          "type": "table",
+          "desc": "Step data."
+        }
+      },
+      "internal": true
+    },
+    "onCrashTestStepFailed": {
+      "desc": "Hook called when a step fails: marks the task as failed (fail = true). No effect if stepData is nil.",
+      "params": {
+        "stepData": {
+          "type": "table|nil",
+          "desc": "Step data."
+        }
+      },
+      "internal": true
+    },
+    "finishedCurrentTask": {
+      "desc": "Marks the step's task as completed (done = true).",
+      "params": {
+        "stepData": {
+          "type": "table",
+          "desc": "Step data."
+        }
+      },
+      "internal": false
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension unloads: removes all tasks from the UI.",
+      "internal": true
+    },
+    "reset": {
+      "desc": "Removes all tasks from the UI (clear = true for each step).",
+      "internal": false
+    }
+  }
+}

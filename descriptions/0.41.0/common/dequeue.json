@@ -1,0 +1,197 @@
+{
+  "path": "lua/common/dequeue.lua",
+  "module": "Double-ended queue (deque): items can be added and removed at the front as well as the back. Library by Pierre Chapuis (MIT license in the header). Useful for histories or sliding buffers. The object is a table indexed by integers between head+1 and tail.",
+  "usage": "local dq = require('dequeue').new()\ndq:push_right(1); dq:push_right(2); dq:push_left(0)\nprint(dq:pop_left(), dq:length())  -- 0  2",
+  "notes": [
+    "nil elements are forbidden by push (assert).",
+    "new(data) reuses the provided table as the queue (head/tail initialized to 0 if absent) and sets _serialize = true.",
+    "rotate_* on an empty queue returns nil; remove_left/right only remove the first occurrence found and shift the elements.",
+    "push_left/pop_left use indices <= 0: the table is no longer a pure Lua array (# is unreliable, use length())."
+  ],
+  "fields": {},
+  "functions": {
+    "new": {
+      "desc": "Creates an empty deque, or turns the provided table into a deque.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Existing table to reuse (may contain head/tail)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deque object."
+        }
+      ],
+      "internal": false
+    }
+  },
+  "classes": {
+    "deque": {
+      "desc": "Object returned by new. Fields: head, tail, _serialize.",
+      "functions": {
+        "push_right": {
+          "desc": "Adds x at the end.",
+          "params": {
+            "x": {
+              "type": "any",
+              "desc": "Element (non-nil)."
+            }
+          }
+        },
+        "push_left": {
+          "desc": "Adds x at the front.",
+          "params": {
+            "x": {
+              "type": "any",
+              "desc": "Element (non-nil)."
+            }
+          }
+        },
+        "peek_right": {
+          "desc": "Returns the last element without removing it.",
+          "params": {},
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Last element or nil."
+            }
+          ]
+        },
+        "peek_left": {
+          "desc": "Returns the first element without removing it.",
+          "params": {},
+          "returns": [
+            {
+              "type": "any",
+              "desc": "First element or nil."
+            }
+          ]
+        },
+        "pop_right": {
+          "desc": "Removes and returns the last element.",
+          "params": {},
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Element or nil if empty."
+            }
+          ]
+        },
+        "pop_left": {
+          "desc": "Removes and returns the first element.",
+          "params": {},
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Element or nil if empty."
+            }
+          ]
+        },
+        "rotate_right": {
+          "desc": "Moves n elements from the end to the front.",
+          "params": {
+            "n": {
+              "type": "integer|nil",
+              "desc": "Number of rotations (default 1)."
+            }
+          }
+        },
+        "rotate_left": {
+          "desc": "Moves n elements from the front to the end.",
+          "params": {
+            "n": {
+              "type": "integer|nil",
+              "desc": "Number of rotations (default 1)."
+            }
+          }
+        },
+        "remove_right": {
+          "desc": "Removes the first occurrence of x, searching from the end.",
+          "params": {
+            "x": {
+              "type": "any",
+              "desc": "Value to remove."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if an element was removed."
+            }
+          ]
+        },
+        "remove_left": {
+          "desc": "Removes the first occurrence of x, searching from the front.",
+          "params": {
+            "x": {
+              "type": "any",
+              "desc": "Value to remove."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if an element was removed."
+            }
+          ]
+        },
+        "iter_right": {
+          "desc": "Iterator from the end to the front.",
+          "params": {},
+          "returns": [
+            {
+              "type": "function",
+              "desc": "Iterator (for x in q:iter_right())."
+            }
+          ]
+        },
+        "iter_left": {
+          "desc": "Iterator from the front to the end.",
+          "params": {},
+          "returns": [
+            {
+              "type": "function",
+              "desc": "Iterator (for x in q:iter_left())."
+            }
+          ]
+        },
+        "length": {
+          "desc": "Number of elements.",
+          "params": {},
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "tail - head."
+            }
+          ]
+        },
+        "is_empty": {
+          "desc": "Tells whether the queue is empty.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if empty."
+            }
+          ]
+        },
+        "contents": {
+          "desc": "Copies the content into an ordered array from 1 to length().",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Array of elements."
+            }
+          ]
+        },
+        "reset": {
+          "desc": "Resets head and tail to 0 (the old elements are not erased from the table).",
+          "params": {}
+        }
+      }
+    }
+  }
+}

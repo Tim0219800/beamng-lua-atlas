@@ -1,0 +1,197 @@
+{
+  "path": "lua/ge/extensions/editor/cameraV2/validation.lua",
+  "module": "Shared Camera V2 checks to reject NaNs, infinities and extreme coordinates coming from faulty raycasts or camera computations, before applying a position or rotation. Useful to a modder who wants to validate points, quaternions or terrain heights before passing them to the camera.",
+  "notes": [
+    "'Reasonable' coordinate limit: 10,000,000 (worldCoordinateLimit). Terrain height limit: 1,000,000.",
+    "A quaternion is considered valid if the square of its norm is between 0.25 and 2.25 (it is not required to be unit length).",
+    "isValidXY/isValidPoint/isReasonableXY/isReasonablePoint return nil (not false) when point is nil."
+  ],
+  "functions": {
+    "isFinite": {
+      "desc": "True if value is a number that is neither NaN nor infinite.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Value to test"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finite number"
+        }
+      ]
+    },
+    "isValidCoordinate": {
+      "desc": "Alias of isFinite for a coordinate.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Coordinate"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finite"
+        }
+      ]
+    },
+    "isValidXY": {
+      "desc": "True if point.x and point.y are finite numbers.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Table with x and y fields (vec3 possible)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true/false, or nil if point is nil"
+        }
+      ]
+    },
+    "isValidPoint": {
+      "desc": "True if x, y and z are finite numbers.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Point with x, y, z"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true/false, or nil if point is nil"
+        }
+      ]
+    },
+    "isReasonableCoordinate": {
+      "desc": "True if the value is finite and its absolute value does not exceed 10,000,000.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Coordinate"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if reasonable"
+        }
+      ]
+    },
+    "isReasonableXY": {
+      "desc": "True if x and y are reasonable coordinates.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Point with x, y"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true/false, or nil if point is nil"
+        }
+      ]
+    },
+    "isReasonablePoint": {
+      "desc": "True if x, y and z are reasonable coordinates.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Point with x, y, z"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true/false, or nil if point is nil"
+        }
+      ]
+    },
+    "isValidQuaternion": {
+      "desc": "True if x, y, z, w are finite and if x²+y²+z²+w² is in [0.25; 2.25].",
+      "params": {
+        "rotation": {
+          "type": "table|nil",
+          "desc": "Quaternion with x, y, z, w"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid"
+        }
+      ]
+    },
+    "isValidTerrainHeight": {
+      "desc": "True if the height is finite and |height| <= 1,000,000.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Height"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid"
+        }
+      ]
+    },
+    "terrainHeightAt": {
+      "desc": "Queries core_terrain.getTerrainHeight(vec3(x, y, 0)) for a reasonable point and returns the height if it is valid.",
+      "params": {
+        "point": {
+          "type": "table",
+          "desc": "Point with x, y"
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Terrain height, or nil if the point or the height is invalid"
+        }
+      ]
+    },
+    "isPointOnRaySegment": {
+      "desc": "True if point is near the ray segment origin -> origin + direction*maximumDistance: projection on the normalized ray between -0.01 and maximumDistance+0.01, and perpendicular distance <= 1.",
+      "params": {
+        "point": {
+          "type": "vec3",
+          "desc": "Point to test"
+        },
+        "origin": {
+          "type": "vec3",
+          "desc": "Ray origin"
+        },
+        "direction": {
+          "type": "vec3",
+          "desc": "Direction (normalized internally; length <= 0.0001 rejected)"
+        },
+        "maximumDistance": {
+          "type": "number",
+          "desc": "Maximum segment length (>= 0)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if on the segment"
+        }
+      ]
+    },
+    "worldCoordinateLimit": {
+      "desc": "Returns the coordinate limit used by the 'reasonable' tests.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "10000000"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/telemetry/hardwareChanges.test.lua",
+  "module": "Unit tests of telemetry/hardwareChanges (runTestFiles(\"hardwareChanges\")).",
+  "functions": {
+    "testControllerSnapshotFiltersNonControllerDevices": {
+      "desc": "Checks that the snapshot only keeps wheel, joystick, gamepad and xinput (4 entries out of 8 devices).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testConnectionChangesContainAddedAndRemovedDevices": {
+      "desc": "Checks that an added device and a removed one give two events, connection first.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testReplacedDeviceSlotReportsBothTransitions": {
+      "desc": "Checks that a wheel replaced in the same slot reports the connection of the new one and the disconnection of the old one.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testOnlyDirectWindowFullscreenTransitionsAreTracked": {
+      "desc": "Checks that only direct Window/Fullscreen transitions are tracked.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

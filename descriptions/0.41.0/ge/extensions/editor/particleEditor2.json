@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/editor/particleEditor2.lua",
+  "module": "Second, experimental version of the particle editor: a tool window \"Particle Editor 2\" (Window > Experimental menu) with, on the left, a 3D preview rendered in a dedicated RenderView (orbital camera, grid drawn with debugDrawer) and, on the right, the controls. It uses two genericInspector (ParticleEmitterData and ParticleData) to edit the fields, and handles creation, saving (original file, level, \"as...\") and deletion of emitters and particles (4 particles max per emitter).",
+  "notes": [
+    "Preview: right-click drag = rotation, middle-click drag = pan, wheel = distance (0.5 to 200), left double-click = recenter.",
+    "The preview camera's pitch is limited to ±1.5 rad; the view mask is 30 and the background is dark gray (20,20,20).",
+    "DefaultEmitter cannot be deleted."
+  ],
+  "functions": {
+    "onEditorGui": {
+      "desc": "Called every frame by the editor. Opens the \"Particle Editor 2\" window (with menu bar) and draws the preview then the controls.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Registers the window (900x600), the Experimental menu entry and creates the two generic inspectors (ParticleEmitterData / ParticleData).",
+      "internal": true
+    },
+    "onEditorToolWindowHide": {
+      "desc": "If the hidden window is particleEditor2, disables the preview and destroys the preview node.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Name of the hidden tool window."
+        }
+      },
+      "internal": true
+    },
+    "onEditorToolWindowShow": {
+      "desc": "If the displayed window is particleEditor2, enables the preview, rereads the datablocks list, creates the preview node and selects the first emitter if none is chosen.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Name of the displayed tool window."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Destroys the preview when the extension unloads.",
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Called before rendering; draws the preview grid (debugDrawer lines limited to the preview's view mask) when the preview is active.",
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Called every frame; if the editor is active and the preview open, updates the RenderView (size, fov 60, camera matrix).",
+      "internal": true
+    }
+  }
+}

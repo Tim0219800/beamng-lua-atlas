@@ -1,0 +1,192 @@
+{
+  "path": "lua/ge/extensions/core/vehiclePaints.lua",
+  "module": "GE extension `core_vehiclePaints`: vehicle paint management. Reads the paint library files (paints, multiPaintSetups, paintCollections) through core_vehicles, resolves the paints declared by each model and each config (`setupPaints`, called by core_vehicles.getModel), compares the paints of a .pc with those of the model/library, and draws random paints according to the randomPaintDistribution / randomMultiPaintDistribution distributions. A paint is a table {baseColor = {r,g,b,a}, metallic, roughness, clearcoat, clearcoatRoughness, name, class...}.",
+  "usage": "-- Random paints for a config\nlocal r = core_vehiclePaints.getRandomPaints('etk800', '854_190d_A')\nprint(r.type, r.paintName1, r.paintName2, r.paintName3)\n-- Three paint names for an existing vehicle\nlocal names = core_vehiclePaints.getRandomPaintsByVehicle(be:getPlayerVehicleID(0))\ncore_vehicle_manager.setVehicleColorsNames(be:getPlayerVehicleID(0), names)",
+  "notes": [
+    "Library paints are keyed by id; the special paint '_missing_paint_' (gray 0.5) serves as a fallback value. Entries marked `_official` come from official content files (Author = 'BeamNG' or official path).",
+    "getRandomPaintsByVehicle reads `obj.jbeam` (lowercase) whereas the rest of the code uses `veh.JBeam`; depending on the case the engine accepts for this field, the model may be nil, in which case the function returns {'White','White','White'} with a warning."
+  ],
+  "fields": {},
+  "functions": {
+    "paintSignature": {
+      "desc": "Canonical JSON string of a paint ({baseColor, clearcoat, clearcoatRoughness, metallic, roughness}, 5 decimals) used to compare two paints.",
+      "params": {
+        "paint": {
+          "type": "table",
+          "desc": "full paint"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "signature"
+        }
+      ]
+    },
+    "multiPaintSetupSignature": {
+      "desc": "Signature of a set of 3 paints: {\"paint1\":..,\"paint2\":..,\"paint3\":..} where each element is a paintSignature.",
+      "params": {
+        "multiPaintSetup": {
+          "type": "table",
+          "desc": "table with paint1, paint2, paint3 (full paints)"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "signature"
+        }
+      ]
+    },
+    "setupPaints": {
+      "desc": "Prepares the paints of a model and its configs: collects direct paints, libraryPaints, paintCollections, resolves multiPaintSetups and default paints (model first, then configs) and finalizes the classes. Modifies `model` and `configs` in place. Called by core_vehicles.getModel.",
+      "params": {
+        "model": {
+          "type": "table",
+          "desc": "model table (model.key, model.paints...)"
+        },
+        "configs": {
+          "type": "table<string, table>",
+          "desc": "configs of the model"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "writePcPaintsAsInfoPaints": {
+      "desc": "Writes the paints of a .pc as `defaultMultiPaintSetup` of an info file, with explicit paints (class 'hidden', named '<config> Paint N'). Modifies infoData.",
+      "params": {
+        "pcData": {
+          "type": "table",
+          "desc": "content of the .pc (paints field)"
+        },
+        "infoData": {
+          "type": "table",
+          "desc": "info content to complete"
+        },
+        "configName": {
+          "type": "string",
+          "desc": "config name"
+        }
+      },
+      "returns": []
+    },
+    "convertPcPaintsToInfoPaints": {
+      "desc": "Like writePcPaintsAsInfoPaints, but reuses an existing reference (model paint, library paint, or equivalent multiPaintSetup found by signature) when one exists, instead of duplicating the paint.",
+      "params": {
+        "pcData": {
+          "type": "table",
+          "desc": "content of the .pc"
+        },
+        "infoData": {
+          "type": "table",
+          "desc": "info content to complete (defaultMultiPaintSetup)"
+        },
+        "configName": {
+          "type": "string",
+          "desc": "config name"
+        },
+        "modelName": {
+          "type": "string",
+          "desc": "model, to look up its paints"
+        }
+      },
+      "returns": []
+    },
+    "validatePcPaints": {
+      "desc": "Analyzes the paints of a .pc: for each of the 3, indicates whether it matches a model paint, a library paint or is custom, and whether the set matches a known multiPaintSetup.",
+      "params": {
+        "pcData": {
+          "type": "table",
+          "desc": "content of the .pc"
+        },
+        "modelName": {
+          "type": "string",
+          "desc": "model name"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{paints = {{index, source ('model'|'library'|'custom'), modelPaintName, libraryPaintId, libraryPaintName, resolvedReference}}, multiPaintSetup = {found, source, name, id}, defaultStorageMode ('individualPaints'|'multiPaintSetup'), canOverridePaints, modelDefaultColors, modelDefaultMultiPaintSetup}"
+        }
+      ]
+    },
+    "getRandomPaints": {
+      "desc": "Randomly draws a paint entry according to the config's probabilities (or the model's by default). The helper is built on first request.",
+      "params": {
+        "model_key": {
+          "type": "string",
+          "desc": "model name"
+        },
+        "config_key": {
+          "type": "string",
+          "desc": "config key (may have no config of its own: then the model is used)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{type ('paint' or multiPaintSetup), paintName1, paintName2, paintName3, probability}"
+        }
+      ]
+    },
+    "getRandomPaintsByVehicle": {
+      "desc": "Draws paints for an existing vehicle, based on its model and config (extracted from partConfig).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "vehicle identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "{name1, name2, name3} usable by core_vehicle_manager.setVehicleColorsNames; {'White','White','White'} if the vehicle or config is not found"
+        }
+      ]
+    },
+    "createRandomMultiPaintSetup": {
+      "desc": "Generates a random multiPaintSetup by drawing three single paints (the distribution's multiPaintSetups are ignored).",
+      "params": {
+        "model_key": {
+          "type": "string",
+          "desc": "model"
+        },
+        "config_key": {
+          "type": "string",
+          "desc": "config"
+        },
+        "avoidDuplicates": {
+          "type": "boolean|nil",
+          "desc": "if true, a paint already drawn cannot be drawn again"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{paintName1, paintName2, paintName3} ('White' as a fallback)"
+        }
+      ]
+    },
+    "testRandomPaint": {
+      "desc": "Test tool: draws `amount` paints and logs (level I) the resulting distribution.",
+      "params": {
+        "model_key": {
+          "type": "string",
+          "desc": "model"
+        },
+        "config_key": {
+          "type": "string",
+          "desc": "config"
+        },
+        "amount": {
+          "type": "integer",
+          "desc": "number of draws"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

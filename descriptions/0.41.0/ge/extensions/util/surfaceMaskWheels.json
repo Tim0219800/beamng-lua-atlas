@@ -1,0 +1,242 @@
+{
+  "path": "lua/ge/extensions/util/surfaceMaskWheels.lua",
+  "module": "Makes the player vehicle's wheels leave a trace in the \"surface mask\" (SurfaceMaskClipmap, a C++ object that keeps a dynamic mask of the terrain surface, for example flattened grass). Every 0.05 s, for each wheel, it converts the position (wheel axle node) to world and calls maskCircleWorld (first contact) or maskLineWorld (segment since the last position) with a width of 1.8 m (3.2 m in mower mode). It also owns the clipmap lifecycle: tile storage under /temp/levels/<level>/dynamicTiles, recentering on the vehicle, clearing. It offers a mower mode (cut grass particles) and debug tools (console line, \"SurfaceMask Pages\" ImGui window, 3D outlines of the 16 m pages). Other extensions (for example util_lawnMower) use it as a service via isReady, setCenter, maskCircleWorld and maskLineWorld.",
+  "usage": "extensions.load('util_surfaceMaskWheels') -- active as soon as loaded (onExtensionLoaded calls setEnabled(true))\nutil_surfaceMaskWheels.setMowingEnabled(true)\nutil_surfaceMaskWheels.setDebugMode(1) -- statistics line in the console every second",
+  "notes": [
+    "Only player 0's vehicle is processed; the data (wheel offsets, previous positions) is kept per vehicle id and removed on onVehicleDestroyed and onVehicleResetted (rebuilt after reset or part changes).",
+    "Internal parameters (not exposed but serialized): maskInterval 0.05 s, maskWidth 1.8 m, mowerWidth 3.2 m, flattenStrength 1, markStrength 0.75, mowerMarkStrength 1, movement thresholds per interval minMoveSq 0.04 (0.2 m) and maxMoveSq 100 (10 m; beyond that the wheel is considered teleported and ignored), pageWorldSize 16 m.",
+    "Mower mode sends the obj:addParticleByNodesRelative command (particle type 21, 3 particles) to the vehicle for each marked segment.",
+    "Debug modes: 0 none, 1 console line (tag surfaceMask) throttled to 1 Hz, 2 full ImGui window plus 3D outlines of the pages around the vehicle. setDebugMode enables C++-side statistics collection only when the mode is > 0.",
+    "M.enabled is false at declaration but onExtensionLoaded sets it to true immediately; onSerialize/onDeserialized keep the state across reloads (wheelMaskEnabled, an internal test switch, is not serialized).",
+    "All the functions that touch SurfaceMaskClipmap do nothing if this global does not exist (build without clipmap); isReady() checks it."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extension loaded before: ui_imgui."
+    },
+    "enabled": {
+      "type": "boolean",
+      "desc": "true when wheel marking is active (changed by setEnabled/toggle)."
+    }
+  },
+  "functions": {
+    "setEnabled": {
+      "desc": "Enables or disables wheel marking and resets the timer.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      }
+    },
+    "toggle": {
+      "desc": "Toggles the enabled state."
+    },
+    "clear": {
+      "desc": "Clears the whole surface mask (SurfaceMaskClipmap:clear())."
+    },
+    "isReady": {
+      "desc": "Indicates whether the SurfaceMaskClipmap object exists. Lets consumer modules skip their work.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if SurfaceMaskClipmap is available."
+        }
+      ]
+    },
+    "setCenter": {
+      "desc": "Recenters the clipmap: the C++ side saves the modified tiles that leave and loads those that enter.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "World X coordinate (m)."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y coordinate (m)."
+        }
+      }
+    },
+    "maskCircleWorld": {
+      "desc": "Stamps a disc into the mask.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "World X of the center (m)."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y of the center (m)."
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Radius (m)."
+        },
+        "flatten": {
+          "type": "number",
+          "desc": "Grass flattening strength (0 to 1 based on the values used)."
+        },
+        "mark": {
+          "type": "number",
+          "desc": "Marking strength (0 to 1 based on the values used)."
+        }
+      }
+    },
+    "maskLineWorld": {
+      "desc": "Stamps a thick segment into the mask.",
+      "params": {
+        "x1": {
+          "type": "number",
+          "desc": "World X of the start (m)."
+        },
+        "y1": {
+          "type": "number",
+          "desc": "World Y of the start (m)."
+        },
+        "x2": {
+          "type": "number",
+          "desc": "World X of the end (m)."
+        },
+        "y2": {
+          "type": "number",
+          "desc": "World Y of the end (m)."
+        },
+        "width": {
+          "type": "number",
+          "desc": "Line width (m)."
+        },
+        "flatten": {
+          "type": "number",
+          "desc": "Flattening strength."
+        },
+        "mark": {
+          "type": "number",
+          "desc": "Marking strength."
+        }
+      }
+    },
+    "setMowingEnabled": {
+      "desc": "Enables or disables mower mode (width 3.2 m, marking 1, grass particles).",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      }
+    },
+    "toggleMowing": {
+      "desc": "Toggles mower mode."
+    },
+    "setMowerWidth": {
+      "desc": "Sets the mower's cutting width.",
+      "params": {
+        "width": {
+          "type": "number|nil",
+          "desc": "Width in meters; nil keeps the current value."
+        }
+      }
+    },
+    "setDebugMode": {
+      "desc": "Chooses the debug mode (0 none, 1 console, 2 window + 3D); the value is clamped to 0..2 and the first console line is emitted right away.",
+      "params": {
+        "mode": {
+          "type": "integer|nil",
+          "desc": "Debug mode."
+        }
+      }
+    },
+    "setDebug": {
+      "desc": "Compatibility: true enables mode 2, false mode 0.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Enable full debugging."
+        }
+      }
+    },
+    "cycleDebug": {
+      "desc": "Switches to the next debug mode (0, 1, 2, then back to 0)."
+    },
+    "setDebugPageRadius": {
+      "desc": "Sets the radius (in pages) of the debug grid displayed around the vehicle (0 = current page only).",
+      "params": {
+        "radius": {
+          "type": "integer|nil",
+          "desc": "Radius in pages, minimum 0."
+        }
+      }
+    },
+    "getPerformanceStats": {
+      "desc": "Returns a copy of the Lua-side performance statistics.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{maskTicks, lastLuaFrameMs, avgLuaFrameMs, lastLuaMaskMs, avgLuaMaskMs, lastWheelCount, lastMovedWheels, lastSkippedWheels, lastMaskCalls, lastParticleCalls}."
+        }
+      ]
+    },
+    "onPreRender": {
+      "desc": "Hook called every frame before rendering: accumulates the simulated time, runs the player vehicle's wheel marking every maskInterval, then the debug if any.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real frame time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated duration (s), takes priority over dtReal."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on extension load: enables the module, turns off debugging and initializes the tile storage.",
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when a level starts: repoints the clipmap's tile storage to the current level.",
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook called when a vehicle is destroyed: removes its wheel data.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle identifier."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook called after a vehicle reset: removes its wheel data so it is rebuilt.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle identifier."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before extension reload: returns the state and the parameters (enabled, widths, strengths, thresholds, debug mode, mower, particles).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State to restore."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after reload with the serialized state; restores the parameters (debug tile size limited to 36).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Serialized state."
+        }
+      },
+      "internal": true
+    }
+  }
+}

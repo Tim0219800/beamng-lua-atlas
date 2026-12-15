@@ -1,0 +1,100 @@
+{
+  "path": "lua/ge/extensions/gameplay/forceField.lua",
+  "module": "\"Force field\" mode of the Fun Stuff radial menu: creates a gravity \"planet\" (obj:setPlanets) around player 0's vehicle, sent to all other vehicles, which are thus pushed away (multiplier > 0) or attracted (< 0). Updated every 0.05 s of simulated time. Disables itself on vehicle change, at level end, when switching to career and before serialization.",
+  "usage": "extensions.load('gameplay_forceField')\ngameplay_forceField.setForceMultiplier(-1) -- attraction\ngameplay_forceField.activate()",
+  "notes": [
+    "Hardcoded parameters: range 100 (unused), planet radius 5, base mass -6e13 (negative = repulsion), multiplied by the vehicle size (longest half-side / 3) and by forceMultiplier.",
+    "Command sent to each vehicle (vehicle VM): obj:setPlanets({x, y, z, radius, mass}). Deactivation sends obj:setPlanets({}) to all vehicles.",
+    "active is nil (not false) as long as the mode has never been activated: isActive can return nil.",
+    "Bug: longestHalfExtent = math.max(math.max(halfExtents.x, halfExtents.y), halfExtents.y) repeats y and ignores z. Also, the call vehicle:getID() is used for the comparison while the rest of the code uses getId().",
+    "The variable range is declared but never used."
+  ],
+  "functions": {
+    "activate": {
+      "desc": "Activates the force field (no effect if already active) and displays a UI message indicating repulsion or attraction depending on the sign of forceMultiplier."
+    },
+    "deactivate": {
+      "desc": "Deactivates the field: sends obj:setPlanets({}) to all vehicles and displays a \"deactivated\" message unless silent. No effect if inactive.",
+      "params": {
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "true to not display a message."
+        }
+      }
+    },
+    "toggleActive": {
+      "desc": "Toggles between active and inactive."
+    },
+    "isActive": {
+      "desc": "Returns whether the force field is active.",
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if active, false or nil otherwise."
+        }
+      ]
+    },
+    "setForceMultiplier": {
+      "desc": "Sets the force multiplier: positive = repulsion, negative = attraction. Taken into account at the next update.",
+      "params": {
+        "factor": {
+          "type": "number",
+          "desc": "Multiplier (1 by default)."
+        }
+      }
+    },
+    "getForceMultiplier": {
+      "desc": "Returns the current force multiplier.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Multiplier."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: if active, every 0.05 s (dtSim) computes the planet from the bounding box of player 0's vehicle and sends it to the other vehicles.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (unused)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated delta time, accumulated for the rate."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: level end; deactivates the field.",
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook: player vehicle change; deactivates the field.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: before a Lua reload; deactivates the field (returns nothing).",
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: after a Lua reload; does nothing.",
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: career activation; deactivates the field if enabled is true.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Career enabled."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/gameplay/achievement.lua",
+  "module": "GE extension that links the game statistics (gameplay_statistic) to the achievements and statistics of the online provider (OnlineServiceProvider: Steam, EOS...). At startup it reads lua/ge/extensions/gameplay/achievements.json, builds the list of pending achievements and statistics to publish, then subscribes to the corresponding metrics. When a metric reaches the unlockAt threshold, the achievement is unlocked. It also handles three \"manual\" achievements (VEHICLE_EXPLORER, LEVEL_EXPLORER, VEHICLE_FAVOURITE). A modder mostly uses it through unlockAchievement.",
+  "usage": "gameplay_achievement.unlockAchievement(\"VEHICLE_EXPLORER\")",
+  "notes": [
+    "Nothing happens if OnlineServiceProvider.isWorking is false or if no platform is mapped (startup returns false, achievements inactive).",
+    "startup() only runs once (started flag); it is called from onFirstUpdate, onOnlineServiceProviderReady and onClientStartMission.",
+    "Statistic updates are throttled: sent if more than 20 s since the last send or if the change reaches submitMinDelta.",
+    "Manual thresholds: 15 vehicles with odometer >= 10000 (VEHICLE_EXPLORER), 5 levels with time >= 300 (LEVEL_EXPLORER), one odometer >= 1000000 (VEHICLE_FAVOURITE). Metric units inferred from code.",
+    "In statCallback, newvalue.career is read before testing newvalue (error if nil).",
+    "Bug: flushPendingOnlineStats (only called when the extension unloads) reads watcher.queuedInt / lastSubmittedInt, which are never set (maybeSubmitStat uses valueQueued / valueLastSent): queued statistics are therefore not sent; only the achievement progress values are."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: {\"gameplay_statistic\"}."
+    }
+  },
+  "functions": {
+    "statCallback": {
+      "desc": "Callback registered with gameplay_statistic for each tracked metric. Publishes the corresponding online statistics, pushes achievement progress and unlocks those whose value reaches unlockAt (then removes them from the pending list). Unsubscribes the metric if nobody uses it anymore.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Name of the changed metric."
+        },
+        "oldvalue": {
+          "type": "table|nil",
+          "desc": "Old entry of the metric (unused)."
+        },
+        "newvalue": {
+          "type": "table",
+          "desc": "New entry: fields value (number) and career (boolean)."
+        }
+      },
+      "internal": true
+    },
+    "unlockAchievement": {
+      "desc": "Unlocks an achievement by its identifier via OnlineServiceProvider.unlockAchievement. Only does so once per session for a given identifier.",
+      "params": {
+        "achievementId": {
+          "type": "string",
+          "desc": "Achievement identifier on the platform side."
+        }
+      },
+      "internal": false
+    },
+    "onFirstUpdate": {
+      "desc": "Hook called on the game's first update: launches startup() if the online provider works, otherwise logs a warning.",
+      "internal": true
+    },
+    "onOnlineServiceProviderReady": {
+      "desc": "Hook called when the online service provider becomes ready; launches startup().",
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when a level starts; launches startup() again (no effect if already started).",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension unloads; sends the statistics and progress still queued.",
+      "internal": true
+    }
+  }
+}

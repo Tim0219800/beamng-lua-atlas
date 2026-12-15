@@ -1,0 +1,242 @@
+{
+  "path": "lua/vehicle/controller/vehicleController/shiftLogic/cvtGearbox2.lua",
+  "module": "Second CVT gearbox logic, driven by a map (target speed = f(wheel speed, aggression)) instead of a simple interpolator. Modes P R N D S. S mode enables simulated fixed gears (sport \"steps\") with a delay between changes. Loaded by vehicleController via jbeam shiftLogicName = \"cvtGearbox2\" (the \"gearbox\" device must be of type cvtGearbox for automatic selection, otherwise name the module explicitly). Sets the continuous ratio through gearbox:setGearRatio and a converter lockup with hysteresis.",
+  "notes": [
+    "jbeam keys read in init: cvtGearRatioSmoothingIn (6), cvtGearRatioSmoothingOut (4), cvtLockupSmoothing (5), automaticModes (\"PRND\"), defaultAutomaticMode (\"N\"), lockupMinWheelspeed (2 m/s), lockupMinRpmDiff (50), lockupMaxRpmDiff (400), cvtTargetRPMMap (data for interpolatedMap: wheel speed / aggression axes -> RPM), cvtSportGearShiftCooldown (1 s), cvtSportGearRatios (array of decreasing ratios).",
+    "The target speed comes from cvtTargetRPMMap:get(wheelspeed, drivingAggression); target ratio = target speed / gearbox output speed, bounded by minGearRatio/maxGearRatio, then smoothed. In R, ratio = maxGearRatio.",
+    "Bug spotted: init always sets cvtHandling.useFixedGearRatios = false when reading cvtSportGearRatios (valid or not); the option is only re-enabled by applyGearboxMode in S mode, called at the end of init. If cvtTargetRPMMap is missing, loadData receives nil.",
+    "The lockup (lockupClutchRatio) is only active if a \"torqueConverter\" device exists and lockupMinWheelspeed > 0; it depends on the gap between target speed and engine speed, on speed and on throttle.",
+    "No \"whileShifting\" logic: updateGearboxGFX stays inGear. In arcade shiftUp/Down display a warning; shiftToGearIndex switches to realistic.",
+    "Virtual gear: P=-2, R=-1, N=0, D=1, S=2. currentGearIndex = 0 in P/N.",
+    "Common shiftLogic contract: gearboxHandling, timer, timerConstants, inputValues, shiftPreventionData, shiftBehavior, smoothedValues injected by vehicleController. M.running written without declaration."
+  ],
+  "fields": {
+    "throttle": {
+      "type": "number",
+      "desc": "Throttle (0..1), swapped with the brake in arcade reverse."
+    },
+    "brake": {
+      "type": "number",
+      "desc": "Brake (0..1)."
+    },
+    "clutchRatio": {
+      "type": "number",
+      "desc": "Always 1."
+    },
+    "currentGearIndex": {
+      "type": "integer",
+      "desc": "Virtual index (R -1, N/P 0, D 1, S 2)."
+    },
+    "minGearIndex": {
+      "type": "integer",
+      "desc": "Absolute value of the smallest index (init)."
+    },
+    "maxGearIndex": {
+      "type": "integer",
+      "desc": "Largest gearbox index."
+    },
+    "shiftingAggression": {
+      "type": "number",
+      "desc": "Copy of drivingAggression."
+    },
+    "isArcadeSwitched": {
+      "type": "boolean",
+      "desc": "Throttle/brake swapped."
+    },
+    "isSportModeActive": {
+      "type": "boolean",
+      "desc": "True in S mode."
+    },
+    "isManualModeActive": {
+      "type": "boolean",
+      "desc": "True in M modes (not available in practice)."
+    },
+    "smoothedAvgAVInput": {
+      "type": "number",
+      "desc": "Gearbox output angular velocity (rad/s)."
+    },
+    "rpm": {
+      "type": "number",
+      "desc": "Engine speed (RPM)."
+    },
+    "idleRPM": {
+      "type": "number",
+      "desc": "Idle."
+    },
+    "maxRPM": {
+      "type": "number",
+      "desc": "Max RPM."
+    },
+    "engineThrottle": {
+      "type": "number",
+      "desc": "Throttle applied to the engine."
+    },
+    "engineLoad": {
+      "type": "number",
+      "desc": "Engine load."
+    },
+    "engineTorque": {
+      "type": "number",
+      "desc": "Combustion torque."
+    },
+    "flywheelTorque": {
+      "type": "number",
+      "desc": "Engine torque."
+    },
+    "gearboxTorque": {
+      "type": "number",
+      "desc": "Gearbox output torque."
+    },
+    "ignition": {
+      "type": "boolean",
+      "desc": "ignitionLevel > 1."
+    },
+    "isEngineRunning": {
+      "type": "number",
+      "desc": "1 if the engine is running."
+    },
+    "oilTemp": {
+      "type": "number",
+      "desc": "Oil temperature."
+    },
+    "waterTemp": {
+      "type": "number",
+      "desc": "Coolant temperature."
+    },
+    "checkEngine": {
+      "type": "boolean",
+      "desc": "Engine disabled."
+    },
+    "energyStorages": {
+      "type": "table<integer, string>",
+      "desc": "Engine tanks."
+    },
+    "gearboxHandling": {
+      "type": "table|nil",
+      "desc": "Injected by vehicleController."
+    },
+    "timer": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "timerConstants": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "inputValues": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "shiftPreventionData": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "shiftBehavior": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "smoothedValues": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "updateGearboxGFX": {
+      "type": "function",
+      "desc": "nop then inGear of the active mode."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Creates smoothers, mode list, lockup parameters, target speed map and S mode fixed ratios; applies the default mode. Called by vehicleController (init and reset).",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        },
+        "sharedFunctionTable": {
+          "type": "table",
+          "desc": "sharedFunctions."
+        }
+      },
+      "internal": true
+    },
+    "gearboxBehaviorChanged": {
+      "desc": "Selects the arcade or realistic logic.",
+      "params": {
+        "behavior": {
+          "type": "string",
+          "desc": "\"arcade\" or \"realistic\"."
+        }
+      },
+      "internal": true
+    },
+    "areShiftLEDsInUse": {
+      "desc": "True outside arcade in manual mode (never in practice).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "LEDs used?"
+        }
+      ],
+      "internal": true
+    },
+    "getGearName": {
+      "desc": "Mode name: P, R, N, D, or \"S<n>\" in sport (n = current fixed step).",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Displayed name."
+        }
+      ]
+    },
+    "getGearPosition": {
+      "desc": "Normalized lever position and mode index.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "(index-1)/(number of modes-1)"
+        },
+        {
+          "type": "integer",
+          "desc": "Mode index."
+        }
+      ]
+    },
+    "shiftUp": {
+      "desc": "Realistic: next mode (P->R->N->D->S)."
+    },
+    "shiftDown": {
+      "desc": "Realistic: previous mode."
+    },
+    "shiftToGearIndex": {
+      "desc": "Realistic: mode matching the lever position; nonexistent -> message and N.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Lever position (-1 R, 0 N, 1 P, 2 D, 3 S)."
+        }
+      }
+    },
+    "sendTorqueData": {
+      "desc": "Asks the engine to send its torque curves to the UI.",
+      "internal": true
+    },
+    "getState": {
+      "desc": "Saveable state {grb_mde = mode}.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "State."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the mode from data.grb_mde.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table produced by getState."
+        }
+      }
+    }
+  }
+}

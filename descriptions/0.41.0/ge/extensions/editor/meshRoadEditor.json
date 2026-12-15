@@ -1,0 +1,60 @@
+{
+  "path": "lua/ge/extensions/editor/meshRoadEditor.lua",
+  "module": "World editor extension that provides the \"Edit MeshRoad\" mode (mesh roads). It loads editor/meshEditor.lua with dofile(), sets type = \"MeshRoad\", preferencesName = \"meshRoadEditor\" and niceName = \"Mesh Road\" on it, then registers the meshRoadEditMode edit mode (action map MeshRoadEditor, icon create_road_mesh). Alt+left click creates a road or adds a node; copy/paste transfers the properties.",
+  "notes": [
+    "All the logic is in meshEditor.lua; this file only configures it and relays its hooks.",
+    "Bug: M.onEditorGui, M.deleteNodeAM and M.selectAllNodes are assigned from meshEditor.onEditorGui_, .deleteNodeAM and .selectAllNodes, which do not exist in meshEditor.lua: these three fields are nil. Deletion and select-all actually go through the edit mode's onDeleteSelection and onSelectAll."
+  ],
+  "fields": {
+    "onEditorGui": {
+      "type": "nil",
+      "desc": "Meant to relay meshEditor.onEditorGui_, but this function does not exist: it is nil."
+    },
+    "deleteNodeAM": {
+      "type": "nil",
+      "desc": "Relay of meshEditor.deleteNodeAM, which does not exist: it is nil."
+    },
+    "selectAllNodes": {
+      "type": "nil",
+      "desc": "Relay of meshEditor.selectAllNodes, which does not exist: it is nil."
+    },
+    "onEditorInspectorHeaderGui": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorInspectorHeaderGui_ (nodes panel in the inspector)."
+    },
+    "onEditorRegisterPreferences": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorRegisterPreferences_ (preferences meshRoadEditor.general.*)."
+    },
+    "onEditorPreferenceValueChanged": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorPreferenceValueChanged_."
+    },
+    "onEditorInspectorFieldChanged": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorInspectorFieldChanged_ (regenerates the road if segmentLength or subdivideLength changes)."
+    },
+    "onEditorAxisGizmoAligmentChanged": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorAxisGizmoAligmentChanged_."
+    },
+    "onEditorObjectSelectionChanged": {
+      "type": "function",
+      "desc": "Relay of meshEditor.onEditorObjectSelectionChanged_."
+    }
+  },
+  "functions": {
+    "onEditorInitialized": {
+      "desc": "Hook called at world editor initialization: creates editor.editModes.meshRoadEditMode (name \"Edit MeshRoad\", onActivate, onUpdate, onToolbar, onDeselect, copy/paste, deletion, select all) and its auxiliary shortcuts (Alt+LMB, copy, paste).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads: writes \"initialized\" to the log (level D).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

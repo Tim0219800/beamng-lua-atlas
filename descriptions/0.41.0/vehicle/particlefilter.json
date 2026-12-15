@@ -1,0 +1,29 @@
+{
+  "path": "lua/vehicle/particlefilter.lua",
+  "module": "Particle emission filter for node collisions. main.lua fills the shared table particlefilter.particleData at each onNodeCollision then calls nodeCollision(p): if the perpendicular velocity exceeds a threshold tied to the penetration depth, it looks in the particle rules table (particles.getMaterialsParticlesTable, from particles.json) for the rules matching the material pair and, for those whose compareFunc(p) is true, emits the particles via obj:addParticleVelWidthTypeCount.",
+  "notes": [
+    "Threshold: perpendicularVel > depth x (0.5 / physicsDt), where physicsDt is the main.lua global (physics step).",
+    "Lookup key: materialID1 x 10000 + materialID2 in materialsMap. Each rule r provides compareFunc, veloMult, width, particleType, count.",
+    "The initial values of particleData are 0s (even for pos, normal, nodeVel which are then filled with vectors). The field is named materialID1/materialID2 (capital D) whereas the main.lua parameter is called materialId1/materialId2.",
+    "The debug comment in the code mentions p.particleType which does not exist in particleData."
+  ],
+  "fields": {
+    "particleData": {
+      "type": "table",
+      "desc": "Reused table (avoids allocations) describing the current collision: id1 (node), pos, normal, nodeVel, perpendicularVel, slipVec, slipVel, slipForce, normalForce, depth, materialID1, materialID2. Filled by main.lua:onNodeCollision."
+    }
+  },
+  "functions": {
+    "nodeCollision": {
+      "desc": "Evaluates a node collision and emits particles if the speed threshold is exceeded and if a rule of the material pair accepts (compareFunc). Called by main.lua:onNodeCollision on each collision.",
+      "params": {
+        "p": {
+          "type": "table",
+          "desc": "Collision data in particleData format."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

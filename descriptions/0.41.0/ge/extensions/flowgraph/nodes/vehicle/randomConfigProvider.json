@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/randomConfigProvider.lua",
+  "module": "Provider node \"Random Config Provider\" (category `once_instant`). Randomly chooses a model and a configuration among the cars (`Type == 'Car'`) with a config having `Top Speed > 10`. Outputs: `model`, `config`, `name` (hidden), `color` (hidden, random paint name of the model or nil).",
+  "notes": [
+    "The options are computed once at first start (`self.options`) from `core_vehicles.getVehicleList()`.",
+    "The description of the `color` pin is copied from `name` (\"model name\")."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Builds the `options` list of eligible models/configs if it does not exist.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Empty function.",
+          "internal": true,
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Empty function.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Save table to fill."
+            }
+          }
+        },
+        "drawCustomProperties": {
+          "desc": "Draws nothing; returns nil.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "ImGui display in the center of the node in the flowgraph editor; purely visual.",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle())."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Editor ImGui style."
+            }
+          }
+        },
+        "init": {
+          "desc": "Constructor; initializes the model/config fields.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Draws a random model, config and paint and writes them to the outputs.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

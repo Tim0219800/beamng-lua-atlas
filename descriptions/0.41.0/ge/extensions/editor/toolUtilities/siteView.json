@@ -1,0 +1,138 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/siteView.lua",
+  "module": "Manages the camera of the outline editor tools (open space editor, parking lot editor): which editing step is shown (Footprint or Design) and which of the three cameras (pan, rotate, free) frames the selection. Relies on editor/toolUtilities/toolCamera for movements. Only one tool is active at a time, so the state (step, mode, last selection) is unique at module level. The massing editor keeps its own version, but offers the same buttons.",
+  "usage": "local sv = require('editor/toolUtilities/siteView')\nsv.init({ ring = function() return myOutlinePoints end, terrainZ = function(x, y) return core_terrain.getTerrainHeight(vec3(x, y, 0)) end, selIndex = function() return selected end, onStep = function(key) end })\nsv.reset()\n-- every frame: sv.followSelection(); sv.drive(isDrawing)",
+  "notes": [
+    "init(c) expects a table with ring() (list of points with .x/.y), terrainZ(x, y), selIndex() and onStep(key); only ring and selIndex are optional in the code, terrainZ is called without a test as soon as framing happens.",
+    "Without an outline (ring() nil or empty), focus() frames the point (0, 0) with a radius of 24 m.",
+    "The 'pan' mode places the camera at the altitude that makes the outline fit in the field of view (radius / tan(fov/2)) plus 5 m of margin; the 'rotate' mode orbits with a radius of at least 8 m.",
+    "The 'free' mode gives the editor's camera back to the user; clicking it again does nothing."
+  ],
+  "fields": {
+    "steps": {
+      "type": "table",
+      "desc": "List of editing steps offered in the interface: { key = 'footprint', label, icon } and { key = 'design', label, icon }."
+    },
+    "modes": {
+      "type": "table",
+      "desc": "List of camera buttons: { mode = 'pan'|'rotate'|'free', icon, tip }."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Binds the module to the host tool by storing the context. `ring` returns the outline to frame, `terrainZ` the ground under a point, `selIndex` the current selection (to reframe when it changes) and `onStep` is called when the step changes.",
+      "params": {
+        "c": {
+          "type": "table",
+          "desc": "Context { ring, terrainZ, selIndex, onStep }."
+        }
+      },
+      "returns": []
+    },
+    "focus": {
+      "desc": "Sends the active camera (pan or orbit) to the selection, based on the outline supplied by ring(). Also remembers the current selection.",
+      "params": {
+        "m": {
+          "type": "string|nil",
+          "desc": "'pan' or other (orbit); defaults to the current mode."
+        }
+      },
+      "returns": []
+    },
+    "activate": {
+      "desc": "Takes over the editor's camera (toolCam.takeOver) then frames the selection.",
+      "params": {
+        "m": {
+          "type": "string|nil",
+          "desc": "Mode to activate; defaults to the current mode."
+        }
+      },
+      "returns": []
+    },
+    "setMode": {
+      "desc": "Changes camera. To 'free': gives the camera back to the editor. From 'free' to another mode: takes over and frames; otherwise, simply reframes.",
+      "params": {
+        "m": {
+          "type": "string",
+          "desc": "'pan', 'rotate' or 'free'."
+        }
+      },
+      "returns": []
+    },
+    "setStep": {
+      "desc": "Changes editing step and calls ctx.onStep(key). 'footprint' forces the pan camera (nodes are drawn flat) and remembers whether the user was in free; on leaving, restores free if that was the case, otherwise goes back to rotate.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "'footprint' or 'design'."
+        }
+      },
+      "returns": []
+    },
+    "clickMode": {
+      "desc": "Action of a camera button: switches to that mode, or reframes if it is already active (except 'free', where nothing happens). This second press serves as \"go to site\".",
+      "params": {
+        "m": {
+          "type": "string",
+          "desc": "Mode of the clicked button."
+        }
+      },
+      "returns": []
+    },
+    "followSelection": {
+      "desc": "Reframes if the selection (ctx.selIndex()) has changed since the last framing. No effect in free mode.",
+      "params": {},
+      "returns": []
+    },
+    "drive": {
+      "desc": "Per-frame camera driving (toolCam.drive), except in free mode.",
+      "params": {
+        "blocked": {
+          "type": "boolean",
+          "desc": "Suppresses movement during the tool's modal interactions (drawing, dragging a handle)."
+        }
+      },
+      "returns": []
+    },
+    "handBack": {
+      "desc": "Gives the editor's camera back when leaving the tool (toolCam.handBack(false)).",
+      "params": {},
+      "returns": []
+    },
+    "reset": {
+      "desc": "Resets the tool's opening state: design step, rotate mode, then activates and frames the camera in orbit.",
+      "params": {},
+      "returns": []
+    },
+    "isShaping": {
+      "desc": "True when the current step is 'footprint'.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "step == 'footprint'."
+        }
+      ]
+    },
+    "getStep": {
+      "desc": "Returns the current step.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'footprint' or 'design'."
+        }
+      ]
+    },
+    "getMode": {
+      "desc": "Returns the current camera mode.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'pan', 'rotate' or 'free'."
+        }
+      ]
+    }
+  }
+}

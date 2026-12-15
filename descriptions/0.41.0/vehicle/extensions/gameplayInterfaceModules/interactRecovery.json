@@ -1,0 +1,37 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterfaceModules/interactRecovery.lua",
+  "module": "gameplayInterface module giving access to the recovery system: remote call of an argument-less function of the recovery module by name.",
+  "usage": "gameplayInterface.executeAction(0, 19, 'interactRecovery', 'startRecovering')",
+  "notes": [
+    "Action 'interactRecovery'(methodName:string): calls recovery[methodName]() with no argument; {failReason} if the function does not exist. Valid names depend on the recovery module."
+  ],
+  "fields": {
+    "moduleActions": {
+      "type": "table<string, function>",
+      "desc": "Actions: interactRecovery."
+    },
+    "moduleLookups": {
+      "type": "table<string, function>",
+      "desc": "Lookups: none."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: fills moduleActions.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestRegistration": {
+      "desc": "Registers the actions and lookups with gameplayInterface.",
+      "params": {
+        "gi": {
+          "type": "table",
+          "desc": "The gameplayInterface module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

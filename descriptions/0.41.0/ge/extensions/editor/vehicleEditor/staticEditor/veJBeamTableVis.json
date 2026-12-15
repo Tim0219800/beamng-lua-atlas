@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/staticEditor/veJBeamTableVis.lua",
+  "module": "\"JBeam Table Visualizer\" app of the vehicle editor's Static Editor. It loads a .jbeam file chosen via a file selector, recursively looks for tables of numbers that can be plotted as a curve (for example an engine's torque curves), and displays them with plotHelperUtil (Catmull-Rom curve, auto scaling). A Refresh button re-reads the file from disk.",
+  "usage": "extensions.load('editor_vehicleEditor_staticEditor_veJBeamTableVis')\neditor_vehicleEditor_staticEditor_veJBeamTableVis.open()",
+  "notes": [
+    "Is listed in the Static Editor's Apps menu thanks to M.menuEntry = 'JBeam Table Visualizer' (calls open()).",
+    "A table is \"plottable\" when its subtables all have the same size and the first and second elements of the rows (except the first) are numbers. The header (first row whose first element is text) is removed from the original table by removeHeader, which modifies the data loaded in memory.",
+    "The paths are displayed as \"section > subsection\" in the dropdown list.",
+    "onUpdate draws nothing as long as vEditor.vehicle is nil; the file selector opens in /vehicles/ with the .jbeam filter.",
+    "Parsing uses json.decode (copied from common/jbeam/io.lua), so the file must be valid JSON (not extended JBeam with comments)."
+  ],
+  "fields": {
+    "menuEntry": {
+      "type": "string",
+      "desc": "Text of the Apps menu entry: \"JBeam Table Visualizer\"."
+    }
+  },
+  "functions": {
+    "open": {
+      "desc": "Opens the app window (windowOpen[0] = true). Called by the Static Editor's Apps menu."
+    },
+    "onUpdate": {
+      "desc": "Extension hook called every frame: if the window is open and a vehicle is loaded in the editor, draws the file open button, the list of plottable data, the Refresh button and the graph.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "time delta (s), passed to the plot"
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a Lua reload: saves the open/closed state of the window.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a Lua reload: restores the window state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "table produced by onSerialize"
+        }
+      },
+      "internal": true
+    }
+  }
+}

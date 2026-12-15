@@ -1,0 +1,150 @@
+{
+  "path": "lua/ge/extensions/ui/gameplaySelector/tileClustering.lua",
+  "module": "Groups the gameplay selector's items into \"clusters\" (by level, by type or automatically depending on the system) and builds the tile representing each cluster: name, preview, item count, highest favorite/recent, navigation path (gotoPath), source icons. Used by ui_gameplaySelector_general, which must first call setBackend with a backend exposing isFavourite(key) and isRecent(key).",
+  "notes": [
+    "Clustering modes: 'level' (item.level), 'type' (item.type), 'automatic' (according to item.system) and 'none' (everything in \"None\"). Default value of a group: \"Other...\".",
+    "Automatic mode: campaigns and \"Other Gameplay\" -> \"None\" (no grouping); freeroam, scenarios, scenariosMultiplayer -> by level; challenges -> by type; otherwise by level if present.",
+    "An item has the form {key, name, preview, system, level, type, ...}; a cluster is {itemsByKey, count, list}.",
+    "getClusteredItemsStats: if all items are freeroamSpawnpoint and one is the default start point, its preview is used; if all have the same missionTypeLabel, the mission's default preview is used; with sortMode 'Name' the first by name; otherwise the first found (pairs order, nondeterministic).",
+    "clusterItems calls clusterModeFunctions[clusterMode] without a test: an unknown mode raises a Lua error.",
+    "No undefined field; M.clusterItems, createTileFromClusteredItems and getClusterModeFunction are defined directly with function M.x, the other three via the \"Public API\" section.",
+    "Since 0.41, a cluster's tile gets a badge field only if all its items share the same badge (e.g. the WIP badge of a level)."
+  ],
+  "functions": {
+    "setBackend": {
+      "desc": "Registers the backend used to know whether an item is a favorite or recent (backend.isFavourite(key), backend.isRecent(key)).",
+      "params": {
+        "_backend": {
+          "type": "table",
+          "desc": "Selector backend (ui_gameplaySelector_general or equivalent)."
+        }
+      }
+    },
+    "clusterItems": {
+      "desc": "Distributes the items into clusters according to the given mode.",
+      "params": {
+        "items": {
+          "type": "table",
+          "desc": "Items to group (iterated with pairs), each with a key field."
+        },
+        "clusterMode": {
+          "type": "string",
+          "desc": "'level', 'type', 'automatic' or 'none'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, {itemsByKey: table, count: integer, list: table}>",
+          "desc": "Clusters keyed by group name."
+        }
+      ]
+    },
+    "createTileFromClusteredItems": {
+      "desc": "Builds a cluster's tile according to the mode (level, type or automatic).",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "A cluster {itemsByKey, count, list}."
+        },
+        "group": {
+          "type": "table",
+          "desc": "Parent group: key, gotoParams, isRecentGroup, isFavouriteGroup."
+        },
+        "clusterMode": {
+          "type": "string",
+          "desc": "'level', 'type' or 'automatic'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tile {key, name, preview, subElementCount, favouriteIdx, recentIdx, gotoPath, showFavouriteIconPercent, doubleClickDetails, doubleClickMode, sourceIcons, isAuxiliary, ...}; nil for a mode without a tile ('none')."
+        }
+      ]
+    },
+    "getClusterModeFunction": {
+      "desc": "Returns the function that gives an item's group name for a mode.",
+      "params": {
+        "clusterMode": {
+          "type": "string",
+          "desc": "'level', 'type', 'automatic' or 'none'."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "function(item) -> string, nil if mode unknown."
+        }
+      ]
+    },
+    "getClusteredItemsFavouriteIconPercent": {
+      "desc": "Computes a cluster's favorite/recent statistics.",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "A cluster {itemsByKey, count, list}."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Highest favorite index (0 if none)."
+        },
+        {
+          "type": "number",
+          "desc": "Lowest recent index (math.huge if none)."
+        },
+        {
+          "type": "number",
+          "desc": "Share of favorite items (0 to 1)."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Favorite item with the highest index."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Most recent item."
+        }
+      ]
+    },
+    "getClusteredItemsStats": {
+      "desc": "Chooses a cluster's representative item and its preview (default image /gameplay/default/preview.jpg).",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "A cluster {itemsByKey, count, list}."
+        },
+        "sortMode": {
+          "type": "string|nil",
+          "desc": "'Name' to take the first item in alphabetical order."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Preview path."
+        },
+        {
+          "type": "table",
+          "desc": "Representative item."
+        }
+      ]
+    },
+    "getSourceIcons": {
+      "desc": "Collects a cluster's source icons (item.sourceIcons) without duplicates, sorted: beamNG, camshaft, puzzleModule, cup, bug first, then the others by name.",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "A cluster {itemsByKey, count, list}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of {svg = path} (if it ends in .svg) or {icon = name}."
+        }
+      ]
+    }
+  }
+}

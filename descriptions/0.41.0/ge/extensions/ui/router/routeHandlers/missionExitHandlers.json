@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/ui/router/routeHandlers/missionExitHandlers.lua",
+  "module": "Exit/back handlers of the mission and pause screens. When a mission start/end screen is active, they send back to the \"mission.control\" route with the matching mode; otherwise to the gameplay route (ui_menuManager.getGameplayRoute(), \"play\" by default).",
+  "functions": {
+    "missionDetailsExitHandler": {
+      "desc": "Leaves the mission details: if a mission is active and a start/end screen is displayed, navigates to mission.control with {mode = screen mode}; otherwise to the gameplay route.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Result of navigate in the mission.control case; nil otherwise (navigation is started without returning its result)."
+        }
+      ],
+      "internal": false
+    },
+    "pauseExitHandler": {
+      "desc": "Leaves the pause: navigates to mission.control {mode} if a mission start/end screen is active, otherwise to the gameplay route.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of ui_router.navigate."
+        }
+      ],
+      "internal": false
+    },
+    "missionVehicleSelectorBackHandler": {
+      "desc": "Back from the mission vehicle selector: same logic as pauseExitHandler.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of ui_router.navigate."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

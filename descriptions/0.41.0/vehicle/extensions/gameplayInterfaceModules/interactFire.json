@@ -1,0 +1,37 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterfaceModules/interactFire.lua",
+  "module": "gameplayInterface module giving access to the fire system: remote call of an argument-less function of the fire module by name.",
+  "usage": "gameplayInterface.executeAction(0, 13, 'interactFire', 'igniteVehicle')",
+  "notes": [
+    "Action 'interactFire'(methodName:string): calls fire[methodName]() with no argument; {failReason} if the function does not exist. The exact names of valid methods depend on the fire module (see its page)."
+  ],
+  "fields": {
+    "moduleActions": {
+      "type": "table<string, function>",
+      "desc": "Actions: interactFire."
+    },
+    "moduleLookups": {
+      "type": "table<string, function>",
+      "desc": "Lookups: none."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: fills moduleActions.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestRegistration": {
+      "desc": "Registers the actions and lookups with gameplayInterface.",
+      "params": {
+        "gi": {
+          "type": "table",
+          "desc": "The gameplayInterface module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

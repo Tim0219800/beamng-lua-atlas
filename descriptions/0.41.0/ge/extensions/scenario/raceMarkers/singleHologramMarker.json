@@ -1,0 +1,116 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/singleHologramMarker.lua",
+  "module": "\"Hologram column\" checkpoint marker: a single central column (s_single_faded_column_rect.dae) placed on the ground by raycast, colored according to the mode, that lengthens with distance and oscillates slightly. The module returns a constructor: require('scenario/raceMarkers/singleHologramMarker')(id) gives an object of class C.",
+  "notes": [
+    "setToCheckpoint(wp) reads wp.pos, wp.radius, wp.normal (default (1,1,0) normalized), wp.fadeNear, wp.fadeFar, wp.minAlpha.",
+    "Colors per mode: default blue (0, 0.4, 1), next black (column thinned to 0.75), start and lap green (0.4, 1, 0.2), recovery yellow (1, 0.85, 0), final blue (0.1, 0.3, 1), branch orange (1, 0.6, 0), hidden thins to 0. 0.8 s fade between two modes.",
+    "The ground is found with Engine.castRay (6 m above, 25 m below) by temporarily disabling forest collision; if the ground is more than 1 m below the original position, the original position is kept.",
+    "The column's alpha is clamp((distance - 60) / 60, 0.15, 1): more visible from afar.",
+    "update crashes if called before setToCheckpoint (centerPos nil); scenario_race_marker always calls setToCheckpoint first.",
+    "The extracted page shows update(dtSim); the actual signature is update(dt, dtSim)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Single column marker.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes the state.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Per-frame call: fade, color, alpha and column height according to distance, oscillation.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real duration (s)."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated duration (s)."
+            }
+          },
+          "internal": true
+        },
+        "setToCheckpoint": {
+          "desc": "Places the column on the ground below the checkpoint.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos, radius, normal?, fadeNear?, fadeFar?, minAlpha?}."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "Changes mode: shows (except 'hidden') and starts the fade.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "default, next, start, lap, recovery, final, branch or hidden."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Shows or hides the column.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "createObject": {
+          "desc": "Creates a hidden TSStatic registered under objectName and added to ScenarioObjectsGroup.",
+          "params": {
+            "shapeName": {
+              "type": "string",
+              "desc": "Model path."
+            },
+            "objectName": {
+              "type": "string",
+              "desc": "Registration name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The created object."
+            }
+          ]
+        },
+        "createMarkers": {
+          "desc": "Removes the old object then creates the column.",
+          "params": {}
+        },
+        "clearMarker": {
+          "desc": "Removes an object from its identifier.",
+          "params": {
+            "id": {
+              "type": "integer|nil",
+              "desc": "Object identifier."
+            }
+          }
+        },
+        "clearMarkers": {
+          "desc": "Removes the column.",
+          "params": {}
+        }
+      }
+    }
+  }
+}

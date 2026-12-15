@@ -1,0 +1,77 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecals/vehicleColorPalette.lua",
+  "module": "\"Vehicle Color Palette\" section of the Dynamic Decals tool: lets you change the player vehicle's colors (color, colorPalette0, colorPalette1) and its metallic paint data (metallicPaintData: Metallic, Roughness, Clear Coat, Clear Coat Roughness, via getField/setField) to see the effect on a design. Also registers a \"palettes\" preference with 19 predefined palettes of 3 colors (BeamNG, Camouflage, Chocolate, Dunes, Fast Car, France, Icy, Italy, Lilac, Midnight, Moss, Neptune, Pastelle, Retro Handheld Console, Sunset, Tape Deck, The 80's, Vintage, Watermelon). The vehicle colors are serialized with the tool state and restored after 5 frames.",
+  "notes": [
+    "Colors are RGB triplets 0..1; Point4F for the vehicle colors (the 4th component keeps the existing or stored value).",
+    "The palette management UI in the preferences is entirely commented out in the code: only the default list is registered.",
+    "If no vehicle exists, the section displays \"No vehicle\".",
+    "Color restoration: if the vehicle is missing when the counter reaches 0, a warning is logged and the restoration is retried every frame."
+  ],
+  "functions": {
+    "setup": {
+      "desc": "Initializes the module with the parent tool: registers the section (order 120, closed by default, help button), the color restoration update function and the documentation page.",
+      "params": {
+        "tool_in": {
+          "type": "table",
+          "desc": "Module editor_dynamicDecalsTool"
+        }
+      },
+      "internal": true
+    },
+    "onGui": {
+      "desc": "Draws the section content (player vehicle colors and metallic settings). Called by the tool in the section and in its dedicated window.",
+      "params": {
+        "guiId": {
+          "type": "string",
+          "desc": "imgui identifier suffix to avoid collisions between section and window"
+        }
+      },
+      "internal": true
+    },
+    "registerEditorPreferences": {
+      "desc": "Registers in the subcategory dynamicDecalsTool.vehicleColorPalette the palettes preference (table of {name, values = 3 RGB triplets}).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Preferences registry"
+        }
+      },
+      "internal": true
+    },
+    "editorPreferenceValueChanged": {
+      "desc": "Empty preference hook.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path"
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value"
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook: returns {colors = {{color}, {colorPalette0}, {colorPalette1}}} (4 components each) of the player vehicle, or colors = nil without a vehicle.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{colors = table|nil}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook: schedules the restoration of the saved colors in 5 frames.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data returned by onSerialize"
+        }
+      },
+      "internal": true
+    }
+  }
+}

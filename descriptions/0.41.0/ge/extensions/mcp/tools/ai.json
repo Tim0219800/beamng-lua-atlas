@@ -1,0 +1,101 @@
+{
+  "path": "lua/ge/extensions/mcp/tools/ai.lua",
+  "module": "MCP tools for vehicle AI: read/modify its settings (mode, speed, aggression, target), send it to a point, and inspect the navgraph (AI and traffic road network). Module loaded by mcp_tools (require), not a standalone extension; each M.xxx function is an MCP tool whose arguments arrive in the `args` table. Tool return: (text, isError).",
+  "notes": [
+    "get_ai is asynchronous (GE -> vehicle VM -> `_cb.ai` callback): the first call triggers the read and returns a message; the next call returns the JSON from the previous call.",
+    "Mode values accepted by set_ai according to the schema: disabled, random, span, manual, chase, flee, stop, follow, traffic, script; speedMode: set, limit, legal, off; routeSpeed in m/s; aggression ~0.3 (calm) to 1.",
+    "get_ai only returns: mode, speedMode, routeSpeed, aggression (key read from ai.extAggression), targetObjectID, avoidCars (ai.extAvoidCars)."
+  ],
+  "fields": {
+    "schemas": {
+      "type": "table<string, table>",
+      "desc": "Descriptions and inputSchema of the tools get_ai, set_ai, drive_to, get_navgraph."
+    },
+    "cb": {
+      "type": "table<string, function>",
+      "desc": "Callbacks: `ai(vid, json)` stores the JSON in shared.asyncResults.ai."
+    }
+  },
+  "functions": {
+    "get_ai": {
+      "desc": "Requests a vehicle's AI state (asynchronous). Sends a snippet to the vehicle VM that returns a JSON {mode, speedMode, routeSpeed, aggression, targetObjectID, avoidCars} (or {error='ai not loaded'}).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{id?: integer} vehicle (default: player)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON from the previous call, or \"requested (async)\" message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "set_ai": {
+      "desc": "Modifies the AI settings via ai.setState in the vehicle VM. Only passes the keys provided: mode, speedMode, routeSpeed, aggression (-> extAggression), targetObjectID, avoidCars (-> extAvoidCars).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{mode?, speedMode?, routeSpeed?, aggression?, targetObjectID?, avoidCars?, id?}. Error if no setting key is given."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Confirmation with the applied JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "drive_to": {
+      "desc": "Sends the AI to a destination with ai.driveUsingPath: 'waypoint' (navgraph node name), or 'pos' {x,y,z}, or 'targetId' (current position of another object), snapped to the nearest road node (map.findClosestRoad). avoidCars is 'on' by default.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{waypoint?: string, pos?: {x,y,z}, targetId?: integer, routeSpeed?: number (m/s), routeSpeedMode?: 'limit'|'set' (default 'limit'), aggression?: number, avoidCars?: 'on'|'off', driveInLane?: 'on'|'off', id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Confirmation or error message (no nearby road, missing target)."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "get_navgraph": {
+      "desc": "Navgraph statistics (nodeCount, linkCount, bbox); with 'near'/'radius' or all=true, adds the nearby nodes (name, pos, radius, links with to/drivability/oneWay/speedLimit/len) and the closest road (closestRoad).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{near?: {x,y,z} (default player vehicle or camera), radius?: number in m (default 100), all?: boolean, maxNodes?: integer (default 300)}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON or error message (\"navgraph not loaded\")."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

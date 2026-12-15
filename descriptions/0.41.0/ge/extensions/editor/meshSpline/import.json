@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/editor/meshSpline/import.lua",
+  "module": "Import into the Mesh Spline tool: turns TSStatic objects already placed in the level into an equivalent mesh spline. The TSStatic are ordered into a polyline (editor/toolUtilities/fitPoly), simplified (RDP), analyzed (mesh pattern, start and end caps) then converted; the original objects are deleted, along with their empty groups, and the operation is recorded in the history (undo/redo). Called from meshSpline.lua (scenetree context menu or selection polygon).",
+  "notes": [
+    "At least 2 TSStatic with a non-empty shapeName are required, otherwise the import stops with a warning in the log.",
+    "After the import, be:reloadCollision() is called and the last spline is marked \"dirty\" 2 frames later (handleDelayedSplineUpdates), while the collision updates: handleDelayedSplineUpdates must be called every frame (meshSpline.onEditorGui does it).",
+    "The deleted TSStatic are saved (id, name, shapeName, position, rotation, scale, group) to allow undo."
+  ],
+  "functions": {
+    "handleDelayedSplineUpdates": {
+      "desc": "Handles the deferred update after an import: if an import has just happened, counts frames; at the 2nd, marks the last mesh spline as isDirty to force its rebuild once the collision is reloaded.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "convertTSStatics2MeshSpline": {
+      "desc": "Converts the given TSStatic into a mesh spline: filters the valid TSStatic, orders them into a polyline, creates the spline, deletes the original objects (and their groups that became empty), records the history action and triggers the collision reload.",
+      "params": {
+        "collection": {
+          "type": "integer[]",
+          "desc": "Object identifiers (typically editor.selection.object)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "importFromPolygon": {
+      "desc": "Imports a mesh spline from a selection polygon drawn by the user: collects the TSStatic whose position is inside the polygon (pos:inPolygon) then converts them.",
+      "params": {
+        "polygon": {
+          "type": "table",
+          "desc": "Selection polygon (list of points) provided by toolUtilities/polygon."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

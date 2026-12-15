@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/drift/driftReset.lua",
+  "module": "Flowgraph node \"Reset Drift\" (category repeat_instant, drift). Resets scores and systems: gameplay_drift_general.reset() then mgr.modules.drift:resetModule(). No declared pins.",
+  "notes": [
+    "Category repeat_instant without pins: both calls are redone every frame as long as the node is reached."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Calls gameplay_drift_general.reset() and resetModule() of the drift module."
+        }
+      }
+    }
+  }
+}

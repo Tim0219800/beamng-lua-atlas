@@ -1,0 +1,508 @@
+{
+  "path": "lua/ge/extensions/campaign/campaigns.lua",
+  "module": "Execution engine of a running campaign. It holds the active campaign (local variable campaign = {meta, state}), chains scenarios based on the \"nextScenario\" key or the onSucceed/onFail events, holds the status of each location (state ready/failed/completed, medal, attempts), checks prerequisites (completed scenarios, required vehicle), handles rewards, comics, achievements (OnlineServiceProvider.unlockAchievement), the end screen (retry/next/cancel/menu/freeroam/finish buttons) and serialization. Locations are in meta.subsections[s].locations[l]; a location's key in state.locationStatus is \"subsection.location\".",
+  "notes": [
+    "Location types (info.type / info.subtype): \"site\" with subtype transitionPoint, playerHQ or missionGiver; \"race\" with subtype timeTrial. isScenarioLocation = type different from \"site\" and subtype different from \"timeTrial\".",
+    "Campaign ends: isCampaignOver is true if the next scenario key is \"END\" or absent; processNextScenario then shows the summary (ui_router \"scenario.chapter.end\") and stops the campaign.",
+    "In scenarioFinished, a location's status is only updated if the subtype is not \"timeTrial\" and if the location is \"ready\" or if the new medal is better (statistics_statistics.getMedalRanking).",
+    "Bug: M.onDeserialized = onDeserialized exports a variable not defined in the file (nil).",
+    "Bug: uiEventRetry is defined but empty and is not exported; the Retry button calls scenario_scenarios.uiEventRetry().",
+    "isOverallResultFail always returns false; displayCampaignSummary also shows hardcoded values (community = 20, player = 78, achievements \"Not Implemented\").",
+    "rewardSelectionCallback reads campaign.state.scenarioRewards.choices.vehicles: only the choices under the \"vehicles\" key are therefore handled.",
+    "scenarioStarted and scenarioFinished ignore scenarios whose name differs from campaign.meta.scenarioName.",
+    "A required vehicle (dataType \"vehicles\") is compared with the model and config of the player's current vehicle (extractVehicleData)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'scenario_scenarios'}"
+    },
+    "onDeserialized": {
+      "type": "nil",
+      "desc": "Always nil: reference to a variable not defined in the file."
+    }
+  },
+  "functions": {
+    "getOwningSubsection": {
+      "desc": "Returns the campaign subsection that contains the given location.",
+      "params": {
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The subsection or nil."
+        }
+      ],
+      "internal": false
+    },
+    "isCampaignOver": {
+      "desc": "True if the scenario has no next scenario (key \"END\" or absent); false as long as it has no result.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario with scenarioKey and result."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Campaign over or not."
+        }
+      ],
+      "internal": false
+    },
+    "getCampaignTitle": {
+      "desc": "Title of the active campaign (meta.title).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Title."
+        }
+      ],
+      "internal": false
+    },
+    "startScenarioFromKey": {
+      "desc": "Loads (if not provided) and launches a location's scenario: updates currentLocation, scenarioKey, activeSubsection, saves the campaign then calls scenario_scenarios.executeScenario. Logs an error if the location is unknown.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Location/scenario key."
+        },
+        "processedScenario": {
+          "type": "table|nil",
+          "desc": "Scenario already loaded; otherwise loaded via scenario_scenariosLoader.loadScenario(location.path)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stop": {
+      "desc": "Forgets the current campaign (local variable set to nil).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "canStartScenario": {
+      "desc": "Checks a location's prerequisites (requires field): all the listed scenarios \"completed\" in the same subsection, and/or the player's vehicle in the required list.",
+      "params": {
+        "scenarioKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the scenario can start."
+        }
+      ],
+      "internal": false
+    },
+    "isLocationCompleted": {
+      "desc": "True if the location has the \"completed\" state.",
+      "params": {
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result, or nil/false if unknown."
+        }
+      ],
+      "internal": false
+    },
+    "canImproveResult": {
+      "desc": "True if the medal obtained for this location is not already \"gold\".",
+      "params": {
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "execEndCallback": {
+      "desc": "Calls the end-of-campaign callback (meta.endCampaignCallback) only once, if it exists.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "markCompleted": {
+      "desc": "Marks a location as \"completed\" in locationStatus.",
+      "params": {
+        "subsection": {
+          "type": "table",
+          "desc": "Subsection (key key used)."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "scenarioStarted": {
+      "desc": "Called by the scenario system at startup: in the \"pre-start\" state plays the location's onIntro event (comic, inventory) and increments the location's attempts counter.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario that is starting."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "scenarioFinished": {
+      "desc": "Called at the end of a scenario (\"post\" state): updates the location's status and medal, computes the rewards (campaign_rewards.processRewards), builds the end screen buttons, unlocks achievements and plays the onSucceed/onFail events.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Finished scenario with result and stats."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "rewardSelectionCallback": {
+      "desc": "Callback called by the UI when the player chooses a vehicle reward; stores the index in state.selectedRewardIndex.",
+      "params": {
+        "itemIndex": {
+          "type": "integer",
+          "desc": "Index (1-based) of the chosen vehicle."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "uiEventCancel": {
+      "desc": "Cancel button of the end screen: hides the menu (guihooks MenuHide), navigates to \"menu\" and stops the scenario.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "uiEventNext": {
+      "desc": "Next button of the end screen: applies the reward choice, stops the current scenario and launches the next one; shows the summary and stops the campaign if there are no more. Ignored (warning) if no campaign is active.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getCampaignActive": {
+      "desc": "Indicates whether a campaign is active (state.campaignActive).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "True if active."
+        }
+      ],
+      "internal": false
+    },
+    "getCampaign": {
+      "desc": "Returns the current campaign ({meta, state}).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Campaign."
+        }
+      ],
+      "internal": false
+    },
+    "getSubsection": {
+      "desc": "Returns a subsection by key (nil if no campaign is active).",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Subsection."
+        }
+      ],
+      "internal": false
+    },
+    "getActiveSubsection": {
+      "desc": "Returns the active subsection (state.activeSubsection).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Active subsection."
+        }
+      ],
+      "internal": false
+    },
+    "getLocationData": {
+      "desc": "Returns a location's data in a subsection.",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection key."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Location data."
+        }
+      ],
+      "internal": false
+    },
+    "getActiveSubsectionLocationData": {
+      "desc": "Like getLocationData but in the active subsection.",
+      "params": {
+        "locationKey": {
+          "type": "string",
+          "desc": "Location key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Location data."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentLocation": {
+      "desc": "Returns state.currentLocation (format \"subsection.location\") if a campaign is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Current location."
+        }
+      ],
+      "internal": false
+    },
+    "isTransitionPoint": {
+      "desc": "True if the location is a site of subtype transitionPoint.",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "isPlayerHQ": {
+      "desc": "True if the location is a site of subtype playerHQ.",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "isMissionGiver": {
+      "desc": "True if the location is a site of subtype missionGiver.",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "isSiteLocation": {
+      "desc": "True if the location is of type \"site\".",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "isScenarioLocation": {
+      "desc": "True if the location is neither a \"site\" nor a time trial (subtype timeTrial).",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "locationKey": {
+          "type": "string",
+          "desc": "Location."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "isSubsectionMarker": {
+      "desc": "True if a location in the subsection has entryMarker or exitLocation equal to the given marker name.",
+      "params": {
+        "subsectionKey": {
+          "type": "string",
+          "desc": "Subsection."
+        },
+        "markerName": {
+          "type": "string",
+          "desc": "Marker name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "startCampaign": {
+      "desc": "Activates the prepared campaign (state.campaignActive = true), sets currentLocation to meta.startingLocation, plays onStart then starts execution (first scenario). Does nothing without meta.startingLocation.",
+      "params": {
+        "newCampaign": {
+          "type": "table",
+          "desc": "Processed campaign {meta, state}."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "resumeCampaign": {
+      "desc": "Resumes a saved campaign: replaces campaign.state with data and restarts execution at the current location.",
+      "params": {
+        "campaignInProgress": {
+          "type": "table",
+          "desc": "Processed campaign."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Saved state."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getLocationStatusTable": {
+      "desc": "Returns state.locationStatus (\"subsection.location\" to {attempts, state, medal}).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Status table."
+        }
+      ],
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Serialization hook: returns campaign.state with sourceFile, or {} if no campaign is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data."
+        }
+      ],
+      "internal": true
+    },
+    "onSaveCampaign": {
+      "desc": "Save hook: calls saveCallback(M.__globalAlias__, campaign.state + sourceFile).",
+      "params": {
+        "saveCallback": {
+          "type": "function",
+          "desc": "Provided by campaign_campaignsLoader."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension is unloaded: stops the campaign.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioChange": {
+      "desc": "Scenario change hook: unloads this extension if no campaign is active.",
+      "params": {
+        "scenario": {
+          "type": "table|nil",
+          "desc": "Current scenario (not used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onResetGameplay": {
+      "desc": "Gameplay reset hook; does nothing in this version.",
+      "params": {
+        "playerID": {
+          "type": "integer",
+          "desc": "Player concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "path": "lua/ge/extensions/editor/scriptAIManager.lua",
+  "module": "'Script AI Manager' window (Gameplay menu): records, replays and saves the driving of the scene's vehicles for level designers. For each vehicle, it drives the vehicle's ai module via queueLuaCommand (ai.startRecording, ai.stopRecording, ai.startFollowing, ai.stopFollowing, ai.scriptStop) and receives the recordings and the script state through hooks. It displays the state, the progress, a 3D plot of the recorded path and manages the *.track.json files.",
+  "usage": "local recs = extensions.editor_scriptAIManager.getCurrentRecordings()\nfor vehId, rec in pairs(recs) do print(vehId, #rec.path) end",
+  "notes": [
+    "Tracks are written to and read from /replays/scriptai/tracks/ with the .track.json extension; the file contains levelName, vehicle (JBeam), recording, version = 2, startDelay and timeOffset.",
+    "Per-vehicle options ('More' menu): Loop (loopCount -1 or 1), Debug (plot), Start Offset (cuts X seconds at the start), Start Delay (delays the start); playback must be restarted after changing them.",
+    "Fast forward: be:setPhysicsSpeedFactor(2) when checked, 0 when unchecked.",
+    "On each onEditorGui frame, be:queueAllObjectLua asks all vehicles for ai.scriptState(); the reply arrives via onVehicleSubmitInfo.",
+    "The path plot only displays points less than 100 to 200 m from the camera (bound between 100 and 200 depending on the distance to the focus point) and may cost performance.",
+    "The commented-out persistence code (aiscript.json) is not active."
+  ],
+  "functions": {
+    "getCurrentRecordings": {
+      "desc": "Returns the table of in-memory recordings, keyed by vehicle id (each recording notably contains the path).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Recordings by vehicle id."
+        }
+      ],
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Drawing hook called every frame: requests the script state of all vehicles and draws the table (name, state, progress, record/play/stop/save/load/More buttons) and the debug options (Fast forward, Display IDs, Display Path).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Editor initialization hook: registers the window (640x200) and the 'Script AI Manager' menu entry (Gameplay group).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onWindowMenuItem": {
+      "desc": "Called by the menu entry: finds the active player vehicle and displays the window.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDrawDebug": {
+      "desc": "Debug drawing hook: plots the recorded path of each vehicle as colored square prisms (if Display Path is checked and the window is visible), limited to points near the camera.",
+      "params": {
+        "lastDebugFocusPos": {
+          "type": "any",
+          "desc": "Not used: the code reads Lua.lastDebugFocusPos."
+        },
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSubmitRecording": {
+      "desc": "Called by the vehicle (via extensions.hook) when a recording is finished: stores the data in recordings[vehId]. Do not call directly.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Recording returned by ai.stopRecording()."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSubmitInfo": {
+      "desc": "Called by the vehicle (via extensions.hook) with ai.scriptState(): computes the percentage (time / endScriptTime), detects the sleeping state (time < startDelay) and the switch to 'idle' when the script is finished (data nil).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "data": {
+          "type": "table|nil",
+          "desc": "Script state (status, time, scriptTime, endScriptTime, posError...) or nil if there is no script anymore."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when the player vehicle changes: updates the active vehicle in the list.",
+      "params": {
+        "oldVehicle": {
+          "type": "integer",
+          "desc": "Old vehicle (inferred from code)."
+        },
+        "newVehicle": {
+          "type": "integer",
+          "desc": "New vehicle, id used to find the index."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook (Lua reload): returns {recordings, vehState}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data to restore."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restore hook after a Lua reload: reinstalls recordings and vehState.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

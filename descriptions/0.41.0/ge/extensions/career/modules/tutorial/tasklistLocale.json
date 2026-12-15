@@ -1,0 +1,62 @@
+{
+  "path": "lua/ge/extensions/career/modules/tutorial/tasklistLocale.lua",
+  "module": "Helper used by the career tutorial steps to send the task list to the UI: it translates the text fields (label, subtext, labelController, subtextController) that are keys starting with \"ui.\" or tables {txt=...}, fills the actionItems labels (fillActionLabels), then triggers the guihooks SetTasklistHeader / SetTasklistTask. Loaded by require, not as an extension.",
+  "notes": [
+    "Entries with the clear field are returned as is, without translation.",
+    "The translation works on a copy: the original table is not modified."
+  ],
+  "functions": {
+    "resolveHeader": {
+      "desc": "Returns a copy of a task list header with its texts translated.",
+      "params": {
+        "header": {
+          "type": "table",
+          "desc": "Header (e.g. {label = \"ui.…\"})."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Translated copy."
+        }
+      ],
+      "internal": false
+    },
+    "resolveTask": {
+      "desc": "Returns a copy of a task (goal or message) with translated texts and resolved action labels.",
+      "params": {
+        "task": {
+          "type": "table",
+          "desc": "Task (id, type, label, subtext, actionItems, attention...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Translated copy."
+        }
+      ],
+      "internal": false
+    },
+    "setTasklistHeader": {
+      "desc": "Sends the translated header to the UI via guihooks.trigger(\"SetTasklistHeader\").",
+      "params": {
+        "header": {
+          "type": "table",
+          "desc": "Header to display."
+        }
+      },
+      "internal": false
+    },
+    "setTasklistTask": {
+      "desc": "Sends or updates a translated task in the UI via guihooks.trigger(\"SetTasklistTask\").",
+      "params": {
+        "task": {
+          "type": "table",
+          "desc": "Task to display or update."
+        }
+      },
+      "internal": false
+    }
+  }
+}

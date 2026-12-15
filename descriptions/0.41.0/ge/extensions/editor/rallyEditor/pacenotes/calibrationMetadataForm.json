@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/pacenotes/calibrationMetadataForm.lua",
+  "module": "\"Calibration Metadata\" imgui form displayed in the pacenote editor. It lets you choose, for the selected pacenote, five calibration values (intensity, descriptor, direction, length, shape) via dropdowns fed by the notebook's text composer configuration (componentTypes.corner). The choices are stored in pacenote.metadata.calibration. Nothing is displayed if the notebook has no metadata.calibrationFields.",
+  "notes": [
+    "Choosing \"-\" removes the key; when the calibration table becomes empty, pacenote.metadata.calibration is reset to nil.",
+    "The values saved for descriptor, direction, length and shape are the labels (text), not identifiers; only the intensity stores the identifier.",
+    "Modifications do not use the editor's undo history."
+  ],
+  "functions": {
+    "draw": {
+      "desc": "Draws the calibration metadata section for a pacenote. Does nothing if the pacenote has no notebook, if the notebook has no calibrationFields, or if the composer has no corner configuration.",
+      "params": {
+        "pacenote": {
+          "type": "table",
+          "desc": "Edited pacenote (accesses pacenote.notebook and pacenote.metadata)."
+        },
+        "pacenoteToolsWindow": {
+          "type": "table",
+          "desc": "Pacenote tools window (not used in the code)."
+        }
+      },
+      "internal": false
+    }
+  }
+}

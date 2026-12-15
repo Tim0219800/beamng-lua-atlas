@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/mission/removeStashedPlayerVehicle.lua",
+  "module": "Flowgraph node 'Remove Stashed Player Vehicle' (once_p_duration category). Deletes the player vehicle stashed by the mission cleanup node (manager's mission module). No pins.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls self.mgr.modules.mission:removeStashedPlayerVehicle().",
+          "internal": true
+        }
+      }
+    }
+  }
+}

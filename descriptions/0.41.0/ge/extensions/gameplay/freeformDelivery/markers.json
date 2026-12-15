@@ -1,0 +1,77 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/markers.lua",
+  "module": "Submodule of the freeform delivery mode (freeformDelivery) that displays the visual markers of target areas: ground decals for parking spots (color depending on parking state), debug spheres/rectangles for locations, zones and spots, and the 3D attention markers of the active route. It is driven by freeformDelivery (setup, update every frame, cleanup).",
+  "notes": [
+    "Parking states of a spot: none (white), partial (yellow, 1 to 3 corners in the spot), full (green, 4 corners) and blocked (red, a vehicle not associated with the spot fully occupies it).",
+    "Spot decals are only drawn if a goal linked to the spot is active and the player is within 300 m; opacity goes from 1.0 (250 m) down to 0.2 (300 m).",
+    "Debug drawings (sphere, rectangle, text) are only active if gameplay_freeformDelivery_freeformDelivery.debug.enabled and the corresponding targetAreas sub-setting are true.",
+    "Depends on the globals gameplay_freeformDelivery_utils, gameplay_freeformDelivery_goals and gameplay_freeformDelivery_freeformDelivery, without declaring them in M.dependencies.",
+    "The route marker is offset by 2 m in height (ATTENTION_MARKER_HEIGHT_OFFSET) and its radius is 1.5."
+  ],
+  "functions": {
+    "setRouteMarker": {
+      "desc": "Creates (replacing the previous ones) the route attention marker at the given position, plus optionally a zone marker and a parking spot marker, then displays them.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position of the main marker (raised by 2 m)."
+        },
+        "zone": {
+          "type": "table|nil",
+          "desc": "Zone checkpoint data passed to the zone marker's setToCheckpoint."
+        },
+        "parkingSpot": {
+          "type": "table|nil",
+          "desc": "Parking spot data passed to the parking marker."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if pos is nil or if the marker could not be created, otherwise true."
+        }
+      ],
+      "internal": false
+    },
+    "hideRouteMarker": {
+      "desc": "Hides the route markers (main, zone, parking) without destroying them.",
+      "internal": false
+    },
+    "setup": {
+      "desc": "Stores the active delivery, creates one marker per target area (targetAreas) found in delivery.sites, prepares the parking spot decal data and precomputes which vehicles are associated with which spot via the placement-type goals.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data (goals, targetAreas, sites, vehicles)."
+        }
+      },
+      "internal": true
+    },
+    "update": {
+      "desc": "Called every frame: updates the parking state of the spots, draws the debug markers, adds the ground decals via Engine.Render.DynamicDecalMgr.addDecals and updates the route markers.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta in seconds."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta time (not used directly)."
+        },
+        "profiler": {
+          "type": "table|nil",
+          "desc": "Optional profiler (add method) to measure sections."
+        }
+      },
+      "internal": true
+    },
+    "cleanup": {
+      "desc": "Clears the markers, decals and caches, forgets the active delivery and destroys the route markers.",
+      "internal": true
+    }
+  }
+}

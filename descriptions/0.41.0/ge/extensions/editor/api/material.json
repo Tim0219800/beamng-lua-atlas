@@ -1,0 +1,172 @@
+{
+  "path": "lua/ge/extensions/editor/api/material.lua",
+  "module": "Editor API for manipulating materials (`Material` objects, materials.json files): creation, copy, move to another file, property modification, deletion. `initialize` installs the functions on the `editor` object. Disk writes go through the PersistenceManager `scenetree.matLuaEd_PersistMan`; deleting a JSON entry is done by text manipulation so as not to reorder the whole file (jsonWriteFile sorts the keys).",
+  "usage": "editor.createMaterial(\"mon_mat\", \"levels/mymap/art/materials.json\", \"mon_mat\")\neditor.setMaterialProperty(\"mon_mat\", \"diffuseColor\", 0, \"1 0 0 1\")",
+  "notes": [
+    "The functions accept a Material object or its name (string), resolved by scenetree.findObject.",
+    "Materials v1.5: 4 layers maximum (fields copied on layers 0 to 3).",
+    "Fields not copied by copyMaterial/copyMaterialAsNew: name, mapTo, persistentId, parentGroup, internalName, class, className, superClass, hidden, locked, canSave, canSaveDynamicFields.",
+    "Inconsistency: `initialize` creates the `materialPersistMan` object if missing, but all the functions use `scenetree.matLuaEd_PersistMan` (created elsewhere).",
+    "The error messages use `logTag`, which is not defined in this file (nil unless a global elsewhere).",
+    "`createMaterial` declares materialMapTo as `number` but treats it as a string (`#materialMapTo`); pass a string.",
+    "`setMaterialProperty` and `deleteMaterial` crash if the name matches no object (nil material indexed)."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Registers a 'materialPersistMan' PersistenceManager if it does not exist, remembers the editor and installs createMaterial, setMaterialProperty, removeMaterialFromJson, moveMaterial, copyMaterial, copyMaterialAsNew, deleteMaterial on it.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "`editor` object"
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to `editor` by initialize.",
+      "functions": {
+        "createMaterial": {
+          "desc": "Creates a new Material (version 1.5) and writes it to disk. Fails if the name is empty, already taken, or if the folder does not exist. If mapTo is empty, the material name is used.",
+          "params": {
+            "materialName": {
+              "type": "string",
+              "desc": "material name"
+            },
+            "materialFilename": {
+              "type": "string",
+              "desc": "path of the materials.json to write"
+            },
+            "materialMapTo": {
+              "type": "string",
+              "desc": "mapTo value (mesh material name)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if created"
+            }
+          ]
+        },
+        "setMaterialProperty": {
+          "desc": "Sets a material field on a layer then reloads the material (does not save to disk).",
+          "params": {
+            "material": {
+              "type": "table|string",
+              "desc": "Material or its name"
+            },
+            "property": {
+              "type": "string",
+              "desc": "field name"
+            },
+            "layer": {
+              "type": "integer",
+              "desc": "layer index (0 to 3)"
+            },
+            "value": {
+              "type": "string",
+              "desc": "field value in text format"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the object is a Material"
+            }
+          ]
+        },
+        "removeMaterialFromJson": {
+          "desc": "Deletes the top-level `materialName` entry of a materials.json file by text editing (handles commas, independent of indentation) and rewrites the file. Logs an error/warning and returns nothing if the file or the entry is not found.",
+          "params": {
+            "materialName": {
+              "type": "string",
+              "desc": "key of the material to remove"
+            },
+            "materialFilename": {
+              "type": "string",
+              "desc": "path of the JSON file"
+            }
+          }
+        },
+        "moveMaterial": {
+          "desc": "Moves a material to another file (saves it in the new one) then removes its entry from the old file if it was an existing .json.",
+          "params": {
+            "material": {
+              "type": "table|string",
+              "desc": "Material or its name"
+            },
+            "newFilename": {
+              "type": "string",
+              "desc": "destination file (existing folder required)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if not a Material, same file or nonexistent folder"
+            }
+          ]
+        },
+        "copyMaterial": {
+          "desc": "Copies all the parameters (all layers and dynamic fields) of a source material onto an existing target material, keeping the target's name, mapTo and file. The target must be in a .json; it is reloaded and saved.",
+          "params": {
+            "source": {
+              "type": "table|string",
+              "desc": "source Material or name"
+            },
+            "target": {
+              "type": "table|string",
+              "desc": "target Material or name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if either is not a Material, if source = target or if the target is not in a json"
+            }
+          ]
+        },
+        "copyMaterialAsNew": {
+          "desc": "Copies a material into a new material (name and mapTo = newName) written to the given file.",
+          "params": {
+            "source": {
+              "type": "table|string",
+              "desc": "source Material or name"
+            },
+            "newName": {
+              "type": "string",
+              "desc": "name of the new material (non-empty, unused)"
+            },
+            "newFilename": {
+              "type": "string",
+              "desc": "destination materials.json file (existing folder)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if created"
+            }
+          ]
+        },
+        "deleteMaterial": {
+          "desc": "Deletes the Material object from the scene and its entry in its JSON file (via removeMaterialFromJson).",
+          "params": {
+            "material": {
+              "type": "table|string",
+              "desc": "Material or its name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if it was a Material"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

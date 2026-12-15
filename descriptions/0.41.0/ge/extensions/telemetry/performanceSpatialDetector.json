@@ -1,0 +1,103 @@
+{
+  "path": "lua/ge/extensions/telemetry/performanceSpatialDetector.lua",
+  "module": "Performance dip detector for the performanceSpatial tracker. It follows an exponential moving average of the frame time (baseline, alpha 0.05) and opens an episode when the FPS drops below an absolute threshold or when the frame time exceeds baseline * ratio. The episode ends on return to normal and only produces an event if it lasted long enough. A cooldown delay and a per-session event cap limit the noise.",
+  "notes": [
+    "Times are in milliseconds. An episode is automatically split after maxEpisodeMs (1,800,000 ms by default).",
+    "The event's 'trigger' field is 'absolute', 'relative' or 'both'."
+  ],
+  "functions": {
+    "new": {
+      "desc": "Creates a detector.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "dipFpsThreshold, dipFrameTimeRatio, dipMinDurationMs, dipCooldownSeconds, maxDipEventsPerSession, maxEpisodeMs (optional)."
+        }
+      },
+      "returns": [
+        {
+          "type": "Detector",
+          "desc": "Detector instance."
+        }
+      ],
+      "internal": false
+    }
+  },
+  "classes": {
+    "Detector": {
+      "desc": "Detector returned by new(config).",
+      "functions": {
+        "reset": {
+          "desc": "Forgets the baseline and the current episode.",
+          "params": {},
+          "returns": [],
+          "internal": false
+        },
+        "canReport": {
+          "desc": "True if the cooldown delay has elapsed and the session's event cap is not reached.",
+          "params": {
+            "nowMs": {
+              "type": "number",
+              "desc": "Current time in ms."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if a new episode can be opened."
+            }
+          ],
+          "internal": false
+        },
+        "finish": {
+          "desc": "Forces the end of the open episode and returns its event if it lasted at least dipMinDurationMs.",
+          "params": {
+            "nowMs": {
+              "type": "number",
+              "desc": "Current time in ms."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Event {durationMs, worstAgoMs, baselineFrameMs, trigger, thresholds...} or nil."
+            }
+          ],
+          "internal": false
+        },
+        "update": {
+          "desc": "Processes a sample. Returns a \"capture this frame\" boolean (episode start or new worst frame time) then possibly the event of a finished episode. Outside an episode, updates the baseline.",
+          "params": {
+            "nowMs": {
+              "type": "number",
+              "desc": "Current time in ms."
+            },
+            "fps": {
+              "type": "number",
+              "desc": "Instantaneous FPS."
+            },
+            "frameMs": {
+              "type": "number",
+              "desc": "Frame duration in ms."
+            },
+            "absoluteAllowed": {
+              "type": "boolean|nil",
+              "desc": "false if the FPS cap is intentional (the absolute trigger is then ignored)."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if a snapshot must be captured."
+            },
+            {
+              "type": "table|nil",
+              "desc": "End-of-episode event."
+            }
+          ],
+          "internal": false
+        }
+      }
+    }
+  }
+}

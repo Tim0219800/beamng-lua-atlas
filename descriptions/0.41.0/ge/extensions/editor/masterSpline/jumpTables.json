@@ -1,0 +1,60 @@
+{
+  "path": "lua/ge/extensions/editor/masterSpline/jumpTables.lua",
+  "module": "Master Spline tool utility module: groups dispatch tables keyed by a layer's link type (tool prefix of meshSpline, assemblySpline, decalSpline, roadSpline, treeSpline). Each table maps that type to the matching tool function (create, restore, unlink, delete, lock, serialize...). Useful to understand how a Master Spline drives its child splines.",
+  "notes": [
+    "All the tables are keyed by the string returned by each tool's getToolPrefixStr() (layer.linkType).",
+    "The module only exports tables, no functions; the call is made through jumps.xxxJumpTable[linkType](...).",
+    "eachObjectJumpTable only covers mesh and assembly (the only tools whose manual changes can be restored after undoing an unlock).",
+    "For the road (roadSpline), the functions come from groupMgr (groups) and not from a splineMgr."
+  ],
+  "fields": {
+    "setLinkJumpTable": {
+      "type": "table<string, function>",
+      "desc": "setLink of each tool: sets the link state of a layer."
+    },
+    "setNameJumpTable": {
+      "type": "table<string, function(id: any, splineName: string)>",
+      "desc": "Renames the linked spline (name field); for mesh, assembly and road, also renames the scene tree folder (sceneTreeFolderId) and refreshes the tree window."
+    },
+    "createJumpTable": {
+      "type": "table<string, function>",
+      "desc": "Creates a new spline in the target tool (addNewMeshSpline, addNewAssemblySpline, addNewDecalSpline, addNewGroup, addNewTreeSpline)."
+    },
+    "getLastCreatedSplineJumpTable": {
+      "type": "table<string, function>",
+      "desc": "Returns the last spline of the tool's list (or nil if empty); optimized for undo/redo."
+    },
+    "restoreJumpTable": {
+      "type": "table<string, function(data: table)>",
+      "desc": "Restores a spline from data: deep copy, added to the tool's list, id-to-index table recomputed; returns the spline."
+    },
+    "unlinkJumpTable": {
+      "type": "table<string, function(linkedSplineId: any)>",
+      "desc": "Unlinks the spline: isLink = false, linkId = nil, isDirty = true."
+    },
+    "removeJumpTable": {
+      "type": "table<string, function>",
+      "desc": "Deletes a linked spline (removeLinkedXxx of each tool)."
+    },
+    "setLockedJumpTable": {
+      "type": "table<string, function(id: any, isLocked: boolean)>",
+      "desc": "Locks/unlocks a child spline via the tool's setLockedById; follows the lock of its Master Spline."
+    },
+    "eachObjectJumpTable": {
+      "type": "table<string, function(id: any, fn: function)>",
+      "desc": "Iterates over the objects of a linked spline (eachObjectById), for splineLock; mesh and assembly only."
+    },
+    "setLinkedSplineDirtyJumpTable": {
+      "type": "table<string, function(id: any)>",
+      "desc": "Sets isDirty = true on the linked spline, if it exists."
+    },
+    "serializeJumpTable": {
+      "type": "table<string, function(linkedSplineId: any)>",
+      "desc": "Returns a deep copy of the linked spline (deepCopyXxx), or nil if not found."
+    },
+    "toolNavigation": {
+      "type": "table<string, table>",
+      "desc": "For each type: uiModule (extension name, e.g. 'editor_meshSpline'), getModeKey, getSplines and getIdToIdxMap, to navigate to the matching tool."
+    }
+  }
+}

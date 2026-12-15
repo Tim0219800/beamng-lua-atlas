@@ -1,0 +1,223 @@
+{
+  "path": "lua/common/libs/binaryheap/binaryheap.lua",
+  "module": "binaryheap: third-party library (Lua binary heap, used notably by copas for its timers) implementing a binary heap (priority queue). Two families: \"plain heap\" (minHeap/maxHeap, managed by position, values in heap.values) and \"unique heap\" (minUnique/maxUnique, each element has a unique `payload` found in O(1) via heap.reverse). The module returns the table M.",
+  "usage": "local bh = require(\"libs/binaryheap/binaryheap\")\nlocal h = bh.minUnique()\nh:insert(5, \"b\")\nh:insert(2, \"a\")\nprint(h:pop()) --> \"a\", 2",
+  "notes": [
+    "In a unique heap, the payload must be unique and non-nil (insert raises \"duplicate payload\" otherwise); update/remove take the payload, not the position.",
+    "pop returns the payload first then the value (unique heap); on a plain heap, pop returns the value.",
+    "The default comparison function is a < b (min) or a > b (max)."
+  ],
+  "functions": {
+    "binaryHeap": {
+      "desc": "Core of all the queues: builds a heap from swap, erase and comparison functions. Returns a table with the methods bubbleUp(pos) and sinkDown(pos) and the lists values and payloads.",
+      "params": {
+        "swap": {
+          "type": "function",
+          "desc": "swap(heap, idx1, idx2) swaps two elements"
+        },
+        "erase": {
+          "type": "function",
+          "desc": "erase(heap, position) raw removal"
+        },
+        "lt": {
+          "type": "function",
+          "desc": "lt(a, b) true when a must be above b"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Base heap"
+        }
+      ]
+    },
+    "minHeap": {
+      "desc": "Creates a plain heap with the smallest value at the top.",
+      "params": {
+        "lt": {
+          "type": "function|nil",
+          "desc": "\"Less than\" comparison (default a < b)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The heap"
+        }
+      ]
+    },
+    "maxHeap": {
+      "desc": "Creates a plain heap with the largest value at the top.",
+      "params": {
+        "gt": {
+          "type": "function|nil",
+          "desc": "\"Greater than\" comparison (default a > b)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The heap"
+        }
+      ]
+    },
+    "minUnique": {
+      "desc": "Creates a heap with unique payloads, smallest value at the top.",
+      "params": {
+        "lt": {
+          "type": "function|nil",
+          "desc": "Comparison (default a < b)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The heap"
+        }
+      ]
+    },
+    "maxUnique": {
+      "desc": "Creates a heap with unique payloads, largest value at the top.",
+      "params": {
+        "gt": {
+          "type": "function|nil",
+          "desc": "Comparison (default a > b)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The heap"
+        }
+      ]
+    }
+  },
+  "classes": {
+    "h": {
+      "desc": "Methods of the heaps created by minHeap/maxHeap (by position) and minUnique/maxUnique (by payload). For a unique heap, the parameters named payload replace positions.",
+      "functions": {
+        "insert": {
+          "desc": "Inserts an element. On a unique heap, raises an error if the payload already exists.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "Sort value"
+            },
+            "payload": {
+              "type": "any",
+              "desc": "Associated payload (unique heap)"
+            }
+          }
+        },
+        "update": {
+          "desc": "Changes an element's value and puts it back in place in the heap.",
+          "params": {
+            "payload": {
+              "type": "any",
+              "desc": "Payload (unique heap) or position (plain heap)"
+            },
+            "newValue": {
+              "type": "any",
+              "desc": "New value"
+            }
+          }
+        },
+        "remove": {
+          "desc": "Removes an element from the heap.",
+          "params": {
+            "payload": {
+              "type": "any",
+              "desc": "Payload (unique heap) or position (plain heap)"
+            }
+          },
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Removed value, then payload (unique); nil if not found"
+            }
+          ]
+        },
+        "pop": {
+          "desc": "Removes and returns the top of the heap.",
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Payload (unique heap), then value; nil if empty"
+            }
+          ]
+        },
+        "peek": {
+          "desc": "Returns the top without removing it.",
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Payload (unique heap), then value; nil if empty"
+            }
+          ]
+        },
+        "peekValue": {
+          "desc": "Returns the top value without removing it (unique heap).",
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Top value or nil"
+            }
+          ]
+        },
+        "size": {
+          "desc": "Number of elements in the heap.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Size"
+            }
+          ]
+        },
+        "valueByPayload": {
+          "desc": "Returns the value associated with a payload (unique heap).",
+          "params": {
+            "payload": {
+              "type": "any",
+              "desc": "Payload sought"
+            }
+          },
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Value or nil"
+            }
+          ]
+        }
+      }
+    },
+    "heap": {
+      "desc": "Low-level methods of the base heap (inferred from code: swap and erase passed to binaryHeap).",
+      "functions": {
+        "swap": {
+          "desc": "Swaps the elements at positions a and b.",
+          "params": {
+            "a": {
+              "type": "integer",
+              "desc": "Position"
+            },
+            "b": {
+              "type": "integer",
+              "desc": "Position"
+            }
+          },
+          "internal": true
+        },
+        "erase": {
+          "desc": "Brutally erases the element at position pos.",
+          "params": {
+            "pos": {
+              "type": "integer",
+              "desc": "Position"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

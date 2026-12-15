@@ -1,0 +1,302 @@
+{
+  "path": "lua/vehicle/wheels.lua",
+  "module": "Manages all the vehicle's wheels on the Lua side: table of wheels (wheels), of rotors (rotators) and of both together (wheelRotators), reading their angular speeds from the physics core, computing braking torques (service brake + parking brake), ABS (realistic / arcade / off modes, with virtual air speed), brake thermals (surface/core temperature, fading, pad glazing, smoke, glow), punctures, brake noise and damage tracking. A modder mostly reads M.wheels[i] to get the speed, slip, load or temperature of a wheel, or calls setABSBehavior / scaleBrakeTorque / setWheelBrakeUpdate to modify braking.",
+  "usage": "-- linear speed of each wheel (m/s) and slip\nfor i = 0, wheels.wheelCount - 1 do\n  local wd = wheels.wheels[i]\n  print(wd.name, wd.wheelSpeed, wd.lastSlip, wd.downForce)\nend\n-- disable ABS\nwheels.setABSBehavior('off')\n-- brakes at 50%\nwheels.scaleBrakeTorque(0.5)",
+  "notes": [
+    "Three tables of wheel objects share the SAME Lua tables: wheelRotators = all (wheels + rotors), keyed by cid (jbeam wheel identifier, from 0 to wheelRotatorCount-1); wheels = only those whose rotatorType == 'wheel', reindexed from 0 to wheelCount-1 (contiguous indices); rotators = those whose rotatorType == 'rotator', from 0 to rotatorCount-1. All are 0-based (not 1). Use wheelCount/rotatorCount/wheelRotatorCount as bounds (i = 0..count-1).",
+    "wheelIDs[name], rotatorIDs[name] give the wheelID by name; wheelRotatorIDs[name] gives the cid. wheels only exists after initSecondStage (called after the init of the controllers/powertrain); before that, M.wheels temporarily contains all the wheels keyed by cid.",
+    "wheelCount/rotatorCount decrease during the game when a wheel is torn off (beamBroke); wheelRotatorCount is not decremented. The internal loops use frozen initial counters (initialWheelCountDec...), so M.wheels[i] stays valid even for a broken wheel: test wd.isBroken.",
+    "Fields of a wheel (wd = M.wheelRotators[cid] or M.wheels[i]), SI units:",
+    "  identity: name (string, jbeam name), wheelID / cid (integers), wheelSection, rotatorType ('wheel'|'rotator'), wheelDir (±1, rotation direction relative to forward motion), node1/node2 (axis nodes), nodes / treadNodes (lists of nodes), rayCount (number of spokes), pressureGroup / pressureGroupId, hasTire (boolean), obj (C++ wheel object), coreData (core FFI structure: angularVelocity, angularVelocityBrakeCouple, propulsionTorque, brakingTorque, engineReactionTorque, brakeTorqueApplied...).",
+    "  geometry: radius (m, tire radius; hub radius if no tire), hubRadius (m), tireWidth (m), dynamicRadius (m, effective radius smoothed according to the deformation at contact), inertia (kg·m², sum of mass*distance² of the nodes to the axis), tireVolume (m³, wheels only, computed in initSecondStage), startingPressure (absolute Pa, pressurePSI converted, 105000 psi by default is a raw code default).",
+    "  kinematics: angularVelocity (rad/s, signed), angularVelocityBrakeCouple (rad/s, speed seen by the brake torque), lastAngularVelocity / lastAngularVelocityBrakeCouple (value of the previous step), wheelSpeed (m/s = angularVelocity*wheelDir*dynamicRadius or radius for rotors, signed), isSpeedo (1/0: the wheel counts for the speedometer and avgWheelAV/wheelspeed).",
+    "  contact (updated at each updateGFX): lastSlip (m/s, longitudinal slip), lastSideSlip (m/s, lateral), slipEnergy (slip energy, raw engine value), downForceRaw / downForce (N, raw / smoothed vertical load), peakForce (N), contactDepth (m), contactMaterialID1 / contactMaterialID2 (ground material id; 32 = spike strip, 4 = ignored for collision sounds, -1 = none), lastTreadContactNode (last tread node in contact).",
+    "  torques (N·m): propulsionTorque (engine torque received, written by the powertrain), brakingTorque (effective brake after pressure delay and thermal efficiency), desiredBrakingTorque (max(service brake, parking brake)), desiredMainBrakingTorque (service brake only), frictionTorque (internal friction, written by the powertrain), brakeTorque / initialBrakeTorque (max brake torque, jbeam brakeTorque), parkingTorque / initialParkingTorque (max parking brake), brakeInputSplit and brakeSplitCoef (0..1), isPropulsed (boolean, set to true by powertrain.lua).",
+    "  ABS: hasABS (boolean), absFrequency (Hz, jbeam absHz, 100 by default), absTime (s, period = 1/absFrequency in realistic, 0.01 in arcade), absTimer, absActive (boolean, the ABS is modulating this wheel), lastABSCoef (0..1), slipRatioTarget (jbeam absSlipRatioTarget, 0.18 by default), slipErrorIntegral, lastSlipError, ownWheelSide / oppositeWheelSide ('left'|'right', computed from the position relative to the center of the braked wheels).",
+    "  brake thermals (if enableBrakeThermals): brakeSurfaceTemperature / brakeCoreTemperature (°C), brakeThermalEfficiency (0..1, final braking efficiency = thermal efficiency x glazing), padGlazingFactor (0..1), isBrakeMolten (boolean), brakeMass (kg), brakeDiameter (m, 0.35 by default), brakeType ('vented-disc'|'carbon-ceramic-vented-disc'|'disc'|'drum'), rotorMaterial ('steel'|'aluminum'|'carbon-ceramic'), padMaterial ('basic','premium','sport','semi-race','full-race','carbon-ceramic','godmode'), brakeMeltingPoint (°C), brakeGlowElectricsName ('brakeGlow_<name>', electrics value 0..1).",
+    "  state: isBroken (boolean, broken axle), isPunctured (puncture in progress), isTireDeflated (tire deflated by beamstate), punctureLeakRate (Pa/s, 20000 by default), punctureAngle (rad), torsionReactor / torsionReactorIdx (associated torsion reactor, see powertrain).",
+    "electrics values written: avgWheelAV (rad/s, signed average of the isSpeedo wheels), wheelspeed (m/s, absolute average), virtualAirspeed (m/s), abs (0/1 blinking for the warning light), absActive, hasABS, odometer (m, cumulative), wheelThermals[wheelName] = {brakeSurfaceTemperature, brakeCoreTemperature, brakeThermalEfficiency}.",
+    "The ABS modes are 'realistic' (default, virtual air speed estimated from the wheels and the accelerometer), 'arcade' (uses electrics.airspeed, ABS active on all wheels) and 'off'. The default value comes from the 'absBehavior' setting.",
+    "The service brake reads electrics.values[wd.brakeElectricsName] (default 'brake') multiplied by defaultBrakeInputUsageCoef (1 for wheels, 0 for rotors unless useDefaultBrakeInput).",
+    "Bug/inconsistency: initThermals does `M.updateThermalsGFX = nop`, but updateGFX calls the local variable updateThermalsGFXMethod; M.updateThermalsGFX is never used. Moreover updateThermalsGFXMethod is never set back to nop when the new vehicle has no brake thermals (the old function remains if the module is reloaded without recreating the local state).",
+    "Bug/inconsistency: M.treadNodeLookup is created in initWheels but never filled nor read in this file. M.brakeSurfaceTempOverride (nil by default) allows forcing the brake surface temperature (debug tool).",
+    "Potential bug: updateWheelsGFX indexes v.data.pressureGroups[wd.pressureGroup] without testing that pressureGroups exists during spike strip detection (material 32).",
+    "Minor bug: toggleABSBehavior declares a local defaultABSBehavior that shadows the module's one; no functional effect. A 'broken' wheel keeps its fields but angularVelocity is forced to 0.",
+    "deflateTire(wheelID) indexes M.wheelRotators by cid, not by name: pass the numeric index."
+  ],
+  "fields": {
+    "wheelRotators": {
+      "type": "table<integer, table>",
+      "desc": "All wheels and rotors, keyed by cid starting at 0. See notes for the fields of a wheel."
+    },
+    "wheelRotatorIDs": {
+      "type": "table<string, integer>",
+      "desc": "Wheel/rotor name -> cid in wheelRotators."
+    },
+    "wheelRotatorCount": {
+      "type": "integer",
+      "desc": "Total number of wheels and rotors recognized by the engine. Not decremented when an axle breaks."
+    },
+    "wheels": {
+      "type": "table<integer, table>",
+      "desc": "'wheel' type wheels only, contiguous indices 0..wheelCount-1 (filled by initSecondStage)."
+    },
+    "wheelIDs": {
+      "type": "table<string, integer>",
+      "desc": "Wheel name -> wheelID for the wheels."
+    },
+    "wheelCount": {
+      "type": "integer",
+      "desc": "Number of intact wheels of type wheel (decremented when an axle breaks)."
+    },
+    "rotators": {
+      "type": "table<integer, table>",
+      "desc": "Elements of type 'rotator' (rotors without a tire such as propellers or discs), indices 0..rotatorCount-1."
+    },
+    "rotatorIDs": {
+      "type": "table<string, integer>",
+      "desc": "Rotor name -> wheelID."
+    },
+    "rotatorCount": {
+      "type": "integer",
+      "desc": "Number of intact rotors."
+    },
+    "wheelPower": {
+      "type": "number",
+      "desc": "Total power transmitted to the wheels in W (sum of propulsionTorque*angularVelocity of the intact wheels), recomputed at each updateGFX."
+    },
+    "wheelTorque": {
+      "type": "number",
+      "desc": "Total propulsion torque in N·m (sum of propulsionTorque*wheelDir), recomputed at each updateGFX."
+    },
+    "brakeSurfaceTempOverride": {
+      "type": "number|nil",
+      "desc": "If not nil, forces the surface temperature (°C) of all brakes in the thermal simulation. nil by default."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "First initialization stage: creates the Lua wheel object for each jbeam wheel (default values of the keys brakeTorque, parkingTorque, absHz, punctureLeakRate...), installs the default ABS then initializes the brake thermals. Disables updateGFX/updateWheelTorques/updateWheelVelocities if there are no wheels.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Second stage (after powertrain and controllers): splits wheelRotators into wheels and rotators, computes the left/right side of each wheel, the tire volume, the dynamic radius smoothers and the virtual air speed gains.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "initSounds": {
+      "desc": "Creates the brake squeal sounds (3D loop on node1) and flat tire sounds for each wheel. Called when the vehicle sounds are initialized.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the state of all wheels (speeds, torques, ABS, punctures, thermals) and restores the initial brake torques. Called on vehicle reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "resetSecondStage": {
+      "desc": "Resets the wheel counters, damage tracking and virtual air speed state after a reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Called each graphics frame: updates brake thermals/sounds, then for each wheel the slip, load, dynamic radius, punctures (spike strip and air leak), wheelPower/wheelTorque, and the electrics values abs, absActive and odometer.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Frame time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateWheelVelocities": {
+      "desc": "Called at each physics step: reads the angular speeds from the core, computes wheelSpeed, avgWheelAV, wheelspeed, the virtual air speed and the desired brake torques (ABS included) of each wheel.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Physics step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateWheelTorques": {
+      "desc": "Called at each physics step after the powertrain: applies the brake pressure delay and the thermal efficiency, then writes propulsionTorque, brakingTorque and engineReactionTorque into the FFI structure of each wheel (0 if the wheel is broken).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Physics step (s). Unused."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateABSCoef": {
+      "desc": "ABS regulator of a wheel (PID on the slip error). Returns the coefficient 0..1 to apply to the desired brake torque, or 0 if the brake is not applied. Only works at the wheel's absTime period; in between, returns lastABSCoef. Also limits the wheel to the coefficient of the opposite side.",
+      "params": {
+        "wd": {
+          "type": "table",
+          "desc": "Wheel object."
+        },
+        "brake": {
+          "type": "number",
+          "desc": "Brake input 0..1."
+        },
+        "invAirspeed": {
+          "type": "number",
+          "desc": "1 / air speed (s/m)."
+        },
+        "airspeed": {
+          "type": "number",
+          "desc": "Air speed (m/s): virtual in realistic, electrics.airspeed in arcade."
+        },
+        "airspeedCutOff": {
+          "type": "boolean",
+          "desc": "True if the speed exceeds 5 m/s; otherwise the ABS does not modulate (coef 1)."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "ABS coefficient between 0 and 1."
+        }
+      ],
+      "internal": false
+    },
+    "setABSBehavior": {
+      "desc": "Chooses the ABS mode and rebuilds the brake methods of each wheel (enables the virtual air speed only in realistic); updates electrics.values.hasABS.",
+      "params": {
+        "behavior": {
+          "type": "string",
+          "desc": "'realistic', 'arcade' or 'off'."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "resetABSBehavior": {
+      "desc": "Resets the ABS mode to the default value of the 'absBehavior' user setting ('realistic' if absent). Used by .Tech.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "toggleABSBehavior": {
+      "desc": "Toggles the ABS between 'off' and the default mode (never 'off' as default: falls back to 'realistic') and displays an 'ABS behavior: …' message.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "settingsChanged": {
+      "desc": "Hook called when the user settings change: rereads the 'absBehavior' setting for the default ABS mode (does not change the current mode).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setWheelBrakeUpdate": {
+      "desc": "Replaces the brake computation functions of a wheel (without ABS / with ABS) then rebuilds the active methods. Lets a controller manage the brake torque of a wheel itself.",
+      "params": {
+        "wheelName": {
+          "type": "string",
+          "desc": "Wheel name (jbeam name)."
+        },
+        "brakeUpdateMethodNoABS": {
+          "type": "function",
+          "desc": "function(wd, brake, invAirspeed, airspeed, airspeedCutOff, dt) -> desired brake torque (N·m) without ABS."
+        },
+        "brakeUpdateMethodABS": {
+          "type": "function",
+          "desc": "Same signature, version with ABS."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setWheelRotatorType": {
+      "desc": "Changes the rotatorType ('wheel' or 'rotator') of an existing wheel. The wheels/rotators tables are not rebuilt automatically.",
+      "params": {
+        "wheelID": {
+          "type": "integer",
+          "desc": "cid index in wheelRotators."
+        },
+        "rotatorType": {
+          "type": "string",
+          "desc": "'wheel' or 'rotator'."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "scaleBrakeTorque": {
+      "desc": "Scales the brake torque and parking brake torque of all wheels from their initial values (initialBrakeTorque * coef). Not cumulative. Without argument, coef = 0 (brakes off).",
+      "params": {
+        "coef": {
+          "type": "number|nil",
+          "desc": "Multiplier coefficient (0 if nil)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deflateTire": {
+      "desc": "Marks a wheel as punctured (isPunctured = true); the air leak and the final deflation then take place in updateGFX.",
+      "params": {
+        "wheelID": {
+          "type": "integer",
+          "desc": "Index (cid) in wheelRotators."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deflateAllTires": {
+      "desc": "Marks all wheels and rotors as punctured (isPunctured = true).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "beamBroke": {
+      "desc": "Hook called when a beam breaks: if it is an axle beam (axleBeams) of a wheel, the wheel is declared broken (torques and speed to 0, damage recorded, wheelCount/rotatorCount counters and speed averages updated).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Index of the broken beam."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodeCollision": {
+      "desc": "Node collision hook: stores the tread node in contact and triggers the body collision sounds (sounds.bodyCollision) when there is slip.",
+      "params": {
+        "p": {
+          "type": "table",
+          "desc": "Engine collision data (id1, slipForce, materialID, materialID2...)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "isPhysicsStepUsed": {
+      "desc": "Indicates whether the module needs to be called at each physics step (at least one wheel).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "wheelRotatorCount > 0."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

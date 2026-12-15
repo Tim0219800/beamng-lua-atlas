@@ -1,0 +1,143 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/perlinNoise.lua",
+  "module": "Node \"Perlin Noise\" (repeat_instant). Produces a coherent pseudo-random number (octave Perlin noise) as a function of an input value, for example time. Inputs: flow, value (seed/abscissa), octaves (6), amplitude (128), frequency (4), normalize (false), randomStartSeed (true, randomly offsets the abscissa at each start). Outputs: flow, value. \"Smooth\" and \"Natural\" preset buttons in the inspector; a debug graph is drawn in the node (data.debug). Implementation adapted from a gist by kymckay.",
+  "notes": [
+    "The OctavePerlin loop goes from 0 to octaves inclusive: there are octaves+1 passes.",
+    "In _executionStarted, amplitude.value is read for the graph scale; without a value the line would fail."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the graph buffer, the seed, data.debug=true and data.graphDataCount=1000.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the \"Smooth preset\" and \"Natural preset\" buttons that set frequency/amplitude/octaves.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the curve of the latest values if data.debug.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Clears the graph, sets the scale, fills the permutation table (doubled) and draws the random seed if randomStartSeed.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If flow is active, computes OctavePerlin(randomStartSeed + value, 0, 0, ...), feeds the graph and writes value and flow.",
+          "internal": true
+        },
+        "OctavePerlin": {
+          "desc": "Sums the noise over several octaves (frequency ×2 and amplitude ÷2 at each octave); divides by the sum of the amplitudes if normalize.",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number",
+              "desc": "Y coordinate."
+            },
+            "z": {
+              "type": "number",
+              "desc": "Z coordinate."
+            },
+            "octaves": {
+              "type": "integer",
+              "desc": "Number of octaves."
+            },
+            "amplitude": {
+              "type": "number",
+              "desc": "Initial amplitude."
+            },
+            "frequency": {
+              "type": "number",
+              "desc": "Initial frequency."
+            }
+          },
+          "internal": false
+        },
+        "noise": {
+          "desc": "Basic 3D Perlin noise (interpolation of the 8 corners of the unit cube).",
+          "params": {
+            "x": {
+              "type": "number",
+              "desc": "X coordinate."
+            },
+            "y": {
+              "type": "number|nil",
+              "desc": "Y coordinate (0 by default)."
+            },
+            "z": {
+              "type": "number|nil",
+              "desc": "Z coordinate (0 by default)."
+            }
+          },
+          "internal": false
+        },
+        "grad": {
+          "desc": "Pseudo-random gradient chosen according to the 4 low bits of the hash.",
+          "params": {
+            "hash": {
+              "type": "integer",
+              "desc": "Hash value."
+            },
+            "x": {
+              "type": "number",
+              "desc": "x."
+            },
+            "y": {
+              "type": "number",
+              "desc": "y."
+            },
+            "z": {
+              "type": "number",
+              "desc": "z."
+            }
+          },
+          "internal": false
+        },
+        "fade": {
+          "desc": "Smoothing curve 6t^5 - 15t^4 + 10t^3 (called without self).",
+          "params": {
+            "t": {
+              "type": "number",
+              "desc": "Value in [0,1]."
+            }
+          },
+          "internal": false
+        },
+        "lerp": {
+          "desc": "Linear interpolation a + t(b-a) (called without self).",
+          "params": {
+            "t": {
+              "type": "number",
+              "desc": "Ratio."
+            },
+            "a": {
+              "type": "number",
+              "desc": "Start."
+            },
+            "b": {
+              "type": "number",
+              "desc": "End."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

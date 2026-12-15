@@ -1,0 +1,41 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/camera/startCamPath.lua",
+  "module": "Flowgraph node \"Start Cam Path\" (once_instant). Makes the camera follow the path of a CameraPath object (.camPath.json file). Inputs: pathName (string), loop (bool). Outputs: activated (flow impulse, a single frame) and id (number) of the path. Uses the flowgraph camera module (self.mgr.modules.camera).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Nothing to initialize.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Restricts the pathName pin to the \"Camera Path Files\" file selector (.camPath.json).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Finds the path (modules.camera:findPath), starts it (startPath with loop), writes id and raises the activated impulse.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Drops activated back to false on the frame following the activation (flag activatedFlag).",
+          "internal": false
+        },
+        "drawMiddle": {
+          "desc": "Central area of the node (nothing displayed).",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

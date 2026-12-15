@@ -1,0 +1,81 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/liveEditor/veAeroDebug.lua",
+  "module": "'Vehicle Aero Debug' window of the live Vehicle Editor. Enables the `aeroDebug` vehicle extension (extensions.aeroDebug.enable()), reads getAeroData() and displays the total aerodynamic force and moment (world frame and vehicle frame), then the downforce of the front/rear axles. Lets you associate the 4 wheels (FL, FR, RL, RR) via combos; an automatic fill is attempted if the wheel names are FL/FR/RL/RR. Depends on editor_veMain.",
+  "notes": [
+    "Units: forces in N, moments in N·m, downforce percentages between axles.",
+    "aeroDebug is disabled on the vehicle side on vehicle change (old vehicle) and when the editor is deactivated.",
+    "The wheel values are sent to the vehicle via aeroDebug.setWheelNames(FL, FR, RL, RR) built by string concatenation; names containing a quote would break the command."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{'editor_veMain'}."
+    },
+    "menuEntry": {
+      "type": "string",
+      "desc": "'Aero Debug'."
+    }
+  },
+  "functions": {
+    "onUpdate": {
+      "desc": "Called every frame: enables/queries aeroDebug on the vehicle and draws the force tables and the axle configuration.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta."
+        }
+      },
+      "internal": true
+    },
+    "open": {
+      "desc": "Opens the window.",
+      "internal": false
+    },
+    "onVehicleSwitched": {
+      "desc": "Disables aeroDebug on the old vehicle and resets the aero data and the combos initialization.",
+      "params": {
+        "oldVehicle": {
+          "type": "integer",
+          "desc": "ID of the old vehicle."
+        },
+        "newVehicle": {
+          "type": "integer",
+          "desc": "ID of the new vehicle."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Called when leaving the editor: disables aeroDebug on the current vehicle.",
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Called when entering the editor (does nothing).",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Returns {windowOpen}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores the open state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    }
+  }
+}

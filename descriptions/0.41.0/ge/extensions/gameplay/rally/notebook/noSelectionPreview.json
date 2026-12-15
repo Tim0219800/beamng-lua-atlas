@@ -1,0 +1,88 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/noSelectionPreview.lua",
+  "module": "Preview of the rally note (pacenotes) editor when no note is selected. Far from the road (beyond overviewDistance), draws the whole road in a rainbow gradient with one marker per note; near the road, only draws the window around the point the camera is aimed at, with the labels of the neighboring notes. A model (points, distances, sorted note entries) is cached in pacenoteToolsState.",
+  "notes": [
+    "Cache: pacenoteToolsState._noSelectionPreviewModel (invalidated if path, snaproad or points change) and _noSelectionPreviewRaycastCache; invalidate() deletes both.",
+    "Writes pacenoteToolsState._pacenoteLabelRaycastCursorPos (aimed point) in near view.",
+    "Overview: the route is split into at most 700 segments (overviewMaxRouteSegments). Rainbow color = position along the route (0 red, 1 blue).",
+    "opts.labelMode == 'all' shows all labels; otherwise only those of the notes around the pivot (opts.nearCameraCount, default 3).",
+    "The pivot search is limited to overviewDistance * 1.25 around the camera, the last pivot and a point ahead on the ray."
+  ],
+  "functions": {
+    "invalidate": {
+      "desc": "Deletes the preview's model and ray cache; call when the notebook or the snaproad changes.",
+      "params": {
+        "pacenoteToolsState": {
+          "type": "table|nil",
+          "desc": "Tool state."
+        }
+      }
+    },
+    "draw": {
+      "desc": "Draws the no-selection preview (route and notes via pacenote:drawDebugPacenoteNoSelectionRainbow).",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Notebook (path.pacenotes.sorted)."
+        },
+        "snaproad": {
+          "type": "table",
+          "desc": "Snaproad."
+        },
+        "pacenoteToolsState": {
+          "type": "table",
+          "desc": "Tool state (serves as cache)."
+        },
+        "globalOpacity": {
+          "type": "number|nil",
+          "desc": "Global opacity (default 1)."
+        },
+        "prismWidth": {
+          "type": "number|nil",
+          "desc": "Prism width in meters (default 1.945)."
+        },
+        "drawOnTop": {
+          "type": "boolean|nil",
+          "desc": "true to draw without depth test."
+        },
+        "opts": {
+          "type": "table|nil",
+          "desc": "{overviewDistance = 650, labelMode = 'all'|other, nearCameraCount = 3}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something was drawn, false if the data is insufficient."
+        }
+      ]
+    },
+    "nearWindow": {
+      "desc": "Returns the route window near the camera used by the near view, without drawing.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Notebook."
+        },
+        "snaproad": {
+          "type": "table",
+          "desc": "Snaproad."
+        },
+        "pacenoteToolsState": {
+          "type": "table",
+          "desc": "Tool state."
+        },
+        "opts": {
+          "type": "table|nil",
+          "desc": "{overviewDistance = 650}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{startDistance, endDistance, pivotDistance, pivotPos} or nil (no notes, camera too far or missing data)."
+        }
+      ]
+    }
+  }
+}

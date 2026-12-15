@@ -1,0 +1,120 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/actuators/adaptiveTorsionBars.lua",
+  "module": "Driving Dynamics Suite actuator: variable-stiffness torsion bars (anti-roll). It groups torsion bars by name and, according to a named mode, applies multiplicative coefficients to their jbeam stiffness and damping via `obj:setTorsionbarSpringDamp`. The mode is chosen with `setParameters({torsionBarMode = \"name\"})`, typically from a `driveModes` mode of type \"controller\". Call order: `defaultOrder = 80`.",
+  "usage": "controller.getControllerSafe(\"drivingDynamics/adaptiveTorsionBars\").setParameters({torsionBarMode = \"stiff\"})",
+  "notes": [
+    "jbeam keys read by init: `torsionBarNames` (list of jbeam bar names), `modes` (header table: `name`, `springCoef`, `dampCoef`, 1 by default), `name`.",
+    "The coefficients multiply the base values of `v.data.torsionbars` (spring, damp): the change is not cumulative from one mode to the next.",
+    "No periodic update; an unknown mode name is logged as an error. `shutdown` sets isActive to false and removes update/updateGFX (nil) without restoring the base values."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "80."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "true after init."
+    },
+    "isActing": {
+      "type": "boolean",
+      "desc": "false: never modified in this file."
+    }
+  },
+  "functions": {
+    "reset": {
+      "desc": "Empty (the bars are not restored to their initial state).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Finds the torsion bars by name and reads the modes.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Empty.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "registerCMU": {
+      "desc": "Called by the CMU to give it a reference to itself.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Stores the debug mode (no other effect).",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "Debug mode state."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Stops the actuator (isActive = false).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setParameters": {
+      "desc": "Applies a stiffness mode if `parameters.torsionBarMode` is provided.",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Field: torsionBarMode (name of a mode defined in `modes`)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setConfig": {
+      "desc": "Replaces the parameter table (no effect on the modes).",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "New parameters."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the parameters.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deep copy ({isEnabled = true} by default)."
+        }
+      ],
+      "internal": false
+    },
+    "sendConfigData": {
+      "desc": "Sends the parameters to the CMU in a config debug packet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

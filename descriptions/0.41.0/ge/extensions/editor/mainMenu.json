@@ -1,0 +1,153 @@
+{
+  "path": "lua/ge/extensions/editor/mainMenu.lua",
+  "module": "Main menu bar of the World Editor: File, Edit, Camera, Object, View, Window, Help menus, plus the level title, current edit mode, notifications, status bar, scene metrics (GPU/CPU memory), and dialog boxes (About, safe mode, revert level to original, save/delete/reset layouts). It provides the other tools with the APIs editor.addWindowMenuItem (entry in the Window menu), editor.showNotification, editor.setStatusBar/hideStatusBar and editor.rebuildCollision.",
+  "usage": "editor.addWindowMenuItem(\"My tool\", function() editor.showWindow(\"myTool\") end, {groupMenuName = 'Debug'})\neditor.showNotification(\"Saved\")",
+  "notes": [
+    "In addWindowMenuItem, if `info` is provided but without groupMenuName (e.g. only experimental or gameplay), the item is added to no list: it therefore does not appear in the menu (probable game bug). Without `info`, the entry is added normally.",
+    "The Window menu remembers the recently opened tools (preference ui.general.recentWindowMenuCount, 5 by default), saved in the editor state (windowMenuRecentTools).",
+    "The File menu has no \"Save Level As\" (commented out in the code).",
+    "The \"revert to original\" button only appears for an official level or one from a mod unpacked in /mods/unpacked; it deletes the level folder then reopens the level (changes are lost).",
+    "In headless mode, only the onEditorHeadlessMainMenuBar hook is emitted, with no menu bar."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{\"editor_layoutManager\"}."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: clears the menu lists, creates the notification queue (maxNotificationCount 100) and installs editor.addWindowMenuItem, showNotification, setStatusBar, hideStatusBar, rebuildCollision.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Called when the editor is activated: applies the gizmos preferences gizmos.general.drawGizmoPlane and highlightSelectedMeshes.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Registers the dialog windows, opens the safe mode window if needed and determines whether the \"revert level to original\" button should be offered.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorGuiMainMenu": {
+      "desc": "Draws the main menu bar and the dialogs every frame. Emits onEditorMainMenuBar (or onEditorHeadlessMainMenuBar in headless).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorPreferenceValueChanged": {
+      "desc": "Reacts to the preferences ui.general.sceneMetric, gizmos.visualization.visTypes and ui.general.recentWindowMenuCount.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "internal": true
+    },
+    "onEditorSaveState": {
+      "desc": "Adds the recent tools list to the saved state (state.windowMenuRecentTools).",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Editor state to complete."
+        }
+      },
+      "internal": true
+    },
+    "onEditorLoadState": {
+      "desc": "Restores the recent tools list from the state (non-empty strings only).",
+      "params": {
+        "state": {
+          "type": "table|nil",
+          "desc": "Editor state."
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the global `editor` table by this module.",
+      "functions": {
+        "addWindowMenuItem": {
+          "desc": "Adds an entry to the editor's Window menu. The defaultToolWindow entries (Inspector, Scene Tree...) are at the top of the menu, separated from the others; entries are sorted by text. Calls the hook onEditorToolWindowOpened(itemText, \"windowMenu\") on click.",
+          "params": {
+            "itemText": {
+              "type": "string",
+              "desc": "Entry text."
+            },
+            "actionFunc": {
+              "type": "function",
+              "desc": "Callback called on click."
+            },
+            "info": {
+              "type": "table|nil",
+              "desc": "Options: groupMenuName (submenu), experimental, gameplay (visible in the reduced editor's Window menu)."
+            },
+            "defaultToolWindow": {
+              "type": "boolean|nil",
+              "desc": "true for a window open by default, placed at the top of the menu."
+            }
+          }
+        },
+        "showNotification": {
+          "desc": "Adds a notification to the queue; it replaces the one from the same group if it exists.",
+          "params": {
+            "text": {
+              "type": "string",
+              "desc": "Text."
+            },
+            "icon": {
+              "type": "any",
+              "desc": "Icon (editor.icons.*); editor.icons.info by default."
+            },
+            "group": {
+              "type": "string|nil",
+              "desc": "Group name."
+            },
+            "duration": {
+              "type": "number|nil",
+              "desc": "Display duration in seconds (default value otherwise)."
+            },
+            "doBeep": {
+              "type": "boolean|nil",
+              "desc": "Emits a beep."
+            }
+          }
+        },
+        "setStatusBar": {
+          "desc": "Sets the status bar text and an optional ImGui callback (the bar is only visible if the text is non-empty).",
+          "params": {
+            "text": {
+              "type": "string",
+              "desc": "Text displayed."
+            },
+            "uiCallback": {
+              "type": "function|nil",
+              "desc": "Draws additional ImGui elements; use SameLine between them."
+            }
+          }
+        },
+        "hideStatusBar": {
+          "desc": "Hides the status bar. Call it when the operation is finished.",
+          "params": {}
+        },
+        "rebuildCollision": {
+          "desc": "Rebuilds the static collision (be:reloadCollision, then clears the flag) if needed or forced, and shows a notification.",
+          "params": {
+            "force": {
+              "type": "boolean|nil",
+              "desc": "true to rebuild even if Engine.getNeedCollisionRebuild() is false."
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/fileSites.lua",
+  "module": "Flowgraph node \"File Sites\" (category once_p_duration, tags scenario). Loads a .sites.json file via gameplay_sites_sitesManager.loadSites and finalizes it. Input pin: file; output pin: sitesData (table of type sitesData) to connect to the Sites nodes (location, zone, parking spot...). The editor offers to open the Sites Editor and to hardcode the currently opened file. On failure, node error \"Failed to find sites file\".",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Called when the flowgraph project execution stops; releases the internal state.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "onNodeReset": {
+          "desc": "Forgets the loaded sites to force a new load.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Called after the node's pins are created; used to adjust the pins (value templates, file filters, dynamic keys).",
+          "internal": true
+        },
+        "work": {
+          "desc": "On the first call, resolves the path (with or without .sites.json extension), loads and finalizes the sites, then publishes the table on sitesData. Subsequent calls do nothing as long as self.sites is set.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

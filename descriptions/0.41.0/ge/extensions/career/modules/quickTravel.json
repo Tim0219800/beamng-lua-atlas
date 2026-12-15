@@ -1,0 +1,86 @@
+{
+  "path": "lua/ge/extensions/career/modules/quickTravel.lua",
+  "module": "Paid quick travel in career: computes a price based on the road distance between the player and a destination, then teleports the player (in walking mode) and debits them. Used to reach a garage.",
+  "notes": [
+    "Rate: free under 300 m; otherwise 5 + distance(m) * 0.004 (rounded to the cent).",
+    "The distance comes from a route planner (gameplay/route/route) from the player vehicle's position.",
+    "Traveling with the vehicle is not implemented (TODO in the code): without useWalkingMode, only the payment is made, without teleportation.",
+    "getPriceForQuickTravel returns two values: price and distance."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_career."
+    }
+  },
+  "functions": {
+    "getPriceForQuickTravel": {
+      "desc": "Computes the price and road distance to pos.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Destination."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Price in money."
+        },
+        {
+          "type": "number",
+          "desc": "Road distance in meters."
+        }
+      ],
+      "internal": false
+    },
+    "quickTravelToPos": {
+      "desc": "If the player can pay, enables walking mode, safely teleports the vehicle to pos and orients the player toward pos, then debits the price (tags quickTravel, buying).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Destination."
+        },
+        "useWalkingMode": {
+          "type": "boolean|nil",
+          "desc": "If true, performs the teleport in walking mode."
+        },
+        "reasonString": {
+          "type": "string|nil",
+          "desc": "Translation key of the label, ui.career.attributeLog.quickTravelPaid by default."
+        }
+      },
+      "internal": false
+    },
+    "quickTravelToGarage": {
+      "desc": "Quick travel to the garage's first parking spot (in walking mode, label quickTravelGarageTaxi).",
+      "params": {
+        "garagePoi": {
+          "type": "table",
+          "desc": "Garage POI (id field)."
+        }
+      },
+      "internal": false
+    },
+    "getPriceForQuickTravelToGarage": {
+      "desc": "Travel price to the garage position given by freeroam_facilities.getGaragePosRot.",
+      "params": {
+        "garage": {
+          "type": "table",
+          "desc": "Garage."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Price."
+        },
+        {
+          "type": "number",
+          "desc": "Distance in meters."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

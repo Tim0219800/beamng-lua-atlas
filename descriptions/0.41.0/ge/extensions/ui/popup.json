@@ -1,0 +1,247 @@
+{
+  "path": "lua/ge/extensions/ui/popup.lua",
+  "module": "GE extension that opens the UI tutorial popups (UI hook OpenTutorialPopup). A popup is described by a content folder (by default /gameplay/tutorials/pages/<id>/) containing content.json (title, text, image, rows, Vue component) or content.html. The module reads these files, translates the texts and sends the list of entries to the UI. It also offers predefined popups (driving assists, challenge selection, contract, drag).",
+  "usage": "ui_popup.openPopupById('v2/dragStripTimeslipIntro')\nui_popup.openPopupsByIds({'dragTreeStages','dragTreeCountdown'}, {root='/gameplay/tutorials/pages/v2/'})\nui_popup.closeTutorialPopup()",
+  "notes": [
+    "In openDragTimeslipTutorialPopup, the variable `slip` is never defined (nil global): entry.slip stays nil. Also, if the content 'v2/dragStripTimeslipIntro' is not found, entry is nil and the list {entry} is empty.",
+    "For a content.json whose vueComponent is DragTimeslipTutorialPopup, entry.slip comes from options.slip or from gameplay_drag_dragBridge.createTimeslipData(). For ApmOnboardingPopup, entry.startingMoney (default 0) and entry.endMoney (default 10000) come from the options.",
+    "If content.json exists, content.html is ignored. Relative images are resolved relative to the popup folder; a path starting with '/' is kept as is.",
+    "The option options.context allows translating title/text via core_locales.contextTranslate; the rows texts always use _tr."
+  ],
+  "functions": {
+    "resolveAssetPath": {
+      "desc": "Builds a resource path: returns assetPath as is if it starts with '/', otherwise basePath concatenated with assetPath.",
+      "params": {
+        "basePath": {
+          "type": "string",
+          "desc": "Base folder (with trailing '/')."
+        },
+        "assetPath": {
+          "type": "string|nil",
+          "desc": "Relative or absolute path."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "nil if assetPath is nil or empty."
+        }
+      ],
+      "internal": false
+    },
+    "readPopupEntryById": {
+      "desc": "Reads a popup's content: content.json (priority) or content.html, and returns an entry {id, type='info', isPopup=true, title, text, image, aspectRatio, vueComponent, topics, rows...} or {id, content, ...} for HTML.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Popup identifier (subfolder of the root)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "root (default '/gameplay/tutorials/pages/'), context (translation context), slip, startingMoney/startMoney, endMoney/money."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The entry, or nil if neither file exists."
+        }
+      ],
+      "internal": false
+    },
+    "openPopupEntries": {
+      "desc": "Sends already built entries to the UI via guihooks.trigger('OpenTutorialPopup', {popups = entries}).",
+      "params": {
+        "entries": {
+          "type": "table[]|nil",
+          "desc": "List of popup entries."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the list is empty or nil, otherwise true."
+        }
+      ],
+      "internal": false
+    },
+    "openPopupById": {
+      "desc": "Reads then opens a single popup.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Popup identifier."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "See readPopupEntryById."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the content is not found."
+        }
+      ],
+      "internal": false
+    },
+    "openPopupsByIds": {
+      "desc": "Reads several popups (skipping those not found) and opens them together, in the given order.",
+      "params": {
+        "ids": {
+          "type": "string[]",
+          "desc": "Popup identifiers."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "See readPopupEntryById."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if ids is empty/invalid or if no content was found."
+        }
+      ],
+      "internal": false
+    },
+    "closeTutorialPopup": {
+      "desc": "Closes the displayed tutorial popup (UI hook CloseTutorialPopup).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always true."
+        }
+      ],
+      "internal": false
+    },
+    "collectPopupIdsFromRoot": {
+      "desc": "Recursively scans a root and returns the names of subfolders containing content.json or content.html, sorted alphabetically.",
+      "params": {
+        "root": {
+          "type": "string|nil",
+          "desc": "Root folder (default '/gameplay/tutorials/pages/v2/'); a trailing '/' is added if absent."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Sorted list of identifiers."
+        },
+        {
+          "type": "string",
+          "desc": "The normalized root."
+        }
+      ],
+      "internal": false
+    },
+    "openAllPopupsFromRoot": {
+      "desc": "Opens all popups found under a root (useful to preview everything).",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "options.root for the root; the other options are passed to openPopupsByIds."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no popup found."
+        }
+      ],
+      "internal": false
+    },
+    "openDrivingAssistsPopup": {
+      "desc": "Opens the \"driving assists\" popup (Vue component GearboxSelect, id 'drivingAssists').",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true."
+        }
+      ],
+      "internal": false
+    },
+    "openOptionalChallengeSelectionPopup": {
+      "desc": "Opens the optional challenge selection popup (Vue component OptionalChallengeSelect).",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true."
+        }
+      ],
+      "internal": false
+    },
+    "openDragTimeslipTutorialPopup": {
+      "desc": "Opens the drag timeslip intro ('v2/dragStripTimeslipIntro') optionally followed by other popups. See the note on the slip variable bug.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "Passed to openPopupEntries."
+        },
+        "additionalIds": {
+          "type": "string[]|nil",
+          "desc": "Popup identifiers to append."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of openPopupEntries."
+        }
+      ],
+      "internal": false
+    },
+    "openContractSignPopup": {
+      "desc": "Opens the contract signing popup (Vue component ContractSign), with configurable title, text, player name, amount and image, then any additional popups.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "id, title, text, contractTitle, contractText, userName, money (default 10000), image, root; default texts from the ui.career.tutorial.popup.contractSign.* keys."
+        },
+        "additionalIds": {
+          "type": "string[]|nil",
+          "desc": "Popups to append."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of openPopupEntries."
+        }
+      ],
+      "internal": false
+    },
+    "showDragTreeStagesPopup": {
+      "desc": "Opens in series the popups dragStripStageCar, dragTreeStages, dragTreeCountdown and dragStripTimeslipIntro.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "options.root (default '/gameplay/tutorials/pages/v2/')."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of openPopupsByIds."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

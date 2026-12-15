@@ -1,0 +1,1986 @@
+{
+  "path": "lua/ge/extensions/editor/api/gui.lua",
+  "module": "Core of the level editor's ImGui interface: management of tool windows (registration, show/hide, groups, modals, saving/loading the layout state), the presentation loop (`presentGui`: main dockspace then onEditorGui* hooks), the icon atlas (`editor.icons`) and a large number of `editor.ui*` wrappers around ImGui widgets (drag, input, slider, color) that additionally fill an `editEnded` BoolPtr when editing ends. An editor tool modder uses it to declare their windows (`editor.registerWindow`, `editor.beginWindow`/`endWindow`) and draw their widgets. `initialize` installs everything on the `editor` object.",
+  "usage": "-- onEditorInitialized\neditor.registerWindow(\"myToolWindow\", imgui.ImVec2(300, 200))\n-- onEditorGui\nif editor.beginWindow(\"myToolWindow\", \"My Tool\") then\n  -- widgets...\nend\neditor.endWindow()",
+  "notes": [
+    "The whole API is exposed as editor.xxx (installed by initialize); the editEnded parameters are optional imgui.BoolPtr.",
+    "endWindow/endModalWindow must always be called, even if beginWindow returned false.",
+    "Modal windows are saved as invisible; they only reappear with openModalWindow.",
+    "The comment of showWindow says \"sets the visible boolean to false\" while the function sets visibility to true (or to `show`).",
+    "uiIconImageButton without a label generates an automatic per-frame id; pass an explicit `id` if the number/order of buttons changes.",
+    "The getTemp* helpers share one buffer per type: do not keep the pointer beyond the widget call.",
+    "Emitted hooks: onEditorGui(dtReal, dtSim, dtRaw), onEditorGuiMainMenu, onEditorGuiToolBar, onEditorGuiStatusBar, onEditorToolWindowShow/Hide/GotFocus/LostFocus(windowName), onEditorSaveWindowsState, onEditorLoadWindowsState, onEditorSaveGuiInstancerState, onEditorLoadGuiInstancerState, onWindowResized(ImVec2)."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Remembers the editor, initializes the state and installs all the functions below on `editor`.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "`editor` object"
+        }
+      },
+      "internal": true
+    },
+    "presentGui": {
+      "desc": "Presents the whole editor interface: resyncs editor.keyModifiers from ImGui, creates the main dockspace, then emits onEditorGuiMainMenu, onEditorGuiToolBar, onEditorGui(dtReal, dtSim, dtRaw), onEditorGuiStatusBar and checks for resizing. Called every frame by the editor.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "real time delta (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "simulation time delta (s)"
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "raw time delta (s)"
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to `editor` by initialize.",
+      "functions": {
+        "uiDragFloat": {
+          "desc": "Wrapper of imgui.DragFloat (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragFloat2": {
+          "desc": "Wrapper of imgui.DragFloat2 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragFloat3": {
+          "desc": "Wrapper of imgui.DragFloat3 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragFloat4": {
+          "desc": "Wrapper of imgui.DragFloat4 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragFloatRange2": {
+          "desc": "Wrapper of imgui.DragFloatRange2 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragInt": {
+          "desc": "Wrapper of imgui.DragInt (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragInt2": {
+          "desc": "Wrapper of imgui.DragInt2 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragInt3": {
+          "desc": "Wrapper of imgui.DragInt3 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragInt4": {
+          "desc": "Wrapper of imgui.DragInt4 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragIntRange2": {
+          "desc": "Wrapper of imgui.DragIntRange2 (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragScalar": {
+          "desc": "Wrapper of imgui.DragScalar (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiDragScalarN": {
+          "desc": "Wrapper of imgui.DragScalarN (drag to modify) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat": {
+          "desc": "Wrapper of imgui.InputFloat (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat2": {
+          "desc": "Wrapper of imgui.InputFloat2 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat3": {
+          "desc": "Wrapper of imgui.InputFloat3 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat4": {
+          "desc": "Wrapper of imgui.InputFloat4 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputInt": {
+          "desc": "Wrapper of imgui.InputInt (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputInt2": {
+          "desc": "Wrapper of imgui.InputInt2 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputInt3": {
+          "desc": "Wrapper of imgui.InputInt3 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputInt4": {
+          "desc": "Wrapper of imgui.InputInt4 (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputDouble": {
+          "desc": "Wrapper of imgui.InputDouble (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputScalar": {
+          "desc": "Wrapper of imgui.InputScalar (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputScalarN": {
+          "desc": "Wrapper of imgui.InputScalarN (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputText": {
+          "desc": "Wrapper of imgui.InputText (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputTextMultiline": {
+          "desc": "Wrapper of imgui.InputTextMultiline (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputTextMultilineReadOnly": {
+          "desc": "Wrapper of imgui.InputTextMultilineReadOnly (keyboard input) that additionally fills editEnded. Same parameters as ImGui; returns true if the value changed.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloatEx": {
+          "desc": "Variant of uiInputFloat with step/step_fast handled by the editor; fills editEnded.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat2Ex": {
+          "desc": "Variant of uiInputFloat2 with step/step_fast handled by the editor; fills editEnded.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat3Ex": {
+          "desc": "Variant of uiInputFloat3 with step/step_fast handled by the editor; fills editEnded.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFloat4Ex": {
+          "desc": "Variant of uiInputFloat4 with step/step_fast handled by the editor; fills editEnded.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderFloat": {
+          "desc": "Wrapper of imgui.SliderFloat (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderFloat2": {
+          "desc": "Wrapper of imgui.SliderFloat2 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderFloat3": {
+          "desc": "Wrapper of imgui.SliderFloat3 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderFloat4": {
+          "desc": "Wrapper of imgui.SliderFloat4 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderAngle": {
+          "desc": "Wrapper of imgui.SliderAngle (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderInt": {
+          "desc": "Wrapper of imgui.SliderInt (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderInt2": {
+          "desc": "Wrapper of imgui.SliderInt2 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderInt3": {
+          "desc": "Wrapper of imgui.SliderInt3 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderInt4": {
+          "desc": "Wrapper of imgui.SliderInt4 (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderScalar": {
+          "desc": "Wrapper of imgui.SliderScalar (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiSliderScalarN": {
+          "desc": "Wrapper of imgui.SliderScalarN (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiVSliderFloat": {
+          "desc": "Wrapper of imgui.VSliderFloat (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiVSliderInt": {
+          "desc": "Wrapper of imgui.VSliderInt (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiVSliderScalar": {
+          "desc": "Wrapper of imgui.VSliderScalar (slider) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "widget label / ImGui id"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiColorEdit3": {
+          "desc": "Wrapper of imgui.ColorEdit3 (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiColorEdit4": {
+          "desc": "Wrapper of imgui.ColorEdit4 (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiColorEdit8": {
+          "desc": "Wrapper of imgui.ColorEdit8 (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiColorPicker3": {
+          "desc": "Wrapper of imgui.ColorPicker3 (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiColorPicker4": {
+          "desc": "Wrapper of imgui.ColorPicker4 (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiColorButton": {
+          "desc": "Wrapper of imgui.ColorButton (color) that additionally fills editEnded. Same parameters as ImGui.",
+          "params": {
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified / clicked"
+            }
+          ]
+        },
+        "uiPlotLines1": {
+          "desc": "Wrapper of imgui.PlotLines1: float curve; default values offset 0, scale FLT_MAX, stride sizeof(float); auto_resize fits the size to the window.",
+          "params": {
+            "string_label": {
+              "type": "string",
+              "desc": "label"
+            },
+            "float_values": {
+              "type": "cdata",
+              "desc": "array of floats"
+            },
+            "int_values_count": {
+              "type": "integer",
+              "desc": "number of values"
+            },
+            "auto_resize": {
+              "type": "boolean|nil",
+              "desc": "fill the window if graph_size is nil"
+            }
+          }
+        },
+        "IsItemDoubleClicked": {
+          "desc": "True if the last item is hovered and double-clicked.",
+          "params": {
+            "int_mouse_button": {
+              "type": "integer|nil",
+              "desc": "button (0 by default)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result"
+            }
+          ]
+        },
+        "IsItemClicked": {
+          "desc": "True if the last item is hovered and the button was just clicked.",
+          "params": {
+            "int_mouse_button": {
+              "type": "integer|nil",
+              "desc": "button (0 by default)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result"
+            }
+          ]
+        },
+        "uiInputSearch": {
+          "desc": "Search field (magnifier icon + text + clear button) of fixed width. Returns true if the text changed or was cleared.",
+          "params": {
+            "label": {
+              "type": "string|nil",
+              "desc": "tooltip"
+            },
+            "text": {
+              "type": "cdata",
+              "desc": "ImGui ArrayChar buffer"
+            },
+            "width": {
+              "type": "number",
+              "desc": "width in pixels"
+            },
+            "extra_flags": {
+              "type": "integer|nil",
+              "desc": "InputText flags"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputSearchTextFilter": {
+          "desc": "Like uiInputSearch but edits an ImGuiTextFilter and rebuilds it (ImGuiTextFilter_Build) on each change.",
+          "params": {
+            "label": {
+              "type": "string|nil",
+              "desc": "tooltip"
+            },
+            "txtfilter": {
+              "type": "cdata",
+              "desc": "ImGuiTextFilter"
+            },
+            "width": {
+              "type": "number",
+              "desc": "width"
+            },
+            "extra_flags": {
+              "type": "integer|nil",
+              "desc": "flags"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if modified this frame"
+            }
+          ]
+        },
+        "uiInputFile": {
+          "desc": "File path field with a '...' button opening editor_fileDialog.openFile; writes the chosen path into buf.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "label (also the dialog context key)"
+            },
+            "buf": {
+              "type": "cdata",
+              "desc": "ArrayChar buffer of the path"
+            },
+            "width": {
+              "type": "number|nil",
+              "desc": "field width"
+            },
+            "dir": {
+              "type": "string|nil",
+              "desc": "initial folder (default: folder of the current path)"
+            },
+            "extFilter": {
+              "type": "table|string|nil",
+              "desc": "dialog extension filter"
+            },
+            "flags": {
+              "type": "integer|nil",
+              "desc": "InputText flags"
+            },
+            "editEnded": {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "if provided, receives true when editing has just ended (IsItemDeactivatedAfterEdit)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the text or file changed"
+            }
+          ]
+        },
+        "uiRenderAlternateRows": {
+          "desc": "Draws alternating-color background rows in the current window/child (technique from ocornut/imgui#2668). Must be wrapped in Begin/BeginChild ... End/EndChild.",
+          "params": {
+            "lineHeight": {
+              "type": "number",
+              "desc": "row height"
+            },
+            "mOddColor": {
+              "type": "ImVec4|nil",
+              "desc": "color of odd rows"
+            },
+            "mEvenColor": {
+              "type": "ImVec4|nil",
+              "desc": "color of even rows"
+            }
+          }
+        },
+        "setKeyModifier": {
+          "desc": "Records the state of a modifier key in editor.keyModifiers (called by the editor's action map). Note: presentGui resyncs ctrl/shift/alt every frame from ImGui.",
+          "params": {
+            "mod": {
+              "type": "string",
+              "desc": "modifier (e.g. ctrl, shift, alt)"
+            },
+            "pressed": {
+              "type": "boolean",
+              "desc": "pressed or not"
+            }
+          },
+          "internal": true
+        },
+        "uiTextUnformattedRightAlign": {
+          "desc": "Displays text right-aligned in the available area.",
+          "params": {
+            "string_label": {
+              "type": "string",
+              "desc": "text"
+            },
+            "bool_sameLine": {
+              "type": "boolean|nil",
+              "desc": "true = on the same line"
+            },
+            "offset": {
+              "type": "number|nil",
+              "desc": "offset in pixels"
+            }
+          }
+        },
+        "uiTextColoredWithFont": {
+          "desc": "Displays text (colored if color is not nil) with a named ImGui font.",
+          "params": {
+            "color": {
+              "type": "ImVec4|nil",
+              "desc": "color"
+            },
+            "text": {
+              "type": "string",
+              "desc": "text"
+            },
+            "fontName": {
+              "type": "string",
+              "desc": "font name (see getFontList)"
+            }
+          }
+        },
+        "uiButtonRightAlign": {
+          "desc": "Right-aligned button in the available area.",
+          "params": {
+            "string_label": {
+              "type": "string",
+              "desc": "label"
+            },
+            "ImVec2_size": {
+              "type": "ImVec2|nil",
+              "desc": "size"
+            },
+            "bool_sameLine": {
+              "type": "boolean|nil",
+              "desc": "same line"
+            },
+            "id": {
+              "type": "string|nil",
+              "desc": "ImGui id suffix"
+            },
+            "offset": {
+              "type": "number|nil",
+              "desc": "offset"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if clicked"
+            }
+          ]
+        },
+        "uiIconImage": {
+          "desc": "Draws an icon from the editor atlas (32x32 size by default, multiplied by imgui.uiscale).",
+          "params": {
+            "icon": {
+              "type": "table",
+              "desc": "entry of editor.icons"
+            },
+            "size": {
+              "type": "ImVec2|nil",
+              "desc": "size"
+            },
+            "col": {
+              "type": "ImVec4|nil",
+              "desc": "tint"
+            },
+            "borderCol": {
+              "type": "ImVec4|nil",
+              "desc": "border"
+            },
+            "label": {
+              "type": "string|nil",
+              "desc": "text on the right"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if the image returned a click"
+            }
+          ]
+        },
+        "uiIconImageButton": {
+          "desc": "Icon button (with or without a label). Without a provided id, an automatic per-frame id is generated. onRelease = click detected on release.",
+          "params": {
+            "icon": {
+              "type": "table",
+              "desc": "entry of editor.icons"
+            },
+            "size": {
+              "type": "ImVec2|nil",
+              "desc": "size (default editor.getDefaultIconButtonSize)"
+            },
+            "col": {
+              "type": "ImVec4|nil",
+              "desc": "tint"
+            },
+            "label": {
+              "type": "string|nil",
+              "desc": "text"
+            },
+            "backgroundCol": {
+              "type": "ImVec4|nil",
+              "desc": "background"
+            },
+            "id": {
+              "type": "string|nil",
+              "desc": "ImGui id"
+            },
+            "textColor": {
+              "type": "ImVec4|nil",
+              "desc": "text color"
+            },
+            "textBG": {
+              "type": "ImU32|nil",
+              "desc": "text background"
+            },
+            "onRelease": {
+              "type": "boolean|nil",
+              "desc": "click on release"
+            },
+            "highlightText": {
+              "type": "string|nil",
+              "desc": "substring to highlight"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if clicked"
+            }
+          ]
+        },
+        "uiHighlightedText": {
+          "desc": "Displays text, highlighting in yellow several occurrences (case-insensitive, about ten at most) of highlightText.",
+          "params": {
+            "text": {
+              "type": "string",
+              "desc": "text"
+            },
+            "highlightText": {
+              "type": "string|nil",
+              "desc": "substring"
+            },
+            "textColor": {
+              "type": "ImVec4|nil",
+              "desc": "color"
+            }
+          }
+        },
+        "uiHelpButton": {
+          "desc": "Help button: opens https://documentation.beamng.com/<relativeUrl> in the browser (index by default).",
+          "params": {
+            "topicName": {
+              "type": "string",
+              "desc": "topic (button id and tooltip)"
+            },
+            "relativeUrl": {
+              "type": "string|nil",
+              "desc": "relative path"
+            },
+            "size": {
+              "type": "ImVec2|nil",
+              "desc": "size"
+            }
+          }
+        },
+        "uiVertSeparator": {
+          "desc": "Draws a vertical separator on the current line.",
+          "params": {
+            "float_height": {
+              "type": "number|nil",
+              "desc": "height (font size by default)"
+            },
+            "vec2_offset": {
+              "type": "ImVec2|nil",
+              "desc": "offset"
+            },
+            "width": {
+              "type": "number|nil",
+              "desc": "thickness (1)"
+            }
+          }
+        },
+        "getFontList": {
+          "desc": "Lists the available ImGui fonts.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "list of {name}"
+            }
+          ]
+        },
+        "texObj": {
+          "desc": "Loads a texture and returns its information; nil if loading fails.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "image path"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{file, path, tex, texId (legacy, do not use), size, format}"
+            }
+          ]
+        },
+        "getDefaultIconButtonSize": {
+          "desc": "Returns the default size of icon buttons.",
+          "returns": [
+            {
+              "type": "ImVec2",
+              "desc": "size"
+            }
+          ]
+        },
+        "setDefaultIconButtonSize": {
+          "desc": "Sets the default (square) size of icon buttons.",
+          "params": {
+            "size": {
+              "type": "number",
+              "desc": "side in pixels"
+            }
+          }
+        },
+        "createIconAtlas": {
+          "desc": "Loads the editor icon atlas (JSON + image) and fills editor.icons, editor.atlasWidth, editor.atlasHeight. Logs duplicate icons.",
+          "internal": true
+        },
+        "showVizHelperWindow": {
+          "desc": "Opens the visibility help window (editor_vizHelper) if the extension is loaded."
+        },
+        "drawBrush": {
+          "desc": "Draws a brush ('ellipse' type or box) on the ground around pos, stuck to the terrain (terrainBlock) or to static geometry by raycast.",
+          "params": {
+            "brushType": {
+              "type": "string",
+              "desc": "'ellipse' or other (box)"
+            },
+            "pos": {
+              "type": "vec3",
+              "desc": "center (nothing is done if nil)"
+            },
+            "radius": {
+              "type": "number",
+              "desc": "radius (nothing if nil)"
+            },
+            "numberOfSegments": {
+              "type": "integer|nil",
+              "desc": "segments (128)"
+            },
+            "color": {
+              "type": "ColorF|nil",
+              "desc": "color (white)"
+            },
+            "terrainBlock": {
+              "type": "userdata|nil",
+              "desc": "TerrainBlock for the height"
+            },
+            "brushRatio": {
+              "type": "number|nil",
+              "desc": "aspect ratio (1)"
+            },
+            "brushRotation": {
+              "type": "number|nil",
+              "desc": "rotation in degrees (0)"
+            },
+            "onlyTerrain": {
+              "type": "boolean|nil",
+              "desc": "follow only the terrain"
+            }
+          }
+        },
+        "checkWindowResize": {
+          "desc": "Detects a change in the main window size and emits the onWindowResized(ImVec2 DisplaySize) hook.",
+          "internal": true
+        },
+        "isViewportHovered": {
+          "desc": "True if the mouse is over the game's 3D view only (no ImGui item or window hovered).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result"
+            }
+          ]
+        },
+        "isViewportFocused": {
+          "desc": "True if no ImGui item is active.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result"
+            }
+          ]
+        },
+        "getSceneViewportRightEdge": {
+          "desc": "Returns the X coordinate of the right edge of the 3D view at the given screen height, taking right-docked windows into account.",
+          "params": {
+            "screenY": {
+              "type": "number",
+              "desc": "screen y coordinate"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "x coordinate of the right edge"
+            }
+          ]
+        },
+        "screenToClient": {
+          "desc": "Converts a screen point to a client point via the Canvas (identity if ImGui viewports are disabled).",
+          "params": {
+            "pt2i": {
+              "type": "Point2I",
+              "desc": "screen point"
+            }
+          },
+          "returns": [
+            {
+              "type": "Point2I",
+              "desc": "client point"
+            }
+          ]
+        },
+        "registerWindow": {
+          "desc": "Registers a tool window (to be called in onEditorInitialized). Keeps the previous visibility if it already exists.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "unique name"
+            },
+            "defaultSize": {
+              "type": "ImVec2|nil",
+              "desc": "initial size"
+            },
+            "defaultPos": {
+              "type": "ImVec2|nil",
+              "desc": "initial position"
+            },
+            "defaultVisibleBoolean": {
+              "type": "boolean|nil",
+              "desc": "initial visibility"
+            },
+            "modal": {
+              "type": "boolean|nil",
+              "desc": "modal window"
+            },
+            "centered": {
+              "type": "boolean|nil",
+              "desc": "centered"
+            },
+            "groupName": {
+              "type": "string|nil",
+              "desc": "group (open/close as a block)"
+            },
+            "toolName": {
+              "type": "string|nil",
+              "desc": "owning tool"
+            }
+          }
+        },
+        "registerModalWindow": {
+          "desc": "Registers a modal window (shortcut for registerWindow with modal = true).",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            },
+            "defaultSize": {
+              "type": "ImVec2|nil",
+              "desc": "size"
+            },
+            "defaultPos": {
+              "type": "ImVec2|nil",
+              "desc": "position"
+            },
+            "centered": {
+              "type": "boolean|nil",
+              "desc": "centered"
+            },
+            "toolName": {
+              "type": "string|nil",
+              "desc": "tool"
+            }
+          }
+        },
+        "unregisterWindow": {
+          "desc": "Unregisters a window so that it is no longer in the saved state. To be called right after imgui.Begin if the window is no longer visible; to simply hide it, use hideWindow.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "isWindowRegistered": {
+          "desc": "True if the window is registered.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "result"
+            }
+          ]
+        },
+        "isWindowVisible": {
+          "desc": "True if the window is registered and visible; also triggers the Show/Hide hooks if the visibility changed (e.g. closed with the cross).",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "visible"
+            }
+          ]
+        },
+        "getWindowVisibleBoolPtr": {
+          "desc": "Returns the window's visibility imgui.BoolPtr (used by imgui.Begin), or nil.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          },
+          "returns": [
+            {
+              "type": "imgui.BoolPtr|nil",
+              "desc": "pointer"
+            }
+          ]
+        },
+        "hideWindow": {
+          "desc": "Hides the window and emits onEditorToolWindowLostFocus then onEditorToolWindowHide.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "hideAllWindows": {
+          "desc": "Hides all visible registered windows (emits the hooks)."
+        },
+        "showWindow": {
+          "desc": "Shows (or hides if show == false) the window and emits onEditorToolWindowShow / onEditorToolWindowHide.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            },
+            "show": {
+              "type": "boolean|nil",
+              "desc": "false to hide; nil = show"
+            }
+          }
+        },
+        "setWindowVisibility": {
+          "desc": "Alias of showWindow(windowName, visible).",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            },
+            "visible": {
+              "type": "boolean",
+              "desc": "visibility"
+            }
+          }
+        },
+        "setWindowGroupVisibility": {
+          "desc": "Shows or hides all the windows of a group.",
+          "params": {
+            "groupName": {
+              "type": "string",
+              "desc": "group"
+            },
+            "visible": {
+              "type": "boolean",
+              "desc": "visibility"
+            }
+          }
+        },
+        "setWindowGroup": {
+          "desc": "Changes the group of a registered window.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            },
+            "groupName": {
+              "type": "string",
+              "desc": "group"
+            }
+          }
+        },
+        "setupWindow": {
+          "desc": "Applies default size and position (Cond_FirstUseEver, or centering); to be called before imgui.Begin. Can force expansion according to the ui.general.forceExpandWindowOnFirstShow preference.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "checkWindowFocus": {
+          "desc": "Detects the gain/loss of focus of the current ImGui window and emits onEditorToolWindowGotFocus / onEditorToolWindowLostFocus.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "beginWindow": {
+          "desc": "Equivalent of imgui.Begin for a registered window (title##name). Returns false if not registered (warning) or invisible. Always to be paired with editor.endWindow().",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "registered name"
+            },
+            "title": {
+              "type": "string",
+              "desc": "displayed title"
+            },
+            "flags": {
+              "type": "integer|nil",
+              "desc": "ImGui window flags"
+            },
+            "noClose": {
+              "type": "boolean|nil",
+              "desc": "true = no close button"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the content must be drawn"
+            }
+          ]
+        },
+        "endWindow": {
+          "desc": "Closes the window opened by beginWindow (calls imgui.End if Begin was called). To be called even if beginWindow returned false."
+        },
+        "beginModalWindow": {
+          "desc": "Like beginWindow for a modal window: opens the popup if the window is marked visible.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "registered name"
+            },
+            "title": {
+              "type": "string",
+              "desc": "title"
+            },
+            "flags": {
+              "type": "integer|nil",
+              "desc": "flags"
+            },
+            "noClose": {
+              "type": "boolean|nil",
+              "desc": "no cross"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the content must be drawn"
+            }
+          ]
+        },
+        "endModalWindow": {
+          "desc": "Closes a modal window (imgui.EndPopup if it was displayed)."
+        },
+        "openModalWindow": {
+          "desc": "Opens the modal window (showWindow).",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "closeModalWindow": {
+          "desc": "Hides the modal window and closes the current ImGui popup.",
+          "params": {
+            "windowName": {
+              "type": "string",
+              "desc": "name"
+            }
+          }
+        },
+        "saveWindowsState": {
+          "desc": "Saves the windows state (visibility, size, position, GUI instances) as JSON; modals are saved as invisible. Emits onEditorSaveGuiInstancerState and onEditorSaveWindowsState.",
+          "params": {
+            "customFilename": {
+              "type": "string|nil",
+              "desc": "file (default: the editor state file)"
+            },
+            "toolName": {
+              "type": "string|nil",
+              "desc": "only save the windows of this tool"
+            }
+          }
+        },
+        "loadWindowsState": {
+          "desc": "Reloads the windows state (falls back to settings/<tool>/layouts/Default/windowsState.json if the file is missing or has a different version), first hides all windows, then emits onEditorLoadWindowsState and onEditorLoadGuiInstancerState.",
+          "params": {
+            "customFilename": {
+              "type": "string|nil",
+              "desc": "file"
+            },
+            "toolName": {
+              "type": "string|nil",
+              "desc": "tool to load only"
+            }
+          }
+        },
+        "callShowWindowHookForVisibleWindows": {
+          "desc": "Emits onEditorToolWindowShow for each visible window.",
+          "internal": true
+        },
+        "defocusFocusedWindow": {
+          "desc": "Removes focus from the windows marked as focused (emits onEditorToolWindowLostFocus)."
+        },
+        "openModalDialog": {
+          "desc": "Opens a generic modal dialog (editorModalDialog window) whose content is drawn by uiFunction.",
+          "params": {
+            "title": {
+              "type": "string",
+              "desc": "title"
+            },
+            "windowSize": {
+              "type": "ImVec2",
+              "desc": "size"
+            },
+            "uiFunction": {
+              "type": "function",
+              "desc": "function() called every frame to draw the content"
+            }
+          }
+        },
+        "closeModalDialog": {
+          "desc": "Closes the generic modal dialog and unregisters its window."
+        },
+        "modalDialogWindowUi": {
+          "desc": "Draws the generic modal dialog; called by the editor.",
+          "internal": true
+        },
+        "getTempBool_BoolBool": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: bool -> bool pointer; nil -> bool read.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempBool_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string/bool -> bool pointer (\"1\" = true); nil -> \"1\" or \"0\".",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempInt_NumberNumber": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: number -> int pointer; nil -> number.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempInt_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> int pointer; nil -> number.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempIntArray2_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> int[2] pointer/array; nil -> string.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloat_NumberNumber": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: number -> float pointer; nil -> number.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloat_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> float pointer; nil -> number.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray2_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> float[2] pointer/array; nil -> string.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray2_TableTable": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: table -> float[2] pointer/array; nil -> table.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray3_TableTable": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: table -> float[3] pointer/array; nil -> table.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray3_Vec3Vec3": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: vec3 -> float[3] pointer/array; nil -> vec3.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray4_StringString": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> float[4] pointer/array; nil -> string.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempFloatArray4_TableTable": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: table -> float[4] pointer/array; nil -> table.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempImVec4_TableTable": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: table -> float pointer/array (ImVec4); nil -> table.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempImVec4_TableImVec4": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: table -> ImVec4; nil -> ImVec4.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempCharPtr": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string -> char pointer; nil -> string.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        },
+        "getTempTextureObj": {
+          "desc": "Helper for ImGui widgets: converts a Lua value into a reused temporary ImGui pointer (a single shared buffer per type, valid for the duration of one widget call). Conversion: string path -> texture object; nil -> current texture object.",
+          "params": {
+            "value": {
+              "type": "any",
+              "desc": "value to convert, or nil to reread the buffer's value"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/fenceStyles.lua",
+  "module": "Declarative fence styles for the editor tools (fences, railings). Each style gives the post height (which chooses the baked shape fence_post_sq_*), the height band of the rails, the number of rails and the default post spacing. Also provides the computation of rail heights according to a layout preset.",
+  "usage": "local fs = require('editor/toolUtilities/fenceStyles')\nlocal style = fs.get('deck')\nlocal h = fs.railHeights(style, 3, 'pinned', {})",
+  "notes": [
+    "Two styles exist: 'postrail' (Post & Rail, post 1.4 m, 1 to 7 rails, rails between 0.35 and 1.25 m, spacing 2.4 m) and 'deck' (Deck Railing, post 1.0 m, 1 to 5 rails, rails between 0.30 and 0.90 m, spacing 1.8 m).",
+    "Heights in meters (Z of the rail center). Recognized layouts: 'pinned' (default), 'even', 'topGroup', 'bottomGroup', 'split'.",
+    "The functions rewrite the supplied 'out' array (table.clear then fill) and return it."
+  ],
+  "fields": {
+    "styles": {
+      "type": "table<string, table>",
+      "desc": "Style definitions keyed by id ('postrail', 'deck'). Fields: id, name, postHeight, railCountDefault/Min/Max, railBottom, railTop, spacingDefault."
+    },
+    "styleOrder": {
+      "type": "string[]",
+      "desc": "Display order of the styles: { 'postrail', 'deck' }."
+    }
+  },
+  "functions": {
+    "get": {
+      "desc": "Returns the style with the given id, or the 'postrail' style if the id is unknown.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Style id ('postrail' or 'deck')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Style table."
+        }
+      ],
+      "internal": false
+    },
+    "railFractions": {
+      "desc": "Computes the fractional positions of the rails in [0,1] (0 = bottom, 1 = top) for a layout preset. With a single rail, it is at 0.5. Group layouts cap pitchFrac at 0.9/max(1,count-2).",
+      "params": {
+        "count": {
+          "type": "integer",
+          "desc": "Number of rails (minimum 1)."
+        },
+        "layout": {
+          "type": "string|nil",
+          "desc": "'pinned' (default, spread from 0 to 1), 'even', 'topGroup', 'bottomGroup' or 'split'."
+        },
+        "out": {
+          "type": "table",
+          "desc": "Output array, cleared then filled."
+        },
+        "pitchFrac": {
+          "type": "number|nil",
+          "desc": "Fractional pitch between grouped rails (default 0.18)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The out array."
+        }
+      ],
+      "internal": false
+    },
+    "railHeights": {
+      "desc": "Computes the Z heights (m) of the rail centers for a style, a rail count and a layout. For group layouts, the top of the band is raised so that the top rail ends up just under the post cap.",
+      "params": {
+        "style": {
+          "type": "table",
+          "desc": "Style (see get)."
+        },
+        "count": {
+          "type": "integer|nil",
+          "desc": "Number of rails; default style.railCountDefault."
+        },
+        "layout": {
+          "type": "string|nil",
+          "desc": "Layout preset (see railFractions)."
+        },
+        "out": {
+          "type": "table",
+          "desc": "Output array."
+        },
+        "railH": {
+          "type": "number|nil",
+          "desc": "Height of a rail (m); used to compute the group pitch (railH * 1.25)."
+        },
+        "postH": {
+          "type": "number|nil",
+          "desc": "Post height (m); used to raise the top of the band for group layouts."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The out array, filled with Z heights."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

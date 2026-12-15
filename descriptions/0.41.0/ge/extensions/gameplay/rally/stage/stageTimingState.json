@@ -1,0 +1,179 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/stage/stageTimingState.lua",
+  "module": "State machine of a rally special stage's timer: elapsed time, activation, finish, frame time step and split times. Used by rallyManager (getStageTimingState). The module returns a constructor.",
+  "notes": [
+    "Possible statuses: 'idle', 'active', 'complete'.",
+    "Once complete, setActive no longer reactivates the timer; only reset puts it back to zero.",
+    "addTime ignores values <= 0 and returns false if the timer is not active."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Timing state object.",
+      "functions": {
+        "init": {
+          "desc": "Calls reset.",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets everything: status idle, inactive, not finished, time 0, no splits."
+        },
+        "setActive": {
+          "desc": "Activates or pauses the timer (status 'active' / 'idle'). No effect if the timer is finished (it stays inactive).",
+          "params": {
+            "active": {
+              "type": "boolean",
+              "desc": "true to start/resume (only the strict value true counts)"
+            }
+          }
+        },
+        "advance": {
+          "desc": "Advances the timer by dt if it is active and not finished, storing the start and duration of the frame; otherwise frameDt is 0.",
+          "params": {
+            "dt": {
+              "type": "number|nil",
+              "desc": "Time step in seconds (0 if nil)"
+            }
+          }
+        },
+        "addTime": {
+          "desc": "Adds seconds to the elapsed time (penalty, for example for a recovery).",
+          "params": {
+            "seconds": {
+              "type": "number",
+              "desc": "Seconds to add, > 0"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the time was added"
+            }
+          ]
+        },
+        "completeAt": {
+          "desc": "Ends the timer: status 'complete', freezes finishTime and elapsedTime.",
+          "params": {
+            "time": {
+              "type": "number|nil",
+              "desc": "Finish time; current elapsed time if nil"
+            }
+          }
+        },
+        "recordSplit": {
+          "desc": "Records a split time for a path node, if splitData.isSplitTiming. Fills in splitData.time and splitData.source if absent.",
+          "params": {
+            "splitData": {
+              "type": "table",
+              "desc": "{isSplitTiming, pathnodeId, pathnodeName, pathnodeType, splitLabel}"
+            },
+            "time": {
+              "type": "number|nil",
+              "desc": "Split time (current time if nil)"
+            },
+            "source": {
+              "type": "string|nil",
+              "desc": "Origin of the time ('tracker' by default)"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Recorded entry, nil if splitData is invalid"
+            }
+          ]
+        },
+        "markSplitMissing": {
+          "desc": "Marks a split as missing (without time) with a reason; the entry replaces any existing entry.",
+          "params": {
+            "splitData": {
+              "type": "table",
+              "desc": "Same structure as recordSplit"
+            },
+            "reason": {
+              "type": "string|nil",
+              "desc": "Reason (default splitData.missingReason or 'missing')"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Recorded entry"
+            }
+          ]
+        },
+        "getSplitTimes": {
+          "desc": "Table of splits keyed by pathnodeId.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "splitTimes"
+            }
+          ]
+        },
+        "getSplitOrder": {
+          "desc": "List of pathnodeIds in recording order.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "splitOrder"
+            }
+          ]
+        },
+        "isActive": {
+          "desc": "True if the timer is running (active and not finished).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "isComplete": {
+          "desc": "True if the timer is finished.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": ""
+            }
+          ]
+        },
+        "getTime": {
+          "desc": "Finish time if it exists, otherwise elapsed time (seconds).",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "getFrameStartTime": {
+          "desc": "Time at the start of the last frame processed by advance.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "getFrameDt": {
+          "desc": "Duration of the last frame processed by advance (0 if inactive).",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "seconds"
+            }
+          ]
+        },
+        "getState": {
+          "desc": "Snapshot of the state: status, active, complete, elapsedTime, finishTime, frameStartTime, frameDt, splitTimes, splitOrder (the splits tables are shared, not copied).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "State"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

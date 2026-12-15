@@ -1,0 +1,36 @@
+{
+  "path": "lua/ge/extensions/gameplay/pursuit/proceduralMode.lua",
+  "module": "Empty skeleton intended for procedurally generated pursuit scenarios and random events. The code comment says the traffic's random suspect logic should be moved here. No logic is implemented.",
+  "notes": [
+    "The three hooks are empty functions."
+  ],
+  "functions": {
+    "onUpdate": {
+      "desc": "Hook called every frame; does nothing.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before Lua reload; does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook after Lua reload; does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

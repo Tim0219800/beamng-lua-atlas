@@ -1,0 +1,83 @@
+{
+  "path": "lua/vehicle/controller/mechanics/beamChain.lua",
+  "module": "Mechanics controller (type \"auxiliary\") that links two beams in series: at each physics step, if the sum of their lengths exceeds their initial combined length, the excess is removed equally from both (obj:setBeamLength). Useful to simulate a chain or a cable with two sections. If one of the beams breaks, the other is broken too and the system disables itself.",
+  "notes": [
+    "jbeam key: beamTag (required), beam tag that must match exactly 2 beams (beamstate.tagBeamMap); otherwise an error is logged and the controller stays inactive (update and updateGFX stay nil).",
+    "The beamBroken(id, energy) hook is called by the engine when a beam breaks."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "update": {
+      "type": "function|nil",
+      "desc": "Defined at init if the configuration is valid."
+    },
+    "updateGFX": {
+      "type": "function|nil",
+      "desc": "Defined (empty) at init if the configuration is valid."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Finds the two beams of the tag and stores their combined length.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Reactivates the chain.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "update": {
+      "desc": "Every physics step: removes the excess length equally from the two beams.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Does nothing.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroken": {
+      "desc": "Hook: called when a beam breaks; if it is one of the two, breaks the other and disables the chain.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Identifier (cid) of the broken beam."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Break energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

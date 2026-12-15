@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/editor/logger.lua",
+  "module": "Empty editor extension (skeleton). It declares onEditorGui and onExtensionLoaded without any code: no window or behavior is added.",
+  "notes": [
+    "Both functions in the file are empty shells; the file is loaded as an editor extension because it contains \"M.onEditor\"."
+  ],
+  "functions": {
+    "onEditorGui": {
+      "desc": "Hook called every frame by the editor to draw the interface. Empty body here.",
+      "params": {},
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads. Empty body here.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

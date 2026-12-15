@@ -1,0 +1,190 @@
+{
+  "path": "lua/ge/extensions/core/vehicle/partFocusCamera.lua",
+  "module": "GE extension `core_vehicle_partFocusCamera`: drives the hidden camera mode 'partFocus' from the parts menu. From the selected parts, computes a bounding box (size from the meshes, position from the jbeam nodes, which follow the vehicle live), sets the camera distance to frame it (FOV 35°, margin 1.2) and moves it smoothly. Requests wait 0.5 s for the selection to stabilize, unless the immediate option is set. Gives the camera back to the player when the selection stays empty.",
+  "usage": "core_vehicle_partFocusCamera.focusOnParts(vehId, {['pickup/pickup_hood'] = true}, nil, 0, {immediate = true})\n-- later\ncore_vehicle_partFocusCamera.release()",
+  "notes": [
+    "cameraOptions accepts: immediate (skips the wait delay), focusOffsetUp (offset of the target toward the top of the vehicle, m), distanceMultiplier (multiplier of the framing distance) and preserveDistance (do not recompute the distance).",
+    "Internal constants: settleDelay 0.5 s, transitionTime 1.2 s, minExtent 0.15 m (a part held by a single node does not shrink to a point).",
+    "updateTarget is called by the partFocus camera mode itself (not by the onUpdate hook) to read node positions at the right moment of the frame; it draws the bounding box (debugDrawer:drawLine) on every call, including outside debug.",
+    "M.onSerialize points to M.clear (which returns nothing): no data is saved and the camera is released before a Lua reload; M.onExtensionUnloaded also points to M.clear."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'core_vehicle_configTarget'}"
+    },
+    "updateInterval": {
+      "type": "number",
+      "desc": "Box re-measure interval, in seconds (0.1)."
+    },
+    "debugDrawPivot": {
+      "type": "boolean",
+      "desc": "false by default; true marks the center of the box with a sphere."
+    },
+    "onSerialize": {
+      "type": "function",
+      "desc": "Alias of clear."
+    },
+    "onExtensionUnloaded": {
+      "type": "function",
+      "desc": "Alias of clear."
+    }
+  },
+  "functions": {
+    "focusOnParts": {
+      "desc": "Asks the camera to frame a set of parts. Repeated identical requests are ignored (the delay is not restarted). An empty list falls back to release().",
+      "params": {
+        "inVehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "partNames": {
+          "type": "table<string, boolean>",
+          "desc": "[part path] = true"
+        },
+        "selectedMeshes": {
+          "type": "table|nil",
+          "desc": "part meshes (provided by core_vehicle_partmgmt), used to measure the size"
+        },
+        "playerId": {
+          "type": "integer|nil",
+          "desc": "player whose camera is driven"
+        },
+        "cameraOptions": {
+          "type": "table|nil",
+          "desc": "see notes: immediate, focusOffsetUp, distanceMultiplier, preserveDistance"
+        }
+      },
+      "returns": []
+    },
+    "release": {
+      "desc": "Gives the camera back to the player once the selection stays empty for settleDelay (0.5 s), or immediately.",
+      "params": {
+        "immediate": {
+          "type": "boolean|nil",
+          "desc": "true: releases right away (clear)"
+        }
+      },
+      "returns": []
+    },
+    "clear": {
+      "desc": "Cancels the requests, leaves the partFocus mode (back to the previous camera, 'orbit' by default) and removes the PartCamera action map.",
+      "params": {},
+      "returns": []
+    },
+    "isActive": {
+      "desc": "Indicates whether the part camera is active (a vehicle is framed).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active"
+        }
+      ]
+    },
+    "zoomStep": {
+      "desc": "Adds mouse wheel notches (zoom) to be applied by the camera mode.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "number of notches (sign = direction)"
+        }
+      },
+      "returns": []
+    },
+    "consumeZoomSteps": {
+      "desc": "Returns and resets the accumulated zoom notches (called by the camera mode).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "accumulated notches"
+        }
+      ]
+    },
+    "updateTarget": {
+      "desc": "Called by the partFocus camera mode every frame: periodically re-measures the box, rebuilds the box in world space, draws it and sets the camera's aim point.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "elapsed time (s)"
+        },
+        "cam": {
+          "type": "table|nil",
+          "desc": "camera mode object (setRef, setDefaultDistance, retarget)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: counts down the wait delay (real time, because the configuration menu often runs paused) then applies the request or releases the camera.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "real elapsed time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook: the vehicle is reset; forces an immediate re-measure of the box.",
+      "params": {
+        "resettedId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: the framed vehicle is destroyed; releases the camera.",
+      "params": {
+        "destroyedId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Hook: the framed vehicle is recreated; keeps the last camera pose.",
+      "params": {
+        "spawnedId": {
+          "type": "integer",
+          "desc": "vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook: the driven player leaves the framed vehicle; releases the camera.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "old vehicle"
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "new vehicle"
+        },
+        "player": {
+          "type": "integer",
+          "desc": "player"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleConfigTargetChanged": {
+      "desc": "Hook: the configuration target changes; releases the camera.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

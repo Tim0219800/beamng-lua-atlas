@@ -1,0 +1,35 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/signals/fileTrafficSignals.lua",
+  "module": "Flowgraph node \"File Traffic Signals\" (once_p_duration, depends on core_trafficSignals). Loads a traffic signals file (core_trafficSignals.loadSignals(file)), or the level's own file if data.useDefaultFileFromLevel (default true) and no file is given. Activates the simulation (setActive(true, true)) and outputs signalsData. Node error if loading fails. On stop, reloads the map's default file.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Clears the output and reloads the map's default signals file.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Clears the signalsData output.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Called after the node's pins are created; used to adjust the pins (value templates, file filters, dynamic keys).",
+          "internal": true
+        },
+        "work": {
+          "desc": "On the first call, loads the signals, activates the simulation and publishes core_trafficSignals.getData() on signalsData.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

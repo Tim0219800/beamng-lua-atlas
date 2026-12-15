@@ -1,0 +1,141 @@
+{
+  "path": "lua/vehicle/controller/braking/hydraulicPumpBrake.lua",
+  "module": "Auxiliary controller for hydraulic braking powered by the engine's pump (heavy or old vehicles). The front and rear brakes (`brakeF`, `brakeR`) only work with the engine running; without pressure or if damage beams are broken, the parking brake is applied automatically. Offers a hill assist (residual rear brake without throttle) and a front brake lockout. Call order: `defaultOrder = 50` (early).",
+  "notes": [
+    "Jbeam keys read by init: `relevantEngineName` (\"mainEngine\"), `frontDamageBeamTag`, `rearDamageBeamTag` (beam tags from `beamstate.tagBeamMap`; breaking one cuts the front or rear brake).",
+    "The engine is considered running if `outputAV1` > 10 rad/s; the coefficient is smoothed.",
+    "Electrics written: brakeF, brakeR, frontBrakeLockOut (1/0), hillAssist (0..1). Reads electrics throttle and brake.",
+    "Hill assist: as long as the coefficient is > 0 and the throttle is <= 0, adds up to 0.8 to the rear brake.",
+    "The parking brake is applied via `controller.mainController.smartParkingBrake` if it exists, otherwise via `input.event(\"parkingbrake\", 1, FILTER_KBD)`.",
+    "Warning: updateGFX assumes the jbeam tags are defined; with a nil tag, `beamstate.tagBeamMap[nil]` is read (returns nil, hence an empty table)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "50: default call rank, early in the sorted list."
+    }
+  },
+  "functions": {
+    "updateGFX": {
+      "desc": "Every frame: computes brakeF/brakeR taking into account the running engine, hill assist, front lockout and broken beams; handles the automatic parking brake and publishes the electrics.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroken": {
+      "desc": "Beam break hook: if the beam is in the front or rear damage tags, disables the corresponding brake until reset.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "cid of the beam."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Break energy (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setHillAssistCoef": {
+      "desc": "Sets the hill assist coefficient (0 to 1, reset to 0 if <= 0.01) and displays a UI message unless silent.",
+      "params": {
+        "coef": {
+          "type": "number",
+          "desc": "Coefficient 0 to 1."
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "true to not display a message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "changeHillAssistCoef": {
+      "desc": "Adds a change to the hill assist coefficient.",
+      "params": {
+        "change": {
+          "type": "number",
+          "desc": "Change (can be negative)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setFrontLockOutEnabled": {
+      "desc": "Enables or disables the front brake lockout (the front brake is cut when active).",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to cut the front brake."
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "true to not display a message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "toggleFrontLockOutEnabled": {
+      "desc": "Toggles the front brake lockout state.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "reset": {
+      "desc": "Reinitializes the engine smoother, the damage coefficients and the automatic parking brake.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Finds the engine and the damage beam lists (via the jbeam tags).",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getState": {
+      "desc": "Returns the hill assist and the front lockout for the state save.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Keys `<name>_hillAssistCoef` and `<name>_frontLockOutEnabled`."
+        }
+      ],
+      "internal": false
+    },
+    "setState": {
+      "desc": "Restores these two values (silently).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

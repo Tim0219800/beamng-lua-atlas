@@ -1,0 +1,236 @@
+{
+  "path": "lua/objectpool/main.lua",
+  "module": "Entry point of the Lua virtual machine \"objectpool\" (vmType = 'objectpool'), which stores serialized vehicle objects (lpack) in an `objPool` table keyed by object id. It is used to move vehicle data between VMs: the engine calls getObject, setObject, moveObject, deleteObject. It loads luaCore, utils, devUtils, ve_utils and mathlib, redefines `print` to the log and installs metatables on _G so that an object's global variables are stored in its record (objData).",
+  "notes": [
+    "This is not an extension: it is the main.lua file of a separate VM, loaded by the engine; package.path is redefined and package.cpath is emptied.",
+    "After _setObj(objId, obj), any read or write of an unknown global goes through __indexHandler / __newIndexHandler and goes into objPool[objId] (rawget/rawset on objData).",
+    "float3 is an alias of vec3. The hooks onNodeCollision, onVehicleReset, onBeamBroke and onBeamDeformed are empty.",
+    "getObject and moveObject encode with lpack.encode; moveObject also removes the object from the pool. setObject and moveObject log via dump."
+  ],
+  "functions": {
+    "print": {
+      "desc": "Replaces print: writes to the log with level 'A' and tag 'print'. Only the first argument is converted (tostring(...)).",
+      "internal": true
+    },
+    "getObject": {
+      "desc": "Returns the pool object encoded as an lpack string, without removing it.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "object identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "encoded data"
+        }
+      ]
+    },
+    "moveObject": {
+      "desc": "Returns the encoded object and removes it from the pool (transfer to another VM).",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "object identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "encoded data"
+        }
+      ]
+    },
+    "setObject": {
+      "desc": "Decodes an lpack string and stores it in the pool under objId.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "object identifier"
+        },
+        "objDataStr": {
+          "type": "string",
+          "desc": "data encoded by lpack"
+        }
+      }
+    },
+    "deleteObject": {
+      "desc": "Removes the object from the pool.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "object identifier"
+        }
+      }
+    },
+    "initPool": {
+      "desc": "Initialization of the pool's \"thread\" VM; does nothing.",
+      "internal": true
+    },
+    "init": {
+      "desc": "Called in the object's Lua VM: decodes initData (lpack), loads the vehicle with jbeam/stage2 (loadVehicleStage2) and stores it in objPool[obj:getId()] = {v = object}. Logs an error and returns false (unloads the Lua) if the data is invalid.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "object path (unused)"
+        },
+        "initData": {
+          "type": "string",
+          "desc": "spawn data encoded by lpack, with a vdata field"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the object is loaded, false otherwise"
+        }
+      ],
+      "internal": true
+    },
+    "onNodeCollision": {
+      "desc": "Node collision hook called by the engine; empty body in this VM.",
+      "params": {
+        "id1": {
+          "type": "integer",
+          "desc": "node identifier"
+        },
+        "pos": {
+          "type": "any",
+          "desc": "contact position (inferred from code)"
+        },
+        "normal": {
+          "type": "any",
+          "desc": "contact normal"
+        },
+        "nodeVel": {
+          "type": "any",
+          "desc": "node velocity"
+        },
+        "perpendicularVel": {
+          "type": "any",
+          "desc": "perpendicular velocity"
+        },
+        "slipVec": {
+          "type": "any",
+          "desc": "slip vector"
+        },
+        "slipVel": {
+          "type": "number",
+          "desc": "slip velocity"
+        },
+        "slipForce": {
+          "type": "number",
+          "desc": "slip force"
+        },
+        "normalForce": {
+          "type": "number",
+          "desc": "normal force"
+        },
+        "depth": {
+          "type": "number",
+          "desc": "penetration depth"
+        },
+        "materialId1": {
+          "type": "integer",
+          "desc": "node material"
+        },
+        "materialId2": {
+          "type": "integer",
+          "desc": "material of the other surface"
+        }
+      },
+      "internal": true
+    },
+    "onVehicleReset": {
+      "desc": "Hook called by the engine on a reset; empty body.",
+      "params": {
+        "retainDebug": {
+          "type": "boolean",
+          "desc": "debug retention flag (unused)"
+        }
+      },
+      "internal": true
+    },
+    "onBeamBroke": {
+      "desc": "Hook called by the engine when a beam breaks; empty body.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "beam identifier"
+        },
+        "energy": {
+          "type": "number",
+          "desc": "break energy"
+        }
+      },
+      "internal": true
+    },
+    "onBeamDeformed": {
+      "desc": "Hook called by the engine when a beam deforms; empty body.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "beam identifier"
+        },
+        "ratio": {
+          "type": "number",
+          "desc": "deformation rate"
+        }
+      },
+      "internal": true
+    },
+    "_setObj": {
+      "desc": "Selects the current object: sets the globals obj, objectId and objData (= objPool[objId]) with rawset.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "object identifier"
+        },
+        "_obj": {
+          "type": "any",
+          "desc": "engine handle of the object"
+        }
+      },
+      "internal": true
+    },
+    "__newIndexHandler": {
+      "desc": "Metatable of _G: a global assignment is stored in objData instead of _G.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "_G"
+        },
+        "key": {
+          "type": "any",
+          "desc": "name of the global"
+        },
+        "val": {
+          "type": "any",
+          "desc": "value"
+        }
+      },
+      "internal": true
+    },
+    "__indexHandler": {
+      "desc": "Metatable of _G: reading a missing global is looked up in objData.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "_G"
+        },
+        "key": {
+          "type": "any",
+          "desc": "name of the global"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "value found in objData, or nil"
+        }
+      ],
+      "internal": true
+    }
+  }
+}

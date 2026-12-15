@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/parkingspotByName.lua",
+  "module": "Flowgraph node \"Parking Spot by Name\". Looks up a parking spot by name in sitesData.parkingSpots.byName. Inputs: flow, sitesData, spotName; outputs: flow (true if found), exists (hidden), spot (parkingSpotData).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Called when the flowgraph project execution starts; resets the node's internal state.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the flowgraph editor (ImGui).",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "work": {
+          "desc": "Looks up the spot by name, publishes spot and activates flow/exists if it exists and is not missing.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

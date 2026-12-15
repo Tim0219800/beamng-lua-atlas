@@ -1,0 +1,139 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/destination.lua",
+  "module": "Route tracking of drift mode (\"A to B\"). setRacePath loads a race path (gameplay/race/path) from a JSON file, optionally reversed, and extracts its points. Every frame, it computes the remaining distance along this path, the distance to the planned route, whether the vehicle is driving the wrong way, and accumulates the distance driven the wrong way: beyond a threshold (10 m by default) wrongWayFail becomes true. A drift mission modder reads these values to display progress or fail the mission.",
+  "usage": "gameplay_drift_destination.setRacePath({filePath = '/levels/west_coast_usa/race/driftRoute.race.json', reverse = false, maxWrongWayDist = 15})\nlocal reste = gameplay_drift_destination.getRemainingDist()",
+  "notes": [
+    "The tracked vehicle is that of gameplay_drift_drift.getVehId() (a single car), unlike bounds.lua which handles several vehicles.",
+    "setRacePath completes data in place: reverse = false, maxWrongWayDist = 10 (defaultMaxWrongWayDist), disableWrongWayAndDist = false. Without data.filePath, it logs a warning and does nothing.",
+    "Wrong way: speed > 0.5 m/s and dot product (segment direction, velocity) <= 0; disabled if disableWrongWayAndDist. The onDriftWrongWay hook is emitted every frame as long as the vehicle is going the wrong way.",
+    "wrongWayFail becomes true with a 0.2 s delay (asynchronous job) to give priority to the vehicle reset message; it goes back to false as soon as the vehicle is no longer going the wrong way.",
+    "reset() sets remainingDist, the accumulated wrong-way distance and the last position back to zero but does not set wrongWayFail or goingWrongWay back to false.",
+    "getRemainingDist, getGoingWrongWay and getWrongWayFail are nil as long as no path is loaded or computed.",
+    "Distances are in meters."
+  ],
+  "fields": {},
+  "functions": {
+    "getDisableWrongWayAndDist": {
+      "desc": "Indicates whether wrong-way detection and distance computation are disabled (value passed to setRacePath).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "disableWrongWayAndDist, nil before setRacePath."
+        }
+      ]
+    },
+    "getDistToIntendedRoad": {
+      "desc": "Distance (m) of the vehicle to the nearest planned road segment.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance, 0 by default."
+        }
+      ]
+    },
+    "getDriftDebugInfo": {
+      "desc": "Debug configuration table of the extension: {default = false, canBeChanged = true}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Debug info."
+        }
+      ]
+    },
+    "getGC": {
+      "desc": "Lua garbage produced by the last frame measured by the profiler.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Garbage amount."
+        }
+      ]
+    },
+    "getGoingWrongWay": {
+      "desc": "Indicates whether the vehicle is currently going the wrong way.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if wrong way."
+        }
+      ]
+    },
+    "getPathData": {
+      "desc": "Loaded race path object (gameplay/race/path).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Path, nil before setRacePath."
+        }
+      ]
+    },
+    "getRemainingDist": {
+      "desc": "Remaining distance (m) along the path to the last point.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Remaining distance."
+        }
+      ]
+    },
+    "getWaypoints": {
+      "desc": "Positions of the path points (in travel order, reversed if reverse).",
+      "params": {},
+      "returns": [
+        {
+          "type": "vec3[]|nil",
+          "desc": "List of positions."
+        }
+      ]
+    },
+    "getWrongWayFail": {
+      "desc": "True when the accumulated wrong-way distance exceeds maxWrongWayDist.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Wrong-way failure."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: updates remaining distance, wrong way and wrong-way failure (nothing if gameplay_drift_drift has no vehicle position).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook: vehicle reset; sets the last position back to zero so the reset jump is not counted as distance.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "ID of the reset vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Sets the remaining distance, the accumulated wrong-way distance and the last position back to zero (not wrongWayFail).",
+      "params": {},
+      "returns": []
+    },
+    "setRacePath": {
+      "desc": "Loads the race path from data.filePath (JSON), reverses it if data.reverse, applies autoConfig and extracts the positions of the sorted waypoints.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{filePath = string, reverse = boolean|nil, maxWrongWayDist = number|nil (default 10), disableWrongWayAndDist = boolean|nil}."
+        }
+      },
+      "returns": []
+    }
+  }
+}

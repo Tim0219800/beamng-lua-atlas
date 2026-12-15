@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/setVehicleData.lua",
+  "module": "Flowgraph node \"Set Traffic Vehicle Data\" (once_instant). Sets an active traffic vehicle: role (veh:setRole), enableActions (inverse of role.lockAction), enableRespawn, enableTracking, enablePoolCycle (enableAutoPooling), changePaint (useRandomPaint). Only non-nil pins are applied.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Applies the non-nil pins to traffic vehicle vehId (if it exists).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

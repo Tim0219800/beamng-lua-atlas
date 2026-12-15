@@ -1,0 +1,187 @@
+{
+  "path": "lua/ge/extensions/editor/util/searchUtil.lua",
+  "module": "Editor helper for fuzzy search with \"frecency\" ranking (frequency/recency of use). The module returns a constructor: require('/lua/ge/extensions/editor/util/searchUtil')(). You call startSearch, queryElement for each candidate, then finishSearch which returns the results sorted by final score. Also provides an imgui combo with built-in search (beginSearchableSimpleCombo).",
+  "usage": "local s = require('/lua/ge/extensions/editor/util/searchUtil')()\ns:startSearch('veh')\nfor _, e in ipairs(liste) do s:queryElement({name = e, frecencyId = e}) end\nlocal res = s:finishSearch()",
+  "notes": [
+    "matchStringScore(name, match, ignoreEarly) is exposed as C.matchStringScore: score = matched characters / label length (up to 7 occurrences), blended 50% with an early-position bonus.",
+    "Final score = score*(1-frecencyWeight) + frecency*frecencyWeight, frecencyWeight = 0.5.",
+    "Frecency: 1/1.25^(elapsed days); the stored value is the os.time() of the last use. updateFrecencyEntry cancels the previous update if it is less than 10 s old.",
+    "beginSearchableSimpleCombo uses ffi.string without declaring ffi locally (depends on the global ffi); imgui is received as a parameter."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Search instance.",
+      "functions": {
+        "init": {
+          "desc": "Installs the default scoring and tie-breaking function (by name) and frecencyWeight = 0.5.",
+          "internal": true
+        },
+        "setScoringFunction": {
+          "desc": "Replaces the scoring function (element, match) -> number.",
+          "params": {
+            "fun": {
+              "type": "function",
+              "desc": "Returns a score; > 0 keeps the element."
+            }
+          }
+        },
+        "setSameScoreResolvingFunction": {
+          "desc": "Replaces the tie-breaking function (a, b) -> boolean used when the final score is equal.",
+          "params": {
+            "fun": {
+              "type": "function",
+              "desc": "Comparator."
+            }
+          }
+        },
+        "startSearch": {
+          "desc": "Starts a search: clears the results, remembers the searched string and forgets the frecency undo.",
+          "params": {
+            "matchString": {
+              "type": "string",
+              "desc": "Searched text."
+            }
+          }
+        },
+        "queryElement": {
+          "desc": "Evaluates an element: writes elem.score and adds it to the results if the score is > 0.",
+          "params": {
+            "elem": {
+              "type": "table",
+              "desc": "Element (name, frecencyId...)."
+            },
+            "scoringFunction": {
+              "type": "function|nil",
+              "desc": "One-off scoring function."
+            }
+          }
+        },
+        "finishSearch": {
+          "desc": "Computes frecency and finalScore of each result, sorts (finalScore descending) and returns the list.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Sorted results."
+            }
+          ]
+        },
+        "setFrecencyData": {
+          "desc": "Sets the frecencyId -> timestamp table.",
+          "params": {
+            "frecencyData": {
+              "type": "table",
+              "desc": "Frecency data."
+            }
+          }
+        },
+        "getFrecencyData": {
+          "desc": "Returns the frecency table.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Frecency data."
+            }
+          ]
+        },
+        "updateFrecencyEntry": {
+          "desc": "Marks an identifier as used now (os.time()). If the previous update is 10 s old or less, it is canceled first.",
+          "params": {
+            "fId": {
+              "type": "any",
+              "desc": "Frecency identifier; ignored if nil."
+            }
+          }
+        },
+        "getFrecencyScore": {
+          "desc": "Recency score between 0 and 1 (0 if unknown).",
+          "params": {
+            "fId": {
+              "type": "any",
+              "desc": "Frecency identifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "1/1.25^(seconds/86400)."
+            }
+          ]
+        },
+        "beginSearchableSimpleCombo": {
+          "desc": "Draws an imgui combo with a search field, X button and filtered list (140 px high, UI-scaled). Returns the clicked element.",
+          "params": {
+            "im": {
+              "type": "table",
+              "desc": "Imgui module."
+            },
+            "string_label": {
+              "type": "string",
+              "desc": "Label/identifier."
+            },
+            "string_preview_value": {
+              "type": "string|nil",
+              "desc": "Displayed text, default \"(None Selected)\"."
+            },
+            "elementsAsList": {
+              "type": "string[]",
+              "desc": "Candidates."
+            },
+            "ImGuiComboFlags_flags": {
+              "type": "integer|nil",
+              "desc": "Combo flags."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Chosen element, otherwise nil."
+            }
+          ]
+        }
+      }
+    },
+    "self": {
+      "desc": "Function fields set on the instance by init.",
+      "functions": {
+        "sameScoreResolvingFunction": {
+          "desc": "Default tie-break: a.name < b.name.",
+          "params": {
+            "a": {
+              "type": "table",
+              "desc": "Element."
+            },
+            "b": {
+              "type": "table",
+              "desc": "Element."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "True if a comes before b."
+            }
+          ]
+        },
+        "scoringFunction": {
+          "desc": "Default score: matchStringScore(element.name, match).",
+          "params": {
+            "element": {
+              "type": "table",
+              "desc": "Element with name."
+            },
+            "match": {
+              "type": "string",
+              "desc": "Searched text."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Score."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

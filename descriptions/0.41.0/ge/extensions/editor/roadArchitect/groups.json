@@ -1,0 +1,247 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/groups.lua",
+  "module": "Road Architect group management (GE editor). Two notions coexist: prefab groups (reusable road templates, such as intersections or roundabouts, loaded from JSON files or created by the user) and placed groups (sets of road nodes already present in the session). The module can audition a prefab (rotating camera at 1000 m altitude), place it in the session, create a group from a polygon, serialize, save, load and move the camera to a group.",
+  "usage": "local g = extensions.editor_roadArchitect_groups\ng.getDefaultGroups()\nlocal noms = g.addGroupToRoadsPlace(1, false) -- returns the names (UUIDs) of the added roads",
+  "notes": [
+    "The default data is read via jsonReadFile from roadArchitect/groups/*.json (12 prefabs: Urban Block, Staggered Junction, Double Roundabout, RIRO Intersection, etc.); getDefaultGroups does nothing if groups already contains elements.",
+    "importGroup (creating a prefab from roads) is local and not exported; it is reached via load() or getDefaultGroups().",
+    "Placed group names are imgui buffers (im.ArrayChar(32, name)), not Lua strings; copyPlacedGroup converts them with ffi.string.",
+    "The audition roads are shifted by -center and raised by 1000 m (auditionHeight) and stay hidden (isHidden = true).",
+    "The saved group file has the form { data = { group = {name, roads} } }.",
+    "save(idx) and load() handle a single group at a time despite their description (\"collection\"): save writes groups[idx], load adds one group.",
+    "createGroup modifies gPolygon in place (z set to 0) and ignores junction roads (isJctRoad) and bridges (isBridge)."
+  ],
+  "fields": {
+    "groups": {
+      "type": "table",
+      "desc": "Array of available prefab group templates, each element having the form { name = string, roads = table[] }. It is the same table as the one filled by getDefaultGroups, createPrefabGroup and load."
+    }
+  },
+  "functions": {
+    "addGroupToRoadsAudition": {
+      "desc": "Copies the roads of prefab group gIdx into roadMgr.roads for auditioning: roads centered on the origin, raised to the audition pose (+1000 m) and hidden. Recomputes the road map, and reframes the camera if already in group view.",
+      "params": {
+        "gIdx": {
+          "type": "integer",
+          "desc": "Index of the group in groups."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addGroupToRoadsPlace": {
+      "desc": "Places prefab group gIdx in the session: copies its roads with unique UUID names (Engine.generateUUID), visible, registers a placed group (32-character name, node list) then deletes the hidden roads.",
+      "params": {
+        "gIdx": {
+          "type": "integer",
+          "desc": "Index of the group in groups."
+        },
+        "isConformGroupToTerrain": {
+          "type": "boolean",
+          "desc": "If true, the copied roads are conformed to the terrain."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Names (UUIDs) of the added roads."
+        }
+      ],
+      "internal": false
+    },
+    "copyPlacedGroup": {
+      "desc": "Deep copy of a placed group, with the name converted from the imgui buffer to a string.",
+      "params": {
+        "pg": {
+          "type": "table",
+          "desc": "Placed group { name = imgui buffer, list = {{r = road name, n = node index}} }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ name = string, list = table }."
+        }
+      ],
+      "internal": false
+    },
+    "createGroup": {
+      "desc": "Creates a placed group from the road nodes located inside a 2D polygon (the polygon is flattened to z = 0 in place). Junction roads and bridges are ignored. Creates nothing if no node is in the polygon; the group is named \"New Group\".",
+      "params": {
+        "gPolygon": {
+          "type": "vec3[]",
+          "desc": "Polygon vertices; modified in place (z = 0)."
+        },
+        "roads": {
+          "type": "table[]",
+          "desc": "Roads to test."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "createPrefabGroup": {
+      "desc": "Turns a placed group into a prefab group: copies each concerned road (once) with a new UUID name and adds to groups an element named \"User N\".",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Placed group (list field of {r, n})."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "goToGroupView": {
+      "desc": "Puts the camera in the group's audition view if not already there: stores the current camera pose, resets the timer and calls the pose update. Returns the adjusted time.",
+      "params": {
+        "gIdx": {
+          "type": "integer",
+          "desc": "Index of the group to audition."
+        },
+        "timer": {
+          "type": "table",
+          "desc": "Timer; calls timer:stopAndReset() on entering group view."
+        },
+        "time": {
+          "type": "number",
+          "desc": "Current time; replaced by 0 on the first call."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "0.0 if the view has just been activated, otherwise time unchanged."
+        }
+      ],
+      "internal": false
+    },
+    "goToOldView": {
+      "desc": "Returns the camera to the pose stored before group view and leaves the group view state.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "manageRotateCam": {
+      "desc": "Rotates the audition camera by a step of pi/500 around the audition center (called every frame by the UI).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "serialiseGroup": {
+      "desc": "Serializes a prefab group into a { name, roads } table via roadMgr.serialiseRoad.",
+      "params": {
+        "g": {
+          "type": "table",
+          "desc": "Prefab group { name, roads }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Serialized group, usable by jsonWriteFile."
+        }
+      ],
+      "internal": false
+    },
+    "deserialiseGroup": {
+      "desc": "Rebuilds a prefab group from a serialized group via roadMgr.deserialiseRoad.",
+      "params": {
+        "gSer": {
+          "type": "table",
+          "desc": "Serialized group { name, roads }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Group { name, roads }."
+        }
+      ],
+      "internal": false
+    },
+    "save": {
+      "desc": "Opens a JSON save dialog and writes groups[idx] (serialized) to the chosen file, in the form { data = { group = ... } }.",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index of the group to save."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "load": {
+      "desc": "Opens a JSON open dialog, reads the group (data.group), deserializes it and adds it to groups via importGroup.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getDefaultGroups": {
+      "desc": "Loads the 12 default prefab groups from the roadArchitect/groups/ JSON files. Does nothing if groups is not empty.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateGroupsAfterRoadRemove": {
+      "desc": "Iterates over the placed groups and removes those for which at least one road no longer exists in roadMgr.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getPlacedGroups": {
+      "desc": "Returns the collection of placed groups of the session.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Placed groups."
+        }
+      ],
+      "internal": false
+    },
+    "setPlacedGroups": {
+      "desc": "Replaces the collection of placed groups.",
+      "params": {
+        "pg": {
+          "type": "table[]",
+          "desc": "New collection."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removePlacedGroupSoft": {
+      "desc": "Removes a placed group from the collection without touching the roads it contains.",
+      "params": {
+        "groupIdx": {
+          "type": "integer",
+          "desc": "Index of the placed group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removePlacedGroupHard": {
+      "desc": "Removes a placed group and deletes its roads, except those still belonging to another group. Then calls updateGroupsAfterRoadRemove.",
+      "params": {
+        "groupIdx": {
+          "type": "integer",
+          "desc": "Index of the placed group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "goToPlacedGroup": {
+      "desc": "Puts the free camera directly above the placed group, looking down, at a height computed from the field of view to frame everything. Does nothing if the extent is less than 0.1 m in x and y.",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index of the placed group."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

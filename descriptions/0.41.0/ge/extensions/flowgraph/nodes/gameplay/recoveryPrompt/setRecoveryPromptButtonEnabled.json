@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/recoveryPrompt/setRecoveryPromptButtonEnabled.lua",
+  "module": "Flowgraph node \"Set Recovery Prompt Button Enabled\" (category once_instant). Enables or disables a recovery prompt button by id; if the button was inactive and is to be enabled, it is also activated. Input pins: id (suggested templates: flipMission, recoverMission, submitMission, restartMission), enabled.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "postInit": {
+          "desc": "Sets the predefined values (hardTemplates) of the id pin: the four standard buttons.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Calls core_recoveryPrompt.setButtonEnabledById(id, enabled or false).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

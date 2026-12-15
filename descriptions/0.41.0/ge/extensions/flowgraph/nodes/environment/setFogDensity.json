@@ -1,0 +1,46 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/environment/setFogDensity.lua",
+  "module": "Flowgraph node \"Set Fog\" (category dynamic_instant). Sets the fog density (density, 0 to 1) and the fog atmosphere height (atmosphereHeight) via core_environment. When the graph starts it stores the current values and restores them on stop (data.restoreTod).",
+  "notes": [
+    "Old pin \"fog\" renamed to \"density\" (legacyPins).",
+    "The restore key is called restoreTod (copied from the Time of Day node)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Sets data.restoreTod = true.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Configures the density pin as a 0 to 1 slider.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Stores the current fog density and height.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Restores the stored values if data.restoreTod is true.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Applies the parameters once."
+        },
+        "work": {
+          "desc": "In repeat mode, applies the parameters every frame."
+        },
+        "setFogParameters": {
+          "desc": "Calls core_environment.setFogDensity and setFogAtmosphereHeight with the pin values."
+        }
+      }
+    }
+  }
+}

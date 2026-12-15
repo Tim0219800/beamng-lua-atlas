@@ -1,0 +1,84 @@
+{
+  "path": "lua/ge/extensions/core/busRouteManager.lua",
+  "module": "GE extension (core_busRouteManager) that manages the bus lines of a level. When the extension loads and when a level starts (init), it reads the *.buslines.json files from the level folder (/buslines/), checks that the referenced stops exist as BeamNGTrigger triggers of type 'busstop' in the 'busstops' group, and replaces stop names with their position data. It then relays trigger events to the bus controller (vehicle side) and to the scenario_busdriver scenario.",
+  "usage": "local route = core_busRouteManager.setLine(vehId, 42, 'a') -- sends line 42 variant 'a' to the bus",
+  "notes": [
+    "Only version 1 files are loaded (data.version == 1). Routes are appended to busLines.routes.",
+    "Each route task (route.tasklist) is replaced by {name, stopName, position{x,y,z}, rotation{x,y,z,w}, scale{x,y,z}}; stops that are not found are logged as errors and removed from the list.",
+    "Commands to the bus go through veh:queueLuaCommand(\"controller.onGameplayEvent('<cmd>', <serialized data>)\"): commands bus_setLineInfo, bus_onAtStop, bus_onDepartedStop, bus_onTriggerTick.",
+    "init is exposed both as onClientStartMission and onExtensionLoaded: the list of lines is therefore reloaded at both times.",
+    "Inconsistency: init calls path.split(missionFile, '(.-)([^/]-([^%.]*))$') with a 2nd argument (pattern) that is actually the compositeExtension parameter: it is truthy, which forces the 'composite' extension (everything after the first dot). No consequence here since only levelDir is used (inferred from code).",
+    "Inconsistency: the comment of setLine says 'GE core_busLine.getLine' while the exported function is named setLine; setLine's error logs use the tag 'getLine'."
+  ],
+  "fields": {},
+  "functions": {
+    "setLine": {
+      "desc": "Looks for the route whose routeID and variance match. If vehId is given, sends the line info to the vehicle (command bus_setLineInfo). Returns the route found or nil (with an error log).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "ID of the bus vehicle to configure (getObjectByID), nil to only search"
+        },
+        "routeID": {
+          "type": "any",
+          "desc": "Line identifier (compared with ==)"
+        },
+        "variance": {
+          "type": "any",
+          "desc": "Line variant (e.g. 'a')"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Route table (with transformed tasklist), nil if not found"
+        }
+      ]
+    },
+    "onAtStop": {
+      "desc": "Called when a bus enters a stop: sends bus_onAtStop to vehicle data.subjectID.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Trigger data (subjectID, type, event...)"
+        }
+      },
+      "returns": []
+    },
+    "onBeamNGTrigger": {
+      "desc": "Hook called by the engine for each trigger event. Only handles type == 'busstop': 'enter' -> onAtStop, 'exit' -> bus_onDepartedStop, 'tick' -> bus_onTriggerTick sent to the vehicle.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{type, event ('enter'|'exit'|'tick'), subjectID, ...}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBusUpdate": {
+      "desc": "Bus update hook: forwards the state to scenario_busdriver.onBusUpdate if that scenario is loaded.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Bus state (inferred from code: notably contains pos)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when a level starts: (re)initializes busLines and reloads the level's line files.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads: same init function as onClientStartMission.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

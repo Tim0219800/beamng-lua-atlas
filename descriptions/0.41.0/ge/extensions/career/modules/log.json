@@ -1,0 +1,54 @@
+{
+  "path": "lua/ge/extensions/career/modules/log.lua",
+  "module": "Small text log of the career. Modules call addLog to accumulate lines in memory; on each profile save, the lines are appended (append mode) to the career.log file of the save slot, then the list is emptied.",
+  "notes": [
+    "Line format: timestamp os.time()|severity|origin|message. Default severity \"I\", default origin empty string.",
+    "The in-memory list is emptied on career activation (onCareerActive): lines not saved before are lost."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_saveSystem."
+    }
+  },
+  "functions": {
+    "addLog": {
+      "desc": "Adds a line to the in-memory log (written to career.log at the next save).",
+      "params": {
+        "message": {
+          "type": "string",
+          "desc": "Message text."
+        },
+        "origin": {
+          "type": "string|nil",
+          "desc": "Name of the emitting module (\"\" by default)."
+        },
+        "severity": {
+          "type": "string|nil",
+          "desc": "Severity, \"I\" by default (the value is not validated)."
+        }
+      },
+      "internal": false
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Hook called when the profile is saved: adds a \"Save game to ...\" line then writes (append) all the lines to <saveRoot>/<slot>/career.log and empties the list.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Path of the current save."
+        }
+      },
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook called when career becomes active: empties the list and adds \"Loaded game <path>\".",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true on activation; nothing is done if false."
+        }
+      },
+      "internal": true
+    }
+  }
+}

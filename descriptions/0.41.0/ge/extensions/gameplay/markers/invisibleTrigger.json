@@ -1,0 +1,134 @@
+{
+  "path": "lua/ge/extensions/gameplay/markers/invisibleTrigger.lua",
+  "module": "Invisible spherical trigger: from an invisibleTrigger POI (pos, radius, onEnter, onInside, onExit), calls the Lua callbacks when a player's vehicle enters the sphere, stays in it, or leaves it. The inside/outside state is tracked per player (multiseat) and kept by cluster id. The module returns {create, cluster}. Useful for gameplay triggers without any visual.",
+  "usage": "-- POI providing markerInfo.invisibleTrigger\nmarkerInfo = { invisibleTrigger = {\n  pos = vec3(0,0,0), radius = 10,\n  onEnter = function(interactData) log('I','', 'enters') end,\n  onExit  = function(interactData) log('I','', 'exits') end\n}}",
+  "notes": [
+    "The callbacks receive interactData: vehPos, isWalking, playerIndex (0 if absent), etc.",
+    "Nothing is triggered when the player is walking (isWalking); the inside/outside state is then not updated.",
+    "The insideByCluster state is kept across marker recreations (POI regeneration) so as not to retrigger onEnter for a player already inside; hide() clears this state for the cluster.",
+    "Cluster: one per POI, id 'invisibleTrigger#<poi.id>', visibilityRadius = 0, showOnMinimap = false."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Builds an invisible trigger marker (instance of C).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed to C:init (unused)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Marker instance."
+        }
+      ],
+      "internal": false
+    },
+    "cluster": {
+      "desc": "Turns each invisibleTrigger POI into a distinct cluster (no merging) and adds it to allClusters.",
+      "params": {
+        "pois": {
+          "type": "table[]",
+          "desc": "POIs with markerInfo.invisibleTrigger {pos, radius, onEnter, onInside, onExit}."
+        },
+        "allClusters": {
+          "type": "table[]",
+          "desc": "List of clusters completed in place."
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Spherical trigger without visual.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "update": {
+          "desc": "Does nothing (the debug drawing is commented out).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Ignored."
+            }
+          },
+          "internal": true
+        },
+        "interactInPlayMode": {
+          "desc": "Does nothing.",
+          "params": {
+            "interactData": {
+              "type": "table",
+              "desc": "Ignored."
+            },
+            "interactableElements": {
+              "type": "table[]",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "interactWhileMoving": {
+          "desc": "Called every frame: if the player's vehicle is in the sphere, calls onEnter (on the first frame inside) then onInside; when leaving, calls onExit.",
+          "params": {
+            "interactData": {
+              "type": "table",
+              "desc": "Frame data: vehPos, isWalking, playerIndex."
+            }
+          },
+          "internal": false
+        },
+        "setup": {
+          "desc": "Stores cluster, pos, radius and the three callbacks; links the per-player inside/outside state to that of the cluster id.",
+          "params": {
+            "cluster": {
+              "type": "table",
+              "desc": "Cluster from cluster()."
+            }
+          },
+          "internal": true
+        },
+        "createObjects": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "setHidden": {
+          "desc": "Does nothing.",
+          "params": {
+            "value": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "show": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "hide": {
+          "desc": "Clears the inside/outside state of all players for this cluster.",
+          "internal": false
+        },
+        "clearObjects": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "instantFade": {
+          "desc": "Does nothing.",
+          "params": {
+            "visible": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

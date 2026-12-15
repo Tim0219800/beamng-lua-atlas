@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/collision.lua",
+  "module": "Filter that prevents the camera passing through scenery: casts static rays (castRayStatic) from the target to the four corners of the camera's near plane and moves the camera closer to the target if a wall is in the way (minimum distance 0.5 m). With no obstacle, only one corner is tested per frame (in turn); on first contact, all four are tested every frame until a clear frame. Active only if the 'cameraCollision' setting is true. Returns a constructor.",
+  "notes": [
+    "Per-instance state (each view/split-screen has its own filter). Safety margin 0.1 m; near plane assumed 0.4 x 0.2 m. Smoothing only acts when the camera moves away (gradual return); moving closer is immediate.",
+    "The extracted page says isObstacleInFrontOfCam(cornerIdx) but the code takes (rayDestinations, cornerIdx)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Camera collision filter.",
+      "functions": {
+        "init": {
+          "desc": "Resets the state (distances, ray index, smoothing) and reads the cameraCollision setting.",
+          "internal": true
+        },
+        "onSettingsChanged": {
+          "desc": "Hook: re-reads the 'cameraCollision' setting (true by default).",
+          "internal": true
+        },
+        "isObstacleInFrontOfCam": {
+          "desc": "Detects geometry that the corner rays do not see: full crossing of a wall in one frame, or a near-plane edge that cuts a surface.",
+          "params": {
+            "rayDestinations": {
+              "type": "vec3[]",
+              "desc": "the 4 corners of the near plane"
+            },
+            "cornerIdx": {
+              "type": "integer",
+              "desc": "corner 1 to 4 to test"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if obstacle"
+            }
+          ],
+          "internal": true
+        },
+        "update": {
+          "desc": "Computes the new camera position on the target -> camera axis and writes data.res.pos.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "internal": true
+        },
+        "onVehicleSwitched": {
+          "desc": "Hook: resets the filter (calls init).",
+          "internal": true
+        },
+        "collidingCamDistance": {
+          "desc": "Target -> camera distance imposed by collision.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "distance in meters, nil if there is no collision"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

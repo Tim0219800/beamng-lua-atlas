@@ -1,0 +1,128 @@
+{
+  "path": "lua/ge/extensions/campaign/dealer.lua",
+  "module": "Campaign dealer: holds a stock (M.state.stock) keyed by uppercase item type. A stock is either a list of tables (vehicles {model, config}) or an accumulated number. Saved and restored with the campaign (onSaveCampaign / onResumeCampaign). The buy function is empty (not implemented).",
+  "usage": "campaign_dealer.addToStock('$$$_vehicles', {model='pickup', config='base'})\nlocal stock = campaign_dealer.getStock('$$$_VEHICLES')",
+  "notes": [
+    "addToStock and removeFromStock uppercase itemType; getStock does not: it must therefore be given the type already in uppercase.",
+    "Probable bug: existItem considers an entry a duplicate as soon as a single field of the existing entry equals that of valueObj (not all fields); two vehicles of the same model with a different config are therefore seen as identical.",
+    "removeFromStock compares the model and config of the entries and leaves debug prints; for a numeric stock it subtracts the value.",
+    "onDeserialized only logs; onResumeCampaign replaces M.state with the received data (without copying)."
+  ],
+  "fields": {
+    "state": {
+      "type": "table",
+      "desc": "Saved state: {stock = table<string, table|number>}."
+    }
+  },
+  "functions": {
+    "addToStock": {
+      "desc": "Adds an object (table, no duplicates according to existItem) or a quantity (number) to the stock of the given type. Creates the entry if needed.",
+      "params": {
+        "itemType": {
+          "type": "string",
+          "desc": "Stock type (converted to uppercase)."
+        },
+        "valueObj": {
+          "type": "table|number",
+          "desc": "Object to add or quantity."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getStock": {
+      "desc": "Returns a deep copy of the stock of a type (creates an empty list if absent).",
+      "params": {
+        "itemType": {
+          "type": "string",
+          "desc": "Stock type, as registered (uppercase)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|number",
+          "desc": "Copy of the stock."
+        }
+      ],
+      "internal": false
+    },
+    "removeFromStock": {
+      "desc": "Removes from the stock the first entry whose model and config match (table value) or subtracts the quantity (number value).",
+      "params": {
+        "itemType": {
+          "type": "string",
+          "desc": "Stock type (converted to uppercase)."
+        },
+        "valueObj": {
+          "type": "table|number",
+          "desc": "Object {model, config} to remove or quantity."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "buy": {
+      "desc": "Intended to buy an object from the stock; the body is empty in this version.",
+      "params": {
+        "itemType": {
+          "type": "string",
+          "desc": "Stock type."
+        },
+        "index": {
+          "type": "integer",
+          "desc": "Position of the object (inferred from the name)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Serialization hook: returns a deep copy of M.state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy of the state."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after deserialization; only logs.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Deserialized data (not used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSaveCampaign": {
+      "desc": "Campaign save hook: calls saveCallback(M.__globalAlias__, copy of the state).",
+      "params": {
+        "saveCallback": {
+          "type": "function",
+          "desc": "Receives (module global alias, data)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onResumeCampaign": {
+      "desc": "Campaign resume hook: replaces M.state with data.",
+      "params": {
+        "campaignInProgress": {
+          "type": "any",
+          "desc": "Current campaign (not used)."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Saved state."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

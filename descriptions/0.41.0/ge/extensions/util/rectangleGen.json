@@ -1,0 +1,57 @@
+{
+  "path": "lua/ge/extensions/util/rectangleGen.lua",
+  "module": "Graph generator by rectangle splitting, used for procedural circuit generation (see procTrack). From starting rectangles, it successively cuts the largest splittable rectangle (vertically or horizontally) until the desired number of zones is reached, then computes the neighborhoods between adjacent rectangles. Each rectangle becomes a node (its rounded center) of the returned graph.",
+  "notes": [
+    "Parameters read: params.startingRects (x, y, width, height, force, noSplit, start, finish), params.rectModeParams (numNodes, minXDist, minYDist, vertSplitFunction(width, height), cutValueFunction()) and params.path.closed.",
+    "Rectangles marked noSplit are never split and are added after the splitting phase; start and finish are kept only for them (graph.start / graph.finish).",
+    "Splitting stops when no rectangle can be cut any more: the number of nodes can then be lower than numNodes.",
+    "Node coordinates are rounded down to the integer (x - x%1).",
+    "The \"rectangle with no neighbor\" test is present but its action (return graph) is commented out: no validity check is performed."
+  ],
+  "functions": {
+    "getGraph": {
+      "desc": "Recursively splits the starting rectangles, computes the neighbors (adjacent rectangles sharing an edge) and builds the node graph.",
+      "params": {
+        "params": {
+          "type": "table",
+          "desc": "Parameters: startingRects, rectModeParams, path (see notes)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{nodes = list of {x, y, neighbours = list of {index, dist}, name = 'rect_<i>', force, closestNeighbourDist}, start = node or nil, finish = node or nil}"
+        }
+      ],
+      "internal": false
+    },
+    "dist": {
+      "desc": "2D Euclidean distance between points (a, b) and (x, y).",
+      "params": {
+        "a": {
+          "type": "number",
+          "desc": "X of the first point"
+        },
+        "b": {
+          "type": "number",
+          "desc": "Y of the first point"
+        },
+        "x": {
+          "type": "number",
+          "desc": "X of the second point"
+        },
+        "y": {
+          "type": "number",
+          "desc": "Y of the second point"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

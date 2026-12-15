@@ -1,0 +1,301 @@
+{
+  "path": "lua/vehicle/bdebugImpl.lua",
+  "module": "Full implementation of the vehicle's visual debug tool (lazily loaded by bdebug.lua). Draws nodes, beams, torsion bars, collision triangles, rails/slidenodes, center of gravity, aerodynamics, wheel thermals, tire contact point and steering geometry via debugDrawer, according to M.state.vehicle (modes numbered from 1; 1 = 'off'). It sends the state to the GE (guihooks BdebugUpdate and extensions.hook onBDebugUpdate). Modders generally go through bdebug.*, not directly through bdebugImpl.",
+  "notes": [
+    "M.state.vehicle contains for each family an index (nodeTextMode, nodeVisMode, beamTextMode, beamVisMode, collisionTriangleVisMode, torsionBarVisMode, railsSlideNodesVisMode, cogMode, nodeDebugTextMode...) and the list of corresponding modes (...Modes); mode 1 = 'off'. Drawing is enabled only if vehicleDebugVisible is true and at least one non-table field differs from initState.vehicle.",
+    "Beam types (C values, do not change): 0 NORMALTYPE, 1 BEAM_ANISOTROPIC, 2 BEAM_BOUNDED, 3 BEAM_PRESSURED, 4 BEAM_LBEAM, 5 BEAM_BROKEN, 6 BEAM_HYDRO, 7 BEAM_SUPPORT.",
+    "The displayed nodes/beams are sent to the GE (requestDrawnNodesGE/BeamsGE) only once: the callback list is emptied after sending. The callbacks are called as geFuncName(list, scale).",
+    "M.nodeCollision stays nop until the relevant visualization mode enables it internally; M.beamBroke is active only for the beam modes 'type+broken' (5) and 'brokenOnly' (6) when the tool is visible.",
+    "Each debugDraw asks the GE for the viewport size (debug_vehicleDebug.bdebugRequestViewportSize); the GE answers with receiveViewportSize.",
+    "Inconsistency: in setNodeDebugText, the guard `if not M.state then return log(...) end` does a `return log(...)`; it works but the return value is that of log. Also, updateUIs deliberately sends the state to the GE via queueGameEngineLua (workaround for a bug, according to the comment).",
+    "The first call to init copies the savedState (or initState) and takes from newPartialState only the fields nodeDebugTextTypeToID, nodeDebugTextMode and nodeDebugTextModes (and partsSelected)."
+  ],
+  "fields": {
+    "initState": {
+      "type": "table",
+      "desc": "Default state: vehicleDebugVisible=false, objectId, and vehicle = all the modes (nodeTextModes, nodeVisModes, beamTextModes, beamVisModes, collisionTriangleVisModes, torsionBarVisModes, railsSlideNodesVisModes, cogModes, aerodynamics...), scales (aerodynamicsScale 0.1, nodeTextMaxDist 10), tireContactPoint, steeringGeometry (steeringGeometryLineLength 20), wheelThermals."
+    },
+    "state": {
+      "type": "table",
+      "desc": "Current state (copy of initState at init, replaced by setState). Set at init: nil before."
+    },
+    "stateNoReset": {
+      "type": "table",
+      "desc": "State kept across mode resets (received with setState)."
+    },
+    "partsState": {
+      "type": "table",
+      "desc": "{partsSelected = table}: selected parts to highlight."
+    },
+    "nodeCollision": {
+      "type": "function",
+      "desc": "Hook nodeCollision(p) called by the engine on node collision; nop by default, enabled by the relevant visualization mode."
+    },
+    "beamBroke": {
+      "type": "function",
+      "desc": "Hook beamBroke(id, energy) called when a beam breaks; nop except in broken beams mode."
+    },
+    "debugDraw": {
+      "type": "function",
+      "desc": "Debug drawing debugDraw(focusPos) called every frame by the main loop; nop if no mode is active."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Initializes the tool: counts nodes, beams, triangles, torsion bars, rails and slidenodes of v.data, copies the saved state, retrieves the debug texts and selected parts from bdebug.lua and sends the state to the UI. Called by bdebug.lua on lazy loading.",
+      "params": {
+        "savedState": {
+          "type": "table|nil",
+          "desc": "State saved before reload; nil to start from initState."
+        },
+        "newPartialState": {
+          "type": "table",
+          "desc": "Partial state accumulated by bdebug before init (vehicle.nodeDebugText*, partsSelected)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "On vehicle reset: empties the memories of broken/deformed beams and triggered groups so that the messages repeat.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestState": {
+      "desc": "Sends the current state (state and stateNoReset) to the GE (guihooks BdebugUpdate and hook onBDebugUpdate).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setState": {
+      "desc": "Replaces the state with the one received from the UI (ignored if state.objectId differs from the current object), recomputes vehicleDebugVisible and the drawing, then sends the state back to the UI unless notSendBack.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "New state (with objectId and vehicle)."
+        },
+        "stateNoReset": {
+          "type": "table",
+          "desc": "New non-reset state."
+        },
+        "notSendBack": {
+          "type": "boolean|nil",
+          "desc": "true to not send the state back to the UI."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "receiveViewportSize": {
+      "desc": "Stores the viewport size (useful for placing texts/legends). Called by the GE in response to bdebugRequestViewportSize.",
+      "params": {
+        "sizeX": {
+          "type": "number",
+          "desc": "Width in pixels."
+        },
+        "sizeY": {
+          "type": "number",
+          "desc": "Height in pixels."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "requestDrawnNodesGE": {
+      "desc": "Registers a GE function to call at the next draw with the list of drawn nodes: geFuncName(nodesDrawn, nodeScale).",
+      "params": {
+        "geFuncName": {
+          "type": "string",
+          "desc": "Name of the GE function."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestDrawnBeamsGE": {
+      "desc": "Registers a GE function to call at the next draw with the list of drawn beams: geFuncName(beamsDrawn, beamScale).",
+      "params": {
+        "geFuncName": {
+          "type": "string",
+          "desc": "Name of the GE function."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onPlayersChanged": {
+      "desc": "Hook called when the player changes vehicle (m = true if this vehicle is concerned): updates the drawing and sends the state back to the UI.",
+      "params": {
+        "m": {
+          "type": "boolean",
+          "desc": "True if this vehicle is (becomes) the player vehicle (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPartsSelected": {
+      "desc": "Defines the selected parts (M.partsState.partsSelected) used to highlight nodes, beams, etc.",
+      "params": {
+        "parts": {
+          "type": "table",
+          "desc": "Part selection."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setNodeDebugText": {
+      "desc": "Adds a text on a node in the given group (created if absent), then updates the drawing and the UI.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Name of the text group."
+        },
+        "nodeCID": {
+          "type": "integer",
+          "desc": "Runtime node ID."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text to display."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearNodeDebugText": {
+      "desc": "Removes the texts of a node in a group.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Group name."
+        },
+        "nodeCID": {
+          "type": "integer",
+          "desc": "Runtime node ID."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearTypeNodeDebugText": {
+      "desc": "Removes an entire text group and realigns the indices of the following groups as well as the selected mode.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Group name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearAllNodeDebugText": {
+      "desc": "Removes all node debug text groups (only 'off' remains).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "isEnabled": {
+      "desc": "Indicates whether the visual debug is displayed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "M.state.vehicleDebugVisible."
+        }
+      ],
+      "internal": false
+    },
+    "setEnabled": {
+      "desc": "Shows or hides the visual debug, updates the drawing and the UI.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "toggleEnabled": {
+      "desc": "Toggles the debug display. Reserved for the input system, not for the UI.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "nodetextModeChange": {
+      "desc": "Shifts the node text mode (cyclic) and displays a UI message with the mode name.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 next, -1 previous."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodevisModeChange": {
+      "desc": "Shifts the node visualization mode (cyclic) with a UI message.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodedebugtextModeChange": {
+      "desc": "Shifts the displayed node debug text group (cyclic) with a UI message.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "skeletonModeChange": {
+      "desc": "Shifts the beam visualization mode (beamVisMode, cyclic) with a UI message.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "colTrisModeChange": {
+      "desc": "Shifts the collision triangle mode (cyclic) with a UI message.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "cogChange": {
+      "desc": "Shifts the center of gravity display mode (cyclic) with a UI message.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetModes": {
+      "desc": "Resets the state to a copy of initState (all modes 'off'), displays the message vehicle.bdebug.clear and updates the UI.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

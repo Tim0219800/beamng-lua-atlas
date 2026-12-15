@@ -1,0 +1,235 @@
+{
+  "path": "lua/vehicle/energyStorage.lua",
+  "module": "Manager of the vehicle's energy tanks (fuel, battery, N2O, compressed air...). At init it dynamically loads each type from lua/vehicle/energyStorage/<type>.lua for each entry of the jbeam `energyStorage` section, registers the storages with the powertrain devices (device.energyStorage), updates `remainingRatio` every frame and relays beam break, coupling and part condition events. A modder uses it to find a storage by name (getStorage/getStorageSafe) and read/modify its stored energy.",
+  "usage": "local tank = energyStorage.getStorage(\"mainTank\")\nif tank then\n  print(tank.storedEnergy, tank.remainingRatio)\nend\n-- call safe from errors: returns a fake object if the name does not exist\nenergyStorage.getStorageSafe(\"nope\"):setRemainingVolume(0)",
+  "notes": [
+    "Each storage is created by `<factory>.new(jbeamData)` with jbeamData = the jbeam entry merged with the jbeam section of the same name (v.data[name]). The `type` field chooses the file (electricBattery, fuelTank, n2oTank, pressureTank, or any .lua in the energyStorage folder).",
+    "An unknown type causes an error log and an immediate `return` from init: the following storages and the device wiring are then not initialized.",
+    "Each storage exposes at least name, storedEnergy, initialStoredEnergy and remainingRatio (recomputed here every frame = storedEnergy / initialStoredEnergy, or 0 if the initial energy is 0). Recognized optional methods: updateGFX, reset, onBreak, onCouplerFound, onCouplerAttached, onCouplerDetached, setPartCondition, getPartCondition, serialize.",
+    "breakTriggerBeam (beam name or list of names): when one of them breaks, beamBroke calls storage:onBreak() and sets damageTracker('energyStorage', name) to true.",
+    "M.updateGFX is nop as long as no storage exists; init replaces it with the real function only if storageCount > 0.",
+    "onDeserialize is empty (the restore code is commented out): the state serialized by onSerialize is not read back.",
+    "onCouplerAttached receives attachSpeed but does not pass it to the storages (they receive nodeId, obj2id, obj2nodeId, attachEnergy).",
+    "getPartCondition never provides a visual condition (canProvideVisualCondition stays false)."
+  ],
+  "fields": {
+    "nilStorage": {
+      "type": "table",
+      "desc": "'Magic' fake storage created in init: any indexing or call returns itself, writes are ignored. Returned by getStorageSafe when the name does not exist. Is {} (without a metatable) before the first init."
+    },
+    "updateGFX": {
+      "type": "function",
+      "desc": "Is nop (global variable nop) as long as there is no storage; replaced in init by the per-frame update function. (The extraction .md flags nop as undefined: it is an engine global.)"
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Called at vehicle initialization: discovers the available types, instantiates the jbeam storages, registers them in the powertrain devices, builds the table of beams that trigger a break and creates nilStorage.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Called at vehicle reset: calls reset() of each storage, sets their damage back to false in damageTracker and re-registers the storages with the devices.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "beamBroke": {
+      "desc": "Called by the engine when a beam breaks. If the beam is a trigger of a storage, calls storage:onBreak() and sets the damage in damageTracker.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Identifier (cid) of the broken beam."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerFound": {
+      "desc": "Hook called when a coupler finds a nearby partner; relayed to storage:onCouplerFound.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of this vehicle."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Identifier of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "nodeDist": {
+          "type": "number",
+          "desc": "Distance between the two nodes (m)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook called when a coupler attaches; relayed to storage:onCouplerAttached without attachSpeed.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "attachSpeed": {
+          "type": "number",
+          "desc": "Attach speed (not passed on)."
+        },
+        "attachEnergy": {
+          "type": "number",
+          "desc": "Attach energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook called when a coupler detaches; relayed to storage:onCouplerDetached.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the other vehicle."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Break force."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getStorages": {
+      "desc": "Returns the table of all storages keyed by name.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Storages by name."
+        }
+      ],
+      "internal": false
+    },
+    "getStorage": {
+      "desc": "Returns the storage with this name, or nil if it does not exist.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Storage name (jbeam name field)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The storage or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getStorageSafe": {
+      "desc": "Like getStorage but returns nilStorage (object that absorbs all accesses and calls) if the name is unknown, with a debug log.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Storage name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The storage or nilStorage."
+        }
+      ],
+      "internal": false
+    },
+    "getPartCondition": {
+      "desc": "Aggregates the integrity condition of the storages linked to the part ('energyStorage:<name>' types). integrityValue is the minimum of the storage values, integrityState a table by name.",
+      "params": {
+        "partTypeData": {
+          "type": "table<integer, string>",
+          "desc": "List of part types, e.g. {\"energyStorage:mainTank\"}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{integrityValue, integrityState, visualValue, visualState}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if at least one storage can provide an integrity condition."
+        },
+        {
+          "type": "boolean",
+          "desc": "Visual condition available (always false)."
+        }
+      ],
+      "internal": true
+    },
+    "setPartCondition": {
+      "desc": "Applies the part condition (odometer, integrity, visual) to the storages linked to the part; if integrity is a table with the key energyStorage, the storage value is taken by its name.",
+      "params": {
+        "partTypeData": {
+          "type": "table<integer, string>",
+          "desc": "Part types 'energyStorage:<name>'."
+        },
+        "odometer": {
+          "type": "number",
+          "desc": "Part odometer (inferred from code)."
+        },
+        "integrity": {
+          "type": "number|table",
+          "desc": "Integrity or table {energyStorage = {name = value}}."
+        },
+        "visual": {
+          "type": "any",
+          "desc": "Visual condition passed as is."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDeserialize": {
+      "desc": "Deserialization (save) hook; currently without effect (code commented out).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Serialized data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook: returns {name = storage:serialize()} for the storages that have serialize().",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, any>",
+          "desc": "Serialized data by storage name."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

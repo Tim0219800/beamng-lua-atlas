@@ -1,0 +1,85 @@
+{
+  "path": "lua/ge/extensions/ui/liveries/textures.lua",
+  "module": "Provides the livery UI with the catalog of dynamic decal textures, classified by tags (digit, gradient, letter, logo, noise, pattern, shape, textureFill, Team Offroad) plus an \"others\" category for untagged textures. The texture scan runs in a job (editor_api_dynamicDecals_textures.setupAsync) with a progress stream, and the results are sent to the UI via guihooks. Also stores the item chosen in the selector.",
+  "notes": [
+    "guihooks events emitted: liveries_textureSelectorDataLoaded (metadata, end of scan), liveries_textureCategoryData ({requestId, category, groups}), stream liveries_textureLoadProgress ({count, total, percent, inProgress}).",
+    "percent is -1 while the total number of files is unknown (indeterminate progress).",
+    "A texture with several tags appears in each of their groups (intended, according to the code comment).",
+    "If the editor_api_dynamicDecals_textures API is missing, loadTextures returns \"unavailable\"."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: editor_api_dynamicDecals_textures."
+    }
+  },
+  "functions": {
+    "getTagLabel": {
+      "desc": "Returns the translation key (ui.liveries.edit.decalCategories.*) associated with a texture tag.",
+      "params": {
+        "tag": {
+          "type": "string",
+          "desc": "Tag identifier, for example \"logo\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Translation key, nil if the tag is unknown."
+        }
+      ]
+    },
+    "loadTextures": {
+      "desc": "Launches in a job (rate 1/30) the asynchronous texture scan if they are not already loaded, publishes the progress, then triggers liveries_textureSelectorDataLoaded with getSelectorMetadata().",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"startLoading\", \"alreadyLoading\" (job running, progress is returned) or \"unavailable\" (API missing)."
+        }
+      ]
+    },
+    "getSelectorMetadata": {
+      "desc": "Builds the selector metadata: default category \"all\", then sorted list of categories (known tags, \"others\" if untagged textures exist), \"all\" first.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{defaultCategory = \"all\", categories = {{value, label}, ...}}."
+        }
+      ]
+    },
+    "requestSelectorCategory": {
+      "desc": "Prepares the texture groups of a category (\"all\": all tags plus \"others\"; \"others\": untagged textures; or a specific tag) and sends them to the UI via the liveries_textureCategoryData event. Each item has name, label, value (file name) and preview (path).",
+      "params": {
+        "category": {
+          "type": "string",
+          "desc": "Requested category; a non-string value is replaced by \"all\"."
+        },
+        "requestId": {
+          "type": "number",
+          "desc": "Identifier returned as is in the event (0 by default)."
+        }
+      }
+    },
+    "setSelectorItem": {
+      "desc": "Stores the chosen catalog item, kept while navigating to the transform screen.",
+      "params": {
+        "item": {
+          "type": "table|nil",
+          "desc": "Chosen item."
+        }
+      }
+    },
+    "getSelectedItem": {
+      "desc": "Returns the item stored by setSelectorItem.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Chosen item or nil."
+        }
+      ]
+    },
+    "clearSelectedItem": {
+      "desc": "Forgets the chosen item."
+    }
+  }
+}

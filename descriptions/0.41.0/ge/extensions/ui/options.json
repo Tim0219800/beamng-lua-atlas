@@ -1,0 +1,42 @@
+{
+  "path": "lua/ge/extensions/ui/options.lua",
+  "module": "Small GE-side utility for the layout of the Vue options menu. It reads which layout.json / layout.dev.json files exist in the user folder and can save a layout in /ui/ui-vue/src/modules/options/runtime/ (therefore in the user folder). Useful to a modder who wants to override the options menu structure.",
+  "usage": "ui_options.saveLayout(\"mon-layout\", jsonString) -- writes layout.mon-layout.json",
+  "notes": [
+    "The saveLayout key must be empty/nil or match ^[%w%-_]+$; otherwise the function logs an error and returns false.",
+    "isValidKey is only called if key is neither nil nor empty, so there is no risk of a string.match error on nil."
+  ],
+  "functions": {
+    "getUserFolderLayouts": {
+      "desc": "Lists those of the layout.json and layout.dev.json files whose real path is under the user folder (FS:getUserPath).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File names found; empty if the user folder is unknown."
+        }
+      ],
+      "internal": false
+    },
+    "saveLayout": {
+      "desc": "Writes the JSON data to layout[.key].json under /ui/ui-vue/src/modules/options/runtime/ via writeFile.",
+      "params": {
+        "key": {
+          "type": "string|nil",
+          "desc": "File suffix (safe slug); nil or empty for layout.json."
+        },
+        "data": {
+          "type": "string",
+          "desc": "Already serialized JSON content."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the write succeeded, false if data is not a string, the key is invalid or the write fails."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/modules/levelModule.lua",
+  "module": "Flowgraph module (moduleOrder 100) that synchronizes a project's actions with level loading. It lets you defer a function until loading finishes (delayOrInstantFunction) and reload the collision (be:reloadCollision) after a level loads or at the end of the tick when a prefab is loaded.",
+  "notes": [
+    "The loading test is done by core_gamestate.loading(). The isLoadingLevel field is commented out and unused.",
+    "beginLoadingLevel is empty.",
+    "uniqueFuns is created and cleared but never used; the prefabs list is only filled."
+  ],
+  "functions": {
+    "init": {
+      "desc": "Creates the tables funs, uniqueFuns and prefabs, initializes the collision reload flags then calls clear().",
+      "internal": true
+    },
+    "clear": {
+      "desc": "Clears the tables and sets the flags reloadCollisionOnLevelLoading / reloadCollisionOnAfterTrigger back to false.",
+      "internal": true
+    },
+    "beginLoadingLevel": {
+      "desc": "Intended to signal the start of a level load (empty body).",
+      "internal": true
+    },
+    "finishedLevelLoading": {
+      "desc": "To be called at the end of level loading: reloads the collision if requested, runs then clears the deferred functions.",
+      "internal": true
+    },
+    "afterTrigger": {
+      "desc": "Called after the graph tick: if reloadCollisionOnAfterTrigger is true, calls be:reloadCollision().",
+      "internal": true
+    },
+    "delayOrInstantFunction": {
+      "desc": "Runs fun immediately if no level is loading, otherwise queues it until finishedLevelLoading.",
+      "params": {
+        "fun": {
+          "type": "function",
+          "desc": "function with no arguments"
+        }
+      }
+    },
+    "prefabLoaded": {
+      "desc": "Signals that a prefab was loaded: requests a collision reload (at the end of level loading if in progress, otherwise after the tick) and stores the id.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "prefab object id"
+        }
+      }
+    },
+    "executionStopped": {
+      "desc": "Called when the project stops: calls clear().",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "path": "lua/ge/extensions/ui/garage/routeLifecycleCallbacks.lua",
+  "module": "Lifecycle callbacks for the garage photo mode UI routes. For the \"garage.photomode\" routes (and \"garage.photomode.*\"), opens a photomode session with the \"garage\" profile on entry, attaches the route data provided by ui_pause_providers_routeData_photomode, and closes the session on exit. Other routes are ignored.",
+  "notes": [
+    "Depends on ui_pause_providers_routeData_photomode and ui_pause_photomode (declared in M.dependencies).",
+    "All three hooks call dump(...) to log the route name (debug traces left in the code).",
+    "onPhotomodeLeave has no route name filter: it calls onPhotomodeRouteLeave and endPhotomodeSession for any exit notified to it."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before: ui_pause_providers_routeData_photomode, ui_pause_photomode."
+    }
+  },
+  "functions": {
+    "onPhotomodeEnter": {
+      "desc": "Hook called when the UI enters a photomode route. If the route is garage.photomode[.*]: starts the photomode session (\"garage\" profile), adds data.photomode and notifies onPhotomodeRouteEnter.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route change context (unused)."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route; only the name field is read."
+        },
+        "fromRoute": {
+          "type": "table|nil",
+          "desc": "Previous route (unused)."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data, enriched with photomode."
+        }
+      },
+      "internal": true
+    },
+    "onPhotomodeMount": {
+      "desc": "Hook called when the route is mounted: adds data.photomode if the route is garage.photomode[.*].",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route change context (unused)."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route; only name is read."
+        },
+        "fromRoute": {
+          "type": "table|nil",
+          "desc": "Previous route (unused)."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data, enriched with photomode."
+        }
+      },
+      "internal": true
+    },
+    "onPhotomodeLeave": {
+      "desc": "Hook called when leaving the route: notifies onPhotomodeRouteLeave then ends the photomode session (endPhotomodeSession).",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route change context (unused)."
+        },
+        "toRoute": {
+          "type": "table|nil",
+          "desc": "Destination route; name passed to onPhotomodeRouteLeave."
+        },
+        "fromRoute": {
+          "type": "table|nil",
+          "desc": "Route being left (used for the log)."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data (not used)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

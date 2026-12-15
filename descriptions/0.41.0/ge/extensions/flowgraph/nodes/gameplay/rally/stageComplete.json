@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/stageComplete.lua",
+  "module": "Flowgraph node \"Rally Mode Stage Complete\" (category once_instant, tag rally, no pin). Signals the end of the stage (vehicle stopped) by triggering extensions.hook('onRallyStageComplete').",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Emits the onRallyStageComplete hook.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

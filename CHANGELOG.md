@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.41.0-1 (2026-12-15)
+
+Move to BeamNG.drive 0.41.0.0 (build 332972). 0.41 is mostly a content update: the Lua API barely moves.
+
+API changes (full list in `doc/0.41.0/changements.md`):
+
+- Breaking: `core_couplerCameraModifier.checkForTrailer` and `onCouplerAttached` now also take the two coupler node ids; only real towing couplers count.
+- Removed modules: `core_ropeVisualTest`, `util_vehicleRopeDebug` (debug tools).
+- New: `ui_visibility.onClientEndMission`, which shows the UI again when a level is left. No hook added or removed.
+
+Behaviour changes without API change, described in the module notes:
+
+- Hydraulics: pumps and accumulators publish their pressure in electrics in kPa (`<device>_accumulatorPressure`); cylinders estimate their chamber pressures (`<pump>_<cylinder>_pressure`). New jbeam keys: `accumulatorPressureElectricsName`, `pressureElectricsName`, `extendPressureElectricsName`, `contractPressureElectricsName`, `pressureSmoothing`.
+- Levels with `"wip": true` in `info.json` get a WIP badge in the level selector.
+- `gameplay_achievement`: the time/value mix-up noted in 0.40.5 is gone from the code.
+
+Known limit: the in-game C++ scan has not been redone yet. `cpp.md` and the `cpp/` stubs come from 0.40.5 and say so.
+
+Tools:
+
+- `extraire.py` understands `const NAME = ...` and numbers such as `20_000` (BeamNG's extended LuaJIT syntax).
+- `comparer.py` and `generer.py` detect a C++ scan taken from an older version: no C++ diff, and a warning on the page and in the stubs.
+
 ## 0.40.5-3 (2026-11-16)
 
 English becomes the main language of the atlas; French stays available as the secondary language.

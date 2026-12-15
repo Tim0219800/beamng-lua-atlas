@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/setNoteSearch.lua",
+  "module": "Flowgraph node \"Rally Mode Set NoteSearch\" (tag rally, no category). Intended to search for the nearest pacenotes rather than the next one. Inputs: noteSearch (pulse) and recoveredTo (table, recovery point).",
+  "notes": [
+    "Unfinished node: on pulse it only logs \"setNoteSearch\" and does dump(recoveredTo) if provided; it does not modify any state."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "On the noteSearch pulse: dump of recoveredTo and debug log, with no other effect.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

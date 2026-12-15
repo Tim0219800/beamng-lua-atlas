@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/staticEditor/vePartList.lua",
+  "module": "\"Part List\" window of the vehicle editor's Static Editor. It lists the available JBeam parts of the loaded vehicle (or only the active parts, \"Active\" checkbox), with columns Name, Filename and Last modified, sorting by column and text search (name or file). Clicking a row selects the part (vEditor.selectedPart) and opens the Part Tree and Part Text View windows; double-clicking a column copies the part name or the file name to the clipboard; right click opens the file's folder.",
+  "usage": "extensions.load('editor_vehicleEditor_staticEditor_vePartList')\neditor_vehicleEditor_staticEditor_vePartList.open()",
+  "notes": [
+    "Uses jbeam/io: getAvailableParts(ioCtx) and getPart(ioCtx, partName), with vEditor.vehData.ioCtx and vEditor.vehData.vdata.activePartsData.",
+    "When the list is built, the part whose slotType is 'main' becomes the selected part.",
+    "The modification date (FS:stat(file).modtime) is displayed as relative text: \"last minute\", \"last hour\", \"last 24h: date\", \"last week: date\", then date only.",
+    "The Filename and Last modified columns are hidden by default (TableColumnFlags_DefaultHide).",
+    "The search is a case-sensitive substring search of the typed text against the lowercased name/file (partName:lower():find(text, 1, true)): input containing uppercase letters matches nothing.",
+    "onSerialize/onDeserialized preserve vEditor.selectedPart across a Lua reload."
+  ],
+  "fields": {
+    "menuEntry": {
+      "type": "string",
+      "desc": "Apps menu entry text: \"Part List\"."
+    }
+  },
+  "functions": {
+    "open": {
+      "desc": "Shows the \"Part List\" window (editor.showWindow)."
+    },
+    "onEditorGui": {
+      "desc": "Editor hook called every frame: builds the part list on the first pass (or after the Active filter changes), then draws the window, the sorted/filtered table and the context menu. Does nothing without a vehicle loaded in the editor.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Editor hook called at initialization: registers the window (500x400, vehicleEditor tool).",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a Lua reload: saves the selected part.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{selectedPart = string|nil}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a Lua reload: restores vEditor.selectedPart.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "table produced by onSerialize"
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/fadeFromBlack.lua",
+  "module": "Flowgraph node \"Fade From Black\" (category once_f_duration): fades the screen in from black. Input \"duration\" (0.75 s by default). Duration output handled by setDurationState (flow \"complete\", former name \"done\"). Uses ui_fadeScreen.fadeFromBlack, or ends the loading screen (server.fadeoutLoadingScreen) if the game is loading.",
+  "notes": [
+    "Depends on ui_fadeScreen and gameplay_missions_missionManager.",
+    "If the screen is already not black or if the fade was stopped, goes directly to the 'finished' state.",
+    "The 'finished' state also arrives through the onScreenFadeState(3) hook."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Resets the 'inactive' state and isFadeScreenActive = false.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Duration state 'inactive'.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Resets the 'inactive' state.",
+          "internal": true
+        },
+        "onScreenFadeState": {
+          "desc": "Hook called by ui_fadeScreen with the fade state; state 3 ends the node.",
+          "params": {
+            "state": {
+              "type": "integer",
+              "desc": "Screen fade state (1 = black reached, 3 = fade finished)."
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Duration template: 0.75 (default duration of mission fades).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Starts the fade from black (or ends loading) and updates the duration state.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,668 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor.lua",
+  "module": "Main \"Rally Editor\" window of the world editor (menu Gameplay > Rally Editor, edit mode \"Rally Editor\" / notebookEditMode, action map \"rallyEditor\"). It edits a rally notebook (notebook: *.notebook.json in a mission folder, under rallyUtil.notebooksPath) through tabs: notebookInfo, missionTab, voicepacksTab, pacenotes, drivelineTab, systemPacenotesTab, measurementsTab, aiCompetitorsTab, and testTab only if a dev.txt file exists at the root. It manages the current mission (currentMissionDir/Name/Id), voicepack selection (pick), a comparison \"ghost notebook\", auxiliary windows (DevTools, RallyToolbox, calibration, stage loader) and the rallyEditor.* preferences (editing, view, waypoints, ui). The other modules (tabs) call its getters (getPref*, getCurrentPath...).",
+  "usage": "local nb = editor_rallyEditor.getCurrentPath()  -- current notebook or nil\neditor_rallyEditor.loadOrCreateForMissionEditor('/gameplay/missions/italy/rallyStage/001-...')\neditor_rallyEditor.saveNotebook()",
+  "notes": [
+    "Registered preferences: rallyEditor.editing (lockWaypoints [hidden], showPreviousPacenote, showNextPacenote, waypointSnapMethod), rallyEditor.view (pacenoteLabelMode \"all\"|\"distance\", pacenoteLabelDistance 100-1500 [650 default], pacenoteLabelNearCameraCount 0-10 [3], showAdjacentPacenoteText, showSelectedPacenoteUtility, drivelineSplinePrismWidth 0.5-5 [1.945], showAllPacenoteLabels [legacy, hidden]), rallyEditor.waypoints.defaultRadius (8, from 1 to 50), rallyEditor.ui.pacenoteNoteFieldWidth (300).",
+    "Bug: M.getVolatilePreferences returns the variable \"volatilePreferences\" which is never defined in this file; it therefore always returns nil.",
+    "The legacy preference showAllPacenoteLabels = true forces the \"all\" label mode.",
+    "moveSelectedWaypointForward/Backward, zoomIn and zoomOut are called directly by input actions with a value (0 = released, 1 = pressed); repetition is limited by a debounce (0.25 s for waypoints, 0.05 s for zoom). zoomIn/zoomOut/mouseWheelZoom only act if the active camera is \"pacenoteOrbit\".",
+    "The navigation shortcuts (selectPrevPacenote, selectNextPacenote, insertMode, deselect, selectNextWaypoint, cameraPathPlay, toggleCornerCalls) do nothing if the active tab is not Pacenotes.",
+    "Declared dependency: gameplay_missions_missions. The gameplay_rallyLoop extension is loaded/unloaded by the \"RallyLoop Extension\" checkbox in the Tools menu.",
+    "When the edit mode is activated then deactivated, resetEphemeralViewOptions resets the forest hiding option (theForest) and the foreground snaproad display."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Required extensions: {'gameplay_missions_missions'}."
+    },
+    "devToolsWindowOpen": {
+      "type": "ImBoolPtr",
+      "desc": "Flag for whether the DevTools window is open (replaced on deserialization)."
+    },
+    "rallyToolboxWindowOpen": {
+      "type": "ImBoolPtr",
+      "desc": "Flag for whether the RallyToolbox window is open (replaced on deserialization)."
+    },
+    "picksMatch": {
+      "type": "function",
+      "desc": "Alias of voicepack.picksMatch (compatibility with external callers)."
+    },
+    "notebookBasenamesForPick": {
+      "type": "function",
+      "desc": "Alias of voicepack.notebookBasenamesForPick (list of candidate notebook names for a voicepack pick)."
+    }
+  },
+  "functions": {
+    "allowGizmo": {
+      "desc": "Returns whether the gizmo is allowed: true when the current edit mode is \"Rally Editor\".",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true in Rally Editor mode."
+        }
+      ]
+    },
+    "buildVoicepackPickerEntries": {
+      "desc": "Builds the list of voicepacks offered for a mission (voicepack.buildPickerEntries with suffix \"(mission)\" for mission voicepacks).",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Entries containing in particular a pick field."
+        }
+      ]
+    },
+    "cameraPathPlay": {
+      "desc": "Starts/stops playback of the Pacenotes tab's camera path; no effect if another tab is active.",
+      "internal": false
+    },
+    "changeDebugDrawOpacity": {
+      "desc": "Changes the debug draw opacity in steps of 0.2, clamped between 0.1 and 1.0: val = 0 decreases, val = 1.0 increases.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "0 to decrease, 1.0 to increase."
+        }
+      }
+    },
+    "clearGhostNotebook": {
+      "desc": "Clears the comparison \"ghost\" notebook if it exists."
+    },
+    "deselect": {
+      "desc": "Deselects in the Pacenotes tab (ignored outside this tab)."
+    },
+    "detectNotebookToLoad": {
+      "desc": "Chooses the notebook to load for a mission: resolution by voicepack, otherwise first existing notebook, otherwise \"structured.notebook.json\" to create.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Full path of the notebook file."
+        }
+      ]
+    },
+    "drawStageLoaderModal": {
+      "desc": "Draws the stage loading modal window (StageLoaderModal).",
+      "internal": true
+    },
+    "drawToolbarMissionContext": {
+      "desc": "Draws the text \"mission | notebook | voicepack\" (in cyan) in the toolbar with a tooltip; does nothing if there is no current mission.",
+      "params": {
+        "pathObj": {
+          "type": "table|nil",
+          "desc": "Current notebook (basenameNoExt() for the name)."
+        }
+      },
+      "internal": true
+    },
+    "getCurrentFilename": {
+      "desc": "Returns the file path of the current notebook.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "currentPath.fname or nil if no notebook."
+        }
+      ]
+    },
+    "getCurrentMissionDir": {
+      "desc": "Returns the current mission's folder.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Absolute path."
+        }
+      ]
+    },
+    "getCurrentMissionId": {
+      "desc": "Returns the current mission's identifier (e.g. \"italy/rallyStage/001-ss-fastello-norte\", extracted after \"/missions/\").",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Identifier or nil."
+        }
+      ]
+    },
+    "getCurrentMissionName": {
+      "desc": "Returns the mission's readable name (translated info.json name, otherwise last path segment).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Name."
+        }
+      ]
+    },
+    "getCurrentPath": {
+      "desc": "Returns the notebook being edited.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Notebook object or nil."
+        }
+      ]
+    },
+    "getCurrentVoicepackPick": {
+      "desc": "Returns the current voicepack choice: {type='voicepack', scope='global'|'mission', dirname=...}.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Current pick."
+        }
+      ]
+    },
+    "getGhostNotebookError": {
+      "desc": "Returns the error from the last ghost notebook load.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Error message."
+        }
+      ]
+    },
+    "getGhostNotebookLabelForPacenote": {
+      "desc": "Returns the label of the ghost notebook corresponding to a pacenote.",
+      "params": {
+        "pacenote": {
+          "type": "table",
+          "desc": "Pacenote of the current notebook."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Label."
+        }
+      ]
+    },
+    "getGhostNotebookPath": {
+      "desc": "Returns the loaded ghost notebook.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Ghost notebook."
+        }
+      ]
+    },
+    "getGhostNotebookSelectedFname": {
+      "desc": "Returns the file name of the selected ghost notebook.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "File path."
+        }
+      ]
+    },
+    "getGhostNotebookSelectedLabel": {
+      "desc": "Returns the label of the selected ghost notebook.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Label, or \"(none)\"."
+        }
+      ]
+    },
+    "getMissionDir": {
+      "desc": "Returns the current notebook's mission folder (currentPath:getMissionDir()).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Folder or nil."
+        }
+      ]
+    },
+    "getMissionId": {
+      "desc": "Returns the current notebook's mission identifier (currentPath:getMissionId()).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Identifier or nil."
+        }
+      ]
+    },
+    "getPacenotesWindow": {
+      "desc": "Returns the Pacenotes tab.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tab instance."
+        }
+      ]
+    },
+    "getPrefDefaultRadius": {
+      "desc": "Preference rallyEditor.waypoints.defaultRadius: display radius of waypoints.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Radius (8 by default)."
+        }
+      ]
+    },
+    "getPrefDrivelineSplinePrismWidth": {
+      "desc": "Prism width (vehicle width) used to draw the driveline spline.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Width in meters, clamped to 0.5-5 (1.945 by default)."
+        }
+      ]
+    },
+    "getPrefLockWaypoints": {
+      "desc": "Preference rallyEditor.editing.lockWaypoints: locks the waypoint position.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false by default."
+        }
+      ]
+    },
+    "getPrefPacenoteLabelDistance": {
+      "desc": "Camera distance beyond which the preview with no selection switches to the rainbow overview.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance in meters, clamped to 100-1500 (650 by default)."
+        }
+      ]
+    },
+    "getPrefPacenoteLabelMode": {
+      "desc": "Display mode for pacenote preview labels.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"all\" or \"distance\" (default)."
+        }
+      ]
+    },
+    "getPrefPacenoteLabelNearCameraCount": {
+      "desc": "Number of pacenotes before and after the camera pivot that display their label.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "0 to 10 (3 by default)."
+        }
+      ]
+    },
+    "getPrefShowAdjacentPacenoteText": {
+      "desc": "Returns whether the preview texts of the previous and next pacenotes are displayed.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true by default."
+        }
+      ]
+    },
+    "getPrefShowAllPacenoteLabels": {
+      "desc": "True if the label mode is \"all\".",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if all labels are displayed."
+        }
+      ]
+    },
+    "getPrefShowNextPacenote": {
+      "desc": "Also displays the next pacenote when a pacenote is selected.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true by default."
+        }
+      ]
+    },
+    "getPrefShowPreviousPacenote": {
+      "desc": "Also displays the previous pacenote when a pacenote is selected.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true by default."
+        }
+      ]
+    },
+    "getPrefShowSelectedPacenoteUtility": {
+      "desc": "Returns whether the floating utility window of the selected pacenote is displayed.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false by default."
+        }
+      ]
+    },
+    "getPrefUiPacenoteNoteFieldWidth": {
+      "desc": "Width of a pacenote's notes.note.freeform field.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Width (300 by default, from 1 to 1000)."
+        }
+      ]
+    },
+    "getPrefWaypointSnapMethod": {
+      "desc": "Z snapping method when dragging a waypoint, before looking for the nearest snaproad point.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Valid zSnap value (zSnap.defaultMethod otherwise)."
+        }
+      ]
+    },
+    "getViewSnaproadPathOnTop": {
+      "desc": "Returns whether the snaproad path is drawn in the foreground (ephemeral view option, reset to false when the mode is deactivated).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Current value."
+        }
+      ]
+    },
+    "getVolatilePreferences": {
+      "desc": "Supposed to return the volatile preferences; returns the undefined variable volatilePreferences, so nil (see notes).",
+      "returns": [
+        {
+          "type": "nil",
+          "desc": "Always nil."
+        }
+      ]
+    },
+    "insertMode": {
+      "desc": "Activates the Pacenotes tab's insert mode (ignored outside this tab)."
+    },
+    "isCalibrationWindowOpen": {
+      "desc": "Returns whether the calibration window is open.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Window state."
+        }
+      ]
+    },
+    "isPacenotesToolsSectionExpanded": {
+      "desc": "True if DevTools is open and its pacenote tools section is expanded.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Section state."
+        }
+      ]
+    },
+    "isToolboxOpen": {
+      "desc": "True if the RallyToolbox or DevTools window is open.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if either is open."
+        }
+      ]
+    },
+    "isVisible": {
+      "desc": "Returns whether the \"rallyEditor\" window is displayed.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Visibility."
+        }
+      ]
+    },
+    "listGhostNotebookChoices": {
+      "desc": "Lists the notebooks offered as ghost notebook.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Choices (empty list if the ghost module is not ready)."
+        }
+      ]
+    },
+    "listNotebooks": {
+      "desc": "Lists, sorted, the *.notebook.json files (recursive search) under a mission's notebooks folder.",
+      "params": {
+        "folder": {
+          "type": "string|nil",
+          "desc": "Mission folder; by default the current notebook's (error if no notebook loaded)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Sorted full paths."
+        }
+      ]
+    },
+    "loadForMissionEditor": {
+      "desc": "Sets the current mission, builds the voicepack list and applies the first one (which loads its first notebook); otherwise clears the notebook.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      }
+    },
+    "loadNotebook": {
+      "desc": "Loads an existing notebook (rallyUtil.loadNotebook), sets it as current, updates all tabs and recomputes the structured notes. Logs an error if loading fails.",
+      "params": {
+        "fullFilename": {
+          "type": "string",
+          "desc": "Full path of the .notebook.json file."
+        }
+      }
+    },
+    "loadOrCreateForMissionEditor": {
+      "desc": "Sets the current mission, removes the voicepack pick, detects the notebook (detectNotebookToLoad) and loads or creates it.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      }
+    },
+    "loadOrCreateNotebook": {
+      "desc": "Loads the notebook or, if not found, creates a new one (rallyUtil.createNotebook), then updates the tabs and recomputes the structured notes.",
+      "params": {
+        "fullFilename": {
+          "type": "string",
+          "desc": "Full path of the .notebook.json file."
+        }
+      }
+    },
+    "mouseWheelZoom": {
+      "desc": "Zoom of the \"pacenoteOrbit\" camera with the mouse wheel: val = 0 zooms in by 0.4, val = 1.0 zooms out by 0.4. No effect with another camera.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "0 or 1.0."
+        }
+      }
+    },
+    "moveSelectedWaypointBackward": {
+      "desc": "Called directly by the input action: requests moving the selected waypoint backward (repeated with a 0.25 s debounce). Pacenotes tab only.",
+      "params": {
+        "v": {
+          "type": "number",
+          "desc": "0 released, 1 pressed."
+        }
+      },
+      "internal": true
+    },
+    "moveSelectedWaypointForward": {
+      "desc": "Called directly by the input action: requests moving the selected waypoint forward (0.25 s debounce). Pacenotes tab only.",
+      "params": {
+        "v": {
+          "type": "number",
+          "desc": "0 released, 1 pressed."
+        }
+      },
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Called after a Lua reload with the saved state: restores the mission, the voicepack pick (legacy \"custom\" picks are ignored), the notebook (or the pick's first notebook if the file no longer exists) and the state of the Toolbox/DevTools windows.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Called every frame by the editor: draws the window (File, View, Tools menus, tabs, keyboard and mouse inputs, auxiliary windows).",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta."
+        }
+      },
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Called at editor initialization, including after a Lua reload (Ctrl+L): resets references, creates the ghost notebook, declares the notebookEditMode edit mode, registers the window and the Gameplay > Rally Editor menu, instantiates the tabs and selects Pacenotes (or the first useful tab if there is no notebook).",
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Declares the rallyEditor preferences category (editing, view, waypoints, ui).",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "internal": true
+    },
+    "onEditorToolWindowHide": {
+      "desc": "If the hidden window is rallyEditor, switches back to objectSelect mode.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Window name."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Called before a Lua reload; saves the mission, voicepack pick, current notebook file and the open state of RallyToolbox and DevTools.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{currentMissionDir, currentVoicepackPick, currentNotebookFname, rallyToolboxWindowOpen, devToolsWindowOpen}."
+        }
+      ],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook called on vehicle reset: forwarded to DevTools if it is open.",
+      "internal": true
+    },
+    "onWindowGotFocus": {
+      "desc": "If the window gaining focus is rallyEditor, activates the notebookEditMode edit mode.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Window name."
+        }
+      },
+      "internal": true
+    },
+    "openStageLoaderModal": {
+      "desc": "Opens the \"Open Rally Stage...\" modal window."
+    },
+    "saveNotebook": {
+      "desc": "Saves the current notebook (currentPath:save()). Logs a warning if no notebook is loaded."
+    },
+    "selectGhostNotebook": {
+      "desc": "Selects a comparison ghost notebook by file name.",
+      "params": {
+        "fname": {
+          "type": "string",
+          "desc": "Notebook path."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Selection result; false if the ghost module is not ready."
+        }
+      ]
+    },
+    "selectNextPacenote": {
+      "desc": "Selects the next pacenote in the Pacenotes tab (ignored elsewhere)."
+    },
+    "selectNextWaypoint": {
+      "desc": "Selects the next waypoint in the Pacenotes tab (ignored elsewhere)."
+    },
+    "selectPrevPacenote": {
+      "desc": "Selects the previous pacenote in the Pacenotes tab (ignored elsewhere)."
+    },
+    "setFreeCam": {
+      "desc": "Switches to the editor's free camera, keeping the current camera's position and rotation."
+    },
+    "setPrefLockWaypoints": {
+      "desc": "Writes the rallyEditor.editing.lockWaypoints preference.",
+      "params": {
+        "val": {
+          "type": "boolean",
+          "desc": "true to lock."
+        }
+      }
+    },
+    "setVoicepackPick": {
+      "desc": "Sets the active voicepack pick and automatically loads the first candidate notebook; if the pick has no resolvable notebook, clears the loaded notebook.",
+      "params": {
+        "pick": {
+          "type": "table",
+          "desc": "{type='voicepack', scope='global'|'mission', dirname=<voicepack folder>}."
+        }
+      }
+    },
+    "show": {
+      "desc": "Clears the selection, shows the Rally Editor window and activates the notebookEditMode edit mode."
+    },
+    "showPacenotesTab": {
+      "desc": "Selects the Pacenotes tab (programmatic selection)."
+    },
+    "showRallyTool": {
+      "desc": "Shows the window (or gives it focus), opens the Pacenotes tab and activates the notebookEditMode edit mode.",
+      "internal": false
+    },
+    "toggleCalibrationWindow": {
+      "desc": "Opens or closes the calibration window."
+    },
+    "toggleCornerCalls": {
+      "desc": "Enables/disables corner calls in the Pacenotes tab (ignored elsewhere)."
+    },
+    "zoomIn": {
+      "desc": "Called directly by the input action: continuous zoom in (0.05 s debounce) of the \"pacenoteOrbit\" camera. No effect with another camera.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "0 released, 1 pressed."
+        }
+      },
+      "internal": true
+    },
+    "zoomOut": {
+      "desc": "Called directly by the input action: continuous zoom out (0.05 s debounce) of the \"pacenoteOrbit\" camera. No effect with another camera.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "0 released, 1 pressed."
+        }
+      },
+      "internal": true
+    }
+  }
+}

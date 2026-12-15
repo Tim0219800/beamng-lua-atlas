@@ -1,0 +1,69 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/roadMesh.lua",
+  "module": "Creates the procedural meshes (ProceduralMesh scene objects) of Road Architect: sidewalks with curbs (kerbs) on the left or right of the road, and bridges. It keeps internally the mesh tables by road name and by bridge name, so they can be deleted later. It is called by the roads module during finalise/unfinalise and updateRoads.",
+  "notes": [
+    "createRoad reads r.renderData and r.laneKeys: the road must have been computed (geometry.computeRoadRenderData) beforehand.",
+    "createRoad only generates meshes for lateral sections of type 'sidewalk' (one lane per section); the other lane types are rendered by the decals, not by this module.",
+    "The meshes are added to the supplied scene folder, with canSave = true.",
+    "Bridges are named 'Bridge_<road name>'; an existing bridge is deleted then recreated on each updateBridge."
+  ],
+  "functions": {
+    "createRoad": {
+      "desc": "Splits the road into lateral sections and creates a sidewalk + curb mesh for each 'sidewalk' lane (left or right side depending on isLeftSide). Stores the meshes under the road name.",
+      "params": {
+        "r": {
+          "type": "table",
+          "desc": "Road with renderData."
+        },
+        "roadMeshIdx": {
+          "type": "integer",
+          "desc": "Index of the road, used to name the created objects."
+        },
+        "folder": {
+          "type": "userdata",
+          "desc": "Scene SimGroup that receives the meshes."
+        }
+      },
+      "returns": []
+    },
+    "tryRemove": {
+      "desc": "Removes from the scene the meshes created for the road (if any) and forgets the entry.",
+      "params": {
+        "roadName": {
+          "type": "string",
+          "desc": "Name of the road."
+        }
+      },
+      "returns": []
+    },
+    "updateBridge": {
+      "desc": "(Re)creates the procedural mesh of a bridge: deletes the old one, computes the vertex rings from the renderData (lanes -1 to 1), generates surface and caps, and adds it to the folder.",
+      "params": {
+        "r": {
+          "type": "table",
+          "desc": "Bridge type road, with renderData."
+        },
+        "folder": {
+          "type": "userdata",
+          "desc": "SimGroup \"Road Architect - Bridge <name>\"."
+        }
+      },
+      "returns": []
+    },
+    "tryRemoveBridge": {
+      "desc": "Deletes the bridge mesh object and forgets it.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Name (identifier) of the bridge type road."
+        }
+      },
+      "returns": []
+    },
+    "clearBridges": {
+      "desc": "Replaces the bridges table with an empty table without deleting the scene objects.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

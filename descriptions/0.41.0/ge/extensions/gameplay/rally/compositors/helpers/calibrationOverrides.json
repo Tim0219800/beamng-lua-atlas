@@ -1,0 +1,212 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/compositors/helpers/calibrationOverrides.lua",
+  "module": "Manages the per-mission calibration of the thresholds of a rally note compositor style (corner intensity diameters, arc lengths per intensity). Settings are stored in <missionDir>/rally/compositorCalibration.json as {version=1, styles={<style>={intensity={diameter={...}}, lengthsByIntensity={<intensity>={arcMeters={...}}}}}} and reapplied to a style's configuration at load time. A list of 'boundaries' is an ascending array of lower bounds starting at 0; the last range is open-ended (no max).",
+  "usage": "local ok = gameplay_rally_compositors_helpers_calibrationOverrides.setBoundaries(missionDir, 'english/casual', 'intensity', 'diameter', {0, 20, 45, 80})",
+  "notes": [
+    "A range {min, max} corresponds to [min, max[; the last range has only min.",
+    "validateBoundaries requires: a non-empty numeric array, first element 0, strictly increasing values, and (if expectedCount is given) the right length.",
+    "applyToConfig only applies the sections corner.numbering.intensity (key 'diameter') and corner.numbering.lengthsByIntensity (key 'arcMeters')."
+  ],
+  "functions": {
+    "calibrationFile": {
+      "desc": "Path of a mission's calibration file: <missionDir>/rally/compositorCalibration.json.",
+      "params": {
+        "missionDir": {
+          "type": "string|nil",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Path, or nil if missionDir is nil."
+        }
+      ],
+      "internal": false
+    },
+    "boundariesFromList": {
+      "desc": "Extracts the lower bounds from a list of entries whose 'key' key is a range {min, max}. Returns nil if the list is empty, does not start at 0, is not contiguous (previous max = next min) or if a max is missing outside the last entry.",
+      "params": {
+        "list": {
+          "type": "table[]|nil",
+          "desc": "Ordered list of entries."
+        },
+        "key": {
+          "type": "string",
+          "desc": "Key containing the range (e.g. 'diameter', 'arcMeters')."
+        }
+      },
+      "returns": [
+        {
+          "type": "number[]|nil",
+          "desc": "Lower bounds, or nil if the list is not valid."
+        }
+      ],
+      "internal": false
+    },
+    "validateBoundaries": {
+      "desc": "Checks that a list of bounds is valid (numeric, starts at 0, strictly increasing, right length).",
+      "params": {
+        "boundaries": {
+          "type": "table",
+          "desc": "Array of numbers."
+        },
+        "expectedCount": {
+          "type": "integer|nil",
+          "desc": "Expected length."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ],
+      "internal": false
+    },
+    "applyBoundariesToList": {
+      "desc": "Rewrites the 'key' key of each entry in the list with the range {min, max} derived from the bounds (the last one: {min} only). Changes nothing if the bounds are invalid or of the wrong length.",
+      "params": {
+        "list": {
+          "type": "table[]",
+          "desc": "List of entries, modified in place."
+        },
+        "key": {
+          "type": "string",
+          "desc": "Key to write."
+        },
+        "boundaries": {
+          "type": "number[]",
+          "desc": "Lower bounds."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        }
+      ],
+      "internal": false
+    },
+    "load": {
+      "desc": "Reads the mission's calibration file. Returns a blank structure {version=1, styles={}} if the file is missing or unreadable (error logged in the latter case).",
+      "params": {
+        "missionDir": {
+          "type": "string|nil",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data {version, styles}."
+        }
+      ],
+      "internal": false
+    },
+    "save": {
+      "desc": "Writes the calibration data (indented) to the mission's file, creating the folder if needed.",
+      "params": {
+        "missionDir": {
+          "type": "string|nil",
+          "desc": "Mission folder."
+        },
+        "data": {
+          "type": "table|nil",
+          "desc": "Data; blank if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of jsonWriteFile (false if missionDir is nil)."
+        }
+      ],
+      "internal": false
+    },
+    "setBoundaries": {
+      "desc": "Stores a list of bounds under styles[compositorName][groupName][key] then saves the file.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "compositorName": {
+          "type": "string",
+          "desc": "Style name."
+        },
+        "groupName": {
+          "type": "string",
+          "desc": "Group (e.g. 'intensity')."
+        },
+        "key": {
+          "type": "string",
+          "desc": "Key (e.g. 'diameter')."
+        },
+        "boundaries": {
+          "type": "number[]",
+          "desc": "Bounds (copied; nil if a value is not numeric)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Write success."
+        }
+      ],
+      "internal": false
+    },
+    "setLengthBoundaries": {
+      "desc": "Stores the arc length bounds of an intensity under styles[compositorName].lengthsByIntensity[intensityName].arcMeters then saves.",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "compositorName": {
+          "type": "string",
+          "desc": "Style name."
+        },
+        "intensityName": {
+          "type": "string",
+          "desc": "Intensity identifier."
+        },
+        "boundaries": {
+          "type": "number[]",
+          "desc": "Arc bounds in meters."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Write success."
+        }
+      ],
+      "internal": false
+    },
+    "applyToConfig": {
+      "desc": "Applies the saved calibrations to a style's configuration (corner.numbering.intensity and lengthsByIntensity). Called by textCompositor:load.",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Style configuration (modified in place)."
+        },
+        "compositorName": {
+          "type": "string",
+          "desc": "Style name."
+        },
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one list was modified."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

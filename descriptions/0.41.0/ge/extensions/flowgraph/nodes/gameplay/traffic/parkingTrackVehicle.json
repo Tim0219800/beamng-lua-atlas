@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/parkingTrackVehicle.lua",
+  "module": "Flowgraph node \"Track Vehicle Parking\" (default category). Enables parking tracking for a vehicle (gameplay_parking.enableTracking) and outputs enter/exit (pulses), inside/outside, spotExists and spot (target spot, parkingSpotData). Input reset: disables tracking and resets the state.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls reset().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls reset().",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Disables the vehicle's tracking and sets the inside/outside/spotExists outputs back to false.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Enables tracking if needed, reads getTrackingData()[vehId] and detects parked / not parked transitions.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

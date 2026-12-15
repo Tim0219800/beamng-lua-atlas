@@ -1,0 +1,443 @@
+{
+  "path": "lua/ge/extensions/core/cameraInput.lua",
+  "module": "Handlers for the player's camera inputs (look, move, zoom, absolute 3D mouse/SpaceMouse axes), extracted from core/camera.lua. It is not an extension: camera.lua does require('core/cameraInput'), injects moveFor and getFovDeg into it via setup(), then re-exposes these functions on core_camera (input actions call core_camera.rotate_yaw, etc.). They write to the player's MoveManager structure (fields yawLeft, yawRight, pitchUp, pitchDown, rollLeft, rollRight, forward, backward, left, right, up, down, zoomIn, zoomOut, yawRelative, pitchRelative, rollRelative, absXAxis, absYAxis, absZAxis), which the camera modes then read.",
+  "usage": "-- Normally called by the input bindings:\ncore_camera.rotate_yaw(0.5, FILTER_PAD, 0)  -- turn right at 50%\ncore_camera.moveforward(1, 0)",
+  "notes": [
+    "The player argument is the player index (0 by default); moveFor(player) returns the MoveManager structure of that player's view.",
+    "'Relative' rotations (mouse) are scaled by the field of view: delta = fovDeg * val / 4500.",
+    "For 3D absolute axes: rotation factor 0.0005, translation factor 0.02; the value is the difference between the previous and the new value (so a delta).",
+    "yAxisMoveStep moves forward at speed val for 0.05 s (tickAbsAxes then resets the axes to 0).",
+    "yAxisMoveStep has no effect if editor.disableCameraZoom is true or if a cameraControllerRegistry controller consumes onEditorMouseWheel.",
+    "Inconsistency: yawAbs/rollAbs/pitchAbs/xAxisAbs/yAxisAbs/zAxisAbs write to the global MoveManager (not to moveFor(player)): they therefore do not handle multiple players.",
+    "Inconsistency: the moveleft/moveright/moveforward/... functions (lowercase) assign the value directly, whereas moveForwardBackward/moveLeftRight handle a signed axis."
+  ],
+  "fields": {},
+  "functions": {
+    "setup": {
+      "desc": "Dependency injection by camera.lua: functions moveFor(player) and getFovDeg().",
+      "params": {
+        "deps": {
+          "type": "table",
+          "desc": "{moveFor = function(player), getFovDeg = function()}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getLastFilter": {
+      "desc": "Last input source type used to rotate the camera (FILTER_KBD keyboard, FILTER_PAD gamepad, FILTER_MOUSE mouse). Read by the camera modes and the UI.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "FILTER_* constant"
+        }
+      ]
+    },
+    "timeSinceLastRotation": {
+      "desc": "Time elapsed since this player's last camera rotation.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index, 0 by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Duration in milliseconds (system clock)"
+        }
+      ]
+    },
+    "getLastCameraMovementType": {
+      "desc": "Type of the last camera rotation: 'absolute' (axes/keys), 'relative' (mouse) or 'none'.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'absolute', 'relative' or 'none'"
+        }
+      ]
+    },
+    "rotate_yaw_left": {
+      "desc": "Sets the left yaw input and stores the filter and the rotation time.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_yaw_right": {
+      "desc": "Sets the right yaw input.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_yaw": {
+      "desc": "Signed yaw axis: val > 0 sets yawRight and cancels yawLeft, val <= 0 the opposite.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Signed value [-1..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_pitch_up": {
+      "desc": "Sets the pitch-up input.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_pitch_down": {
+      "desc": "Sets the pitch-down input.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_pitch": {
+      "desc": "Signed pitch axis: val > 0 sets pitchUp and cancels pitchDown, otherwise the opposite.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Signed value [-1..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_roll_right": {
+      "desc": "Sets the roll-right input.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_roll_left": {
+      "desc": "Sets the roll-left input.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Axis value [0..1]"
+        },
+        "filter": {
+          "type": "integer",
+          "desc": "FILTER_* input source"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveForwardBackward": {
+      "desc": "Signed forward/backward axis: val > 0 sets forward, otherwise backward = -val.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Signed value"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveLeftRight": {
+      "desc": "Signed left/right axis: val > 0 sets right, otherwise left = -val.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Signed value"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "cameraZoom": {
+      "desc": "Signed zoom axis: val > 0 sets zoomIn, otherwise zoomOut = -val.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Signed value"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_yaw_relative": {
+      "desc": "Relative (mouse) yaw rotation. First offers the event to the controller registry (onRelativeInput 'yaw'); if not consumed, adds fov*val/4500 to yawRelative.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Mouse delta"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "rotate_pitch_relative": {
+      "desc": "Relative (mouse) pitch rotation, same principle as rotate_yaw_relative with 'pitch'.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Mouse delta"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveleft": {
+      "desc": "Move-left key (free camera or driver seat adjustment): sets moveFor(player).left.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveright": {
+      "desc": "Move-right key: sets moveFor(player).right.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveforward": {
+      "desc": "Move-forward key: sets moveFor(player).forward.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "movebackward": {
+      "desc": "Move-backward key: sets moveFor(player).backward.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "moveup": {
+      "desc": "Move-up key: sets moveFor(player).up.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "movedown": {
+      "desc": "Move-down key: sets moveFor(player).down.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Value [0..1]"
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index"
+        }
+      },
+      "returns": []
+    },
+    "yawAbs": {
+      "desc": "Absolute yaw axis (3D mouse): MoveManager.yawRelative = (previous - val) * 0.0005.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "rollAbs": {
+      "desc": "Absolute roll axis (3D mouse), same principle as yawAbs on rollRelative.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "pitchAbs": {
+      "desc": "Absolute pitch axis (3D mouse), same principle on pitchRelative.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "xAxisAbs": {
+      "desc": "Absolute X translation axis (3D mouse): MoveManager.absXAxis = (previous - val) * 0.02.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "yAxisAbs": {
+      "desc": "Absolute Y translation axis (3D mouse): MoveManager.absYAxis = (previous - val) * 0.02.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "zAxisAbs": {
+      "desc": "Absolute Z translation axis (3D mouse): MoveManager.absZAxis = (previous - val) * 0.02.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Absolute axis position"
+        }
+      },
+      "returns": []
+    },
+    "yAxisMoveStep": {
+      "desc": "Small-step movement (3D mouse wheel zoom): moves forward at speed val for 0.05 s. Ignored if camera zoom is disabled in the editor or consumed by a controller (onEditorMouseWheel, val/20).",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Step speed"
+        }
+      },
+      "returns": []
+    },
+    "tickAbsAxes": {
+      "desc": "Called every frame by the main view: resets the absolute translation axes to zero once the 0.05 s window has elapsed.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time step (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

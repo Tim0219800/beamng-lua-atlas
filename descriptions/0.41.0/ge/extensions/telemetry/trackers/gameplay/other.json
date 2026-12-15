@@ -1,0 +1,79 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/gameplay/other.lua",
+  "module": "Telemetry tracker for small gameplay features that do not have their own tracker: the track builder (activity \"trackBuilder\") and the taxi (event \"taxiCalled\" and activity \"taxiRide\"). The duration of a session or a ride is carried by the activity.",
+  "notes": [
+    "The track builder window sends all openings/closings through a single call, which also repeats the current state: the activity is therefore matched on the tracker's internal state, not on each call.",
+    "onExit and onExtensionUnloaded (same function) close both activities; an interrupted taxi ride is ended with reason = \"gameExit\".",
+    "Taxi ride outcomes (onTaxiRideEnded): reason is exited or trafficStopped; phase indicates where the ride was (arriving = the taxi had stopped for the player); distances are in meters."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onTrackBuilderWindowToggled": {
+      "desc": "Hook called when the track builder window opens/closes: starts or ends the trackBuilder activity (with the current level).",
+      "params": {
+        "open": {
+          "type": "boolean",
+          "desc": "true if the window is open."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTaxiCalled": {
+      "desc": "Hook called when the player calls a taxi: emits taxiCalled with the result.",
+      "params": {
+        "result": {
+          "type": "string",
+          "desc": "dispatched, noTaxiAvailable or tooFarFromRoad."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTaxiRideStarted": {
+      "desc": "Hook called at the start of a ride: starts the taxiRide activity (called or not, career mode or not, level).",
+      "params": {
+        "called": {
+          "type": "boolean",
+          "desc": "false for a taxi hailed at the roadside."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTaxiRideEnded": {
+      "desc": "Hook called at the end of a ride: ends the taxiRide activity with the received data.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{reason, phase, distances...}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExit": {
+      "desc": "Hook called when the game closes: closes the open activities.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: a Lua reload destroys the trackers without onExit, so the activities are also closed here.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

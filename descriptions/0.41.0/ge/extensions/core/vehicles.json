@@ -1,0 +1,912 @@
+{
+  "path": "lua/ge/extensions/core/vehicles.lua",
+  "module": "Vehicle catalog and spawning on the GE side. It reads the /vehicles/<model>/ folders (info.json, .pc files, images, paints, jbeam) to build the list of models and configurations with their filtering aggregates (cache invalidated when files change), and provides the functions to spawn/replace/delete vehicles (including multi-vehicle configurations, .pc format 4: trailers, etc.). It also tracks the couplings (hitches) between vehicles, the \"vehicle collections\" (main vehicle + trailers to be repositioned together), who drives which vehicle (vehiclePlayersMap) and the license plate. A modder uses it to list the models (getModelList, getConfig), spawn or replace a car (spawnNewVehicle, replaceVehicle) and change the plate (setPlateText).",
+  "usage": "-- spawn a pickup with its default configuration, then change the plate\nlocal veh = core_vehicles.spawnNewVehicle('pickup', {config = 'd15_4wd_A', autoEnterVehicle = true})\nif veh then core_vehicles.setPlateText('BEAM-123', veh:getID()) end\n\n-- read a model's info\nlocal m = core_vehicles.getModel('etk800')\nprint(m.model.Name, tableSize(m.configs))",
+  "notes": [
+    "Format of getModel(key): {model = table of model info (Name, Brand, Type, preview, logo, key, default_pc, paints, aggregates...), configs = table keyed by configuration key (Name, key, model_key, preview, aggregates, pcFilename...)}. An unknown key returns {} (and logs an error).",
+    "The result of getModel is cached (clearCache empties everything). The cache is invalidated automatically by onFileChanged/onFileChangedEnd if a .json, .jbeam, .pc, .jpg or .png file under /vehicles/ or /mods/ changes, and by onLanguageChanged.",
+    "The default model (defaultVehicleModel) is 'pickup', or 'etk800' if beamng_appname contains 'tech'.",
+    "Usual spawn options (opt): config (name or .pc path, or table in format 4), model, paint/paint2/paint3, pos, rot, licenseText, vehicleName, autoEnterVehicle (true by default for the first vehicle, false for the following vehicles of a collection), canSpawnAnotherVehicleCheck (false to ignore the limit), safeSpawn, additionalVehicleData.",
+    "Vehicle collections: vehCollections[mainId] = {mainVehData, vehsData, resetState...}; initVehCollections keeps the initial state; vehIdToVehCollection finds a vehicle's collection. The tables are rebuilt (buildVehCollectionCache) after onDeserialized, and vehsData is removed before serialization.",
+    "Plate: the text is stored in the vehicle's dynData (licenseText, licenseDesign, licenseFormats). A double quote '\"' makes the text invalid (isLicensePlateValid). The text is truncated to design.vars.plate.maxLength (32 by default), counting UTF-8 characters. If the file settings/cloud/forceLicencePlate.txt exists, its content is used as the text.",
+    "Bug: M.removeAllWithProperty = removeAllWithProperty references a local variable that is never defined: the field is nil.",
+    "Bug: in spawnNewVehicle, `opt.canSpawnAnotherVehicleCheck` is read before `opt = deepcopy(opt) or {}`: calling spawnNewVehicle(model) without an opt table causes a Lua error (replaceVehicle does not have this problem because the copy is made beforehand).",
+    "spawnNewVehicle returns false if the vehicle limit is reached, nil if the model or the spawn fails, otherwise (first vehicle, list of all created vehicles).",
+    "The default vehicle loading code in VariableRegistry (loadDefaultVehicle, etc.) is commented out or in a commented block: \"no longer used\". getDefaultVehicleParams remains exported and reads parseArgs.args.vehicleConfig, $beamngVehicleArgs and the default collection file.",
+    "extractProperties and extractVehicles are development tools (printing of translation keys, list of configurations whose .pc paints do not match info): they are not used in game.",
+    "The keys listed in getAttributesWhiteList (Drivetrain, Type, Transmission, Country, Value, Brand...) are the attributes aggregated for the filters; getAttributesConvertToRange and getAttributesConvertToDict indicate which ones are converted to a range (Value, Weight, Top Speed, 0-100 km/h...) or to a dictionary (Region, InsuranceClass)."
+  ],
+  "fields": {
+    "attachedCouplers": {
+      "type": "table[]",
+      "desc": "List of currently attached couplings: {vehicleId1, vehicleId2, node1, node2}. Updated by onCouplerAttached/onCouplerDetached."
+    },
+    "couplerTagsOptions": {
+      "type": "table<string, string|boolean>",
+      "desc": "Known coupler tags (tow_hitch, fifthwheel, gooseneck_hitch, pintle = 'autoCouple'; fifthwheel_v2 = true)."
+    },
+    "defaultVehicleModel": {
+      "type": "string",
+      "desc": "Default model: 'pickup' (or 'etk800' for the tech version)."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "core_vehiclePaints, core_locales, core_skiaTemplate."
+    },
+    "finalRanges": {
+      "type": "string[]",
+      "desc": "Attributes that the interface must read as ranges (Years, Value, Weight, Top Speed, 0-100 km/h, 0-60 mph, Weight/Power, Off-Road Score)."
+    },
+    "initVehCollections": {
+      "type": "table",
+      "desc": "Vehicle collections in their initial state, keyed by main vehicle id."
+    },
+    "initVehIdToVehCollection": {
+      "type": "table",
+      "desc": "Vehicle id -> initial collection (defined but not populated in this file)."
+    },
+    "playerVehicleMap": {
+      "type": "table<integer, integer>",
+      "desc": "Player index -> id of the vehicle they occupy."
+    },
+    "removeAllWithProperty": {
+      "type": "nil",
+      "desc": "Always nil (undefined reference)."
+    },
+    "resetVehCollectionEnabled": {
+      "type": "boolean",
+      "desc": "true: re-enables repositioning of vehicle collections on reset (serialized)."
+    },
+    "vehCollections": {
+      "type": "table",
+      "desc": "Current vehicle collections, keyed by main vehicle id."
+    },
+    "vehIdToVehCollection": {
+      "type": "table",
+      "desc": "Vehicle id -> collection it belongs to."
+    },
+    "vehiclePersonaMap": {
+      "type": "table<integer, string>",
+      "desc": "Vehicle id -> persona (profile) id of the player occupying it."
+    },
+    "vehiclePlayersMap": {
+      "type": "table<integer, table<integer, boolean>>",
+      "desc": "Vehicle id -> set of indexes of the players occupying it."
+    },
+    "vehsCouplerCache": {
+      "type": "table",
+      "desc": "[vehicleId][nodeId] = copy of the coupler node data (couplerTag, tag, cid...)."
+    },
+    "vehsCouplerOffset": {
+      "type": "table",
+      "desc": "[vehicleId][nodeId] = vec3 offset of the coupler node relative to the reference node."
+    },
+    "vehsCouplerTags": {
+      "type": "table",
+      "desc": "[vehicleId][nodeId] = couplerTag."
+    },
+    "vehsCouplings": {
+      "type": "table",
+      "desc": "Adjacency of coupled vehicles: vehsCouplings[id][otherId] = true."
+    }
+  },
+  "functions": {
+    "changeMeshVisibility": {
+      "desc": "Called by the mesh visibility keys: changes the transparency of highlighted parts through core_vehicle_partmgmt. Do not use elsewhere.",
+      "params": {
+        "delta": {
+          "type": "number",
+          "desc": "Visibility change."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "clearCache": {
+      "desc": "Empties all caches (files, models, model data); they are rebuilt on demand.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "cloneCurrent": {
+      "desc": "Spawns a copy of player 0's vehicle (same model, config, paints), emits onPlayerVehicleCloned. Refuses if there is no vehicle, if the vehicle limit is reached or if the player is walking.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|boolean|nil",
+          "desc": "Result of spawnNewVehicle (vehicle object) or false if refused."
+        }
+      ],
+      "internal": false
+    },
+    "convertVehicleInfo": {
+      "desc": "Converts an info.json to the new format: textual colors (colors) become paints (paints), old default colors (default_color...) become defaultPaintName1/2/3.",
+      "params": {
+        "info": {
+          "type": "table",
+          "desc": "Content of an info.json (modified in place)."
+        },
+        "infoFilename": {
+          "type": "string",
+          "desc": "File path (for messages)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The same table, converted."
+        }
+      ],
+      "internal": false
+    },
+    "createFilters": {
+      "desc": "Builds the interface filters (min/max range or set of possible values per attribute) from the aggregates of a list of models or configurations.",
+      "params": {
+        "list": {
+          "type": "table|nil",
+          "desc": "List or dictionary of elements that have an aggregates field."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Filters keyed by attribute name."
+        }
+      ],
+      "internal": false
+    },
+    "enterFreecamIfNoVehicles": {
+      "desc": "Switches to free camera if there is no enterable vehicle left (unless the player is the unicycle).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "extractProperties": {
+      "desc": "Development tool: displays the property values of all models/configurations and the matching translation lines.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "extractVehicles": {
+      "desc": "Development tool: goes through all models and configurations to compare the paints of the .pc files and of the infos.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "generateAttachedVehiclesTree": {
+      "desc": "Builds the tree of coupled vehicles from a vehicle (parents and children through the couplings).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Id of the starting vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Root entry of the tree (inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "getAttributesConvertToDict": {
+      "desc": "List of attributes converted to a dictionary for the aggregates (Region, InsuranceClass).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Attribute names."
+        }
+      ],
+      "internal": false
+    },
+    "getAttributesConvertToRange": {
+      "desc": "List of attributes converted to a range for the aggregates (Value, Weight, Top Speed, 0-100 km/h, 0-60 mph, Weight/Power, Off-Road Score).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Attribute names."
+        }
+      ],
+      "internal": false
+    },
+    "getAttributesWhiteList": {
+      "desc": "List of attributes allowed as filters of the vehicle list (Drivetrain, Type, Transmission, Country, Brand, Body Style, Source...).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Attribute names."
+        }
+      ],
+      "internal": false
+    },
+    "getConfig": {
+      "desc": "Returns the configuration of a model by its key.",
+      "params": {
+        "modelName": {
+          "type": "string",
+          "desc": "Model key (folder name in /vehicles)."
+        },
+        "configKey": {
+          "type": "string",
+          "desc": "Configuration key (name of the .pc without extension)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Configuration data, nil if absent."
+        }
+      ],
+      "internal": false
+    },
+    "getConfigList": {
+      "desc": "Lists all configurations of all models, with the associated filters.",
+      "params": {
+        "array": {
+          "type": "boolean|nil",
+          "desc": "true: list as an array; otherwise keyed by \"model_key\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{configs, filters, displayInfo}"
+        }
+      ],
+      "internal": false
+    },
+    "getCouplerOffset": {
+      "desc": "Offset (x, y, z) of a vehicle's coupler nodes relative to its reference node, filtered by tag.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "couplerTag": {
+          "type": "string|nil",
+          "desc": "Tag searched for (couplerTag or tag); empty or nil = all."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, table>|nil",
+          "desc": "Table keyed by node id: {x, y, z, couplerTag, tag}."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentVehicleDetails": {
+      "desc": "Details of player 0's vehicle (equivalent to getVehicleDetails(be:getPlayerVehicleID(0))). You can also use playerVehicle:getJBeamFilename().",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{current = {key, pc_file, position, color, config_key}, model, configs, userDefault}"
+        }
+      ],
+      "internal": false
+    },
+    "getDefaultVehicleParams": {
+      "desc": "Determines the default vehicle to launch at startup: vehicleConfig command-line argument, otherwise $beamngVehicleArgs, otherwise the default configuration of the vehicles folder, otherwise the pickup (or etk800).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|boolean|nil",
+          "desc": "{model, {config = .pc path}} or true/nil depending on the case (heterogeneous return value)."
+        }
+      ],
+      "internal": true
+    },
+    "getFilesJson": {
+      "desc": "Cache of the vehicles' info JSON files (computed on the first call).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of file paths (inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "getFilesParsed": {
+      "desc": "Cache of the JSON/PC files already read, keyed by path (e.g. /vehicles/pickup/info.json).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Decoded content of the files."
+        }
+      ],
+      "internal": false
+    },
+    "getModel": {
+      "desc": "All the info of a model: model sheet, configurations, paints, previews, aggregates. Result cached. An invalid name (non-string) returns {}; an unknown model logs an error and returns {}.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Model key (folder name in /vehicles)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{model = table, configs = table<string, table>}, or {} if not found."
+        }
+      ],
+      "internal": false
+    },
+    "getModelList": {
+      "desc": "List of all available models with the filters and display information.",
+      "params": {
+        "array": {
+          "type": "boolean|nil",
+          "desc": "true: array; otherwise table keyed by model key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{models, filters, displayInfo}"
+        }
+      ],
+      "internal": false
+    },
+    "getModelsData": {
+      "desc": "Scans /vehicles and returns the models found with their files (info, .pc, jbeam, images). Result cached until clearCache.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Raw data per model key."
+        }
+      ],
+      "internal": false
+    },
+    "getPaintFiles": {
+      "desc": "Cache of the paint files found.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Paint files (inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleDetails": {
+      "desc": "Details of a vehicle: model key, .pc file, position, color, configuration key, model and configuration sheet.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle object id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{current = {key, pc_file, position, color, config_key}, model, configs, userDefault (true if the .pc is the user's default config)}"
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleLicenseText": {
+      "desc": "Current plate text of a vehicle (dynData licenseText).",
+      "params": {
+        "veh": {
+          "type": "userdata|nil",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Plate text, empty string without a vehicle."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleList": {
+      "desc": "List of vehicles (full sheets of each model) and filters, format used by the old interface (ui2).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{vehicles, filters}"
+        }
+      ],
+      "internal": false
+    },
+    "getVehiclePersona": {
+      "desc": "Persona (player profile) id associated with a vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Persona id or nil."
+        }
+      ],
+      "internal": false
+    },
+    "isLicensePlateValid": {
+      "desc": "Checks that a plate text is acceptable (nil accepted; the double quote is forbidden).",
+      "params": {
+        "text": {
+          "type": "string|nil",
+          "desc": "Text to check."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ],
+      "internal": false
+    },
+    "isModelListLoaded": {
+      "desc": "Indicates whether all models are already in the getModel cache.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the list is fully loaded."
+        }
+      ],
+      "internal": false
+    },
+    "isModelsDataLoaded": {
+      "desc": "Indicates whether getModelsData has already been computed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if cached."
+        }
+      ],
+      "internal": false
+    },
+    "loadCustomVehicle": {
+      "desc": "Writes the model and config into the $beamngVehicle and $beamngVehicleConfig variables of the VariableRegistry (startup with a given vehicle).",
+      "params": {
+        "modelName": {
+          "type": "string",
+          "desc": "Model key."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Table with the config field (.pc path)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "loadModelListNoGarbage": {
+      "desc": "Loads all models into the cache (getModel for each) without building a large list.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true."
+        }
+      ],
+      "internal": false
+    },
+    "makeVehicleLicenseText": {
+      "desc": "Determines a vehicle's plate text: forced text (forceLicenceStr or file settings/cloud/forceLicencePlate.txt), text already stored (licenseText), Steam name if the useSteamName option is active in freeroam (only once), otherwise text generated by core_skiaTemplate.generateText.",
+      "params": {
+        "veh": {
+          "type": "userdata|integer|nil",
+          "desc": "Vehicle object or id (player 0 by default)."
+        },
+        "designPath": {
+          "type": "string|nil",
+          "desc": "Path of the plate design (sktemplate)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Plate text ('' without a vehicle)."
+        }
+      ],
+      "internal": false
+    },
+    "onCouplerAttached": {
+      "desc": "Hook called when a coupler attaches: records the pair in attachedCouplers and vehsCouplings.",
+      "params": {
+        "objId1": {
+          "type": "integer",
+          "desc": "Id of the first vehicle."
+        },
+        "objId2": {
+          "type": "integer",
+          "desc": "Id of the second vehicle."
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the first vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the second vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook called when a coupler detaches (in any way): removes the pair from the tracking tables.",
+      "params": {
+        "obj1id": {
+          "type": "integer",
+          "desc": "Id of the first vehicle."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the second vehicle."
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "Node of the first vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Node of the second vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after an extensions reload: restores the tracking tables (players, personas, couplings, collections) and rebuilds the collection caches.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data from onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFileChanged": {
+      "desc": "Hook called when a file changes on disk: marks the cache as stale if the file is a .json, .jbeam, .pc, .jpg or .png under /vehicles/ or /mods/.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Path of the modified file."
+        },
+        "type": {
+          "type": "string",
+          "desc": "Type of change (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFileChangedEnd": {
+      "desc": "Hook called after a series of file changes: empties the cache if a relevant file changed.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onInstabilityDetected": {
+      "desc": "Hook called when a vehicle's physics becomes unstable: if the pauseGameOnInstability setting is active (and outside multiplayer), resets the vehicle, pauses the game and sets returnData.instabilityHandled = true.",
+      "params": {
+        "vid": {
+          "type": "integer",
+          "desc": "Id of the unstable vehicle."
+        },
+        "returnData": {
+          "type": "table|nil",
+          "desc": "Return table where instabilityHandled is set to true."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onLanguageChanged": {
+      "desc": "Hook called on language change: empties the cache (translated names).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onLocalParticipantsChanged": {
+      "desc": "Hook called when the local participants (multi-seat) change: resynchronizes the persona of each occupied vehicle.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPersonaSettingsChanged": {
+      "desc": "Hook called when a persona's settings change: asks the vehicles that use it to re-read their settings (onSettingsChanged on the vehicle side).",
+      "params": {
+        "persona": {
+          "type": "table|string",
+          "desc": "Persona or its id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPreVehicleSpawned": {
+      "desc": "Hook called before a vehicle spawns: initializes the coupling tables (couplings, couplerCache, couplerTags, couplerOffset) from the vehicle's nodes that have a couplerTag or tag, and vehiclePlayersMap.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before an extensions reload: returns the tracking tables of players, personas, couplings and collections (without vehsData).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data restored by onDeserialized."
+        }
+      ],
+      "internal": true
+    },
+    "onSettingsChanged": {
+      "desc": "Hook called when settings change: the showStandalonePcs logic is frozen to true in the code (the comparison in practice only triggers on the first call).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook called when a vehicle is destroyed: removes its couplers, couplings, collections and player tracking entries.",
+      "params": {
+        "vid": {
+          "type": "integer",
+          "desc": "Id of the destroyed vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when a player changes vehicle: updates vehiclePlayersMap and playerVehicleMap and resynchronizes the personas.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle (-1 if none)."
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New vehicle (-1 if none)."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "openPartsSelectorUI": {
+      "desc": "Opens the parts configuration screen (route pause.vehicle.configurationcombined or vehicleconfig module). Does nothing in the main menu or without a player vehicle; may return false if the guided first drive forbids it.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "false if refused by the first drive session."
+        }
+      ],
+      "internal": false
+    },
+    "openSelectorUI": {
+      "desc": "Opens the vehicle selector (new interface depending on whether pause menu V2 is used). Does nothing in the main menu.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "openSelectorUI_legcay": {
+      "desc": "Opens the old vehicle selector (guihook MenuOpenModule 'vehicleselect'). The name contains a typo (legcay).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "paintSignature": {
+      "desc": "JSON text identifying a paint (baseColor, clearcoat, clearcoatRoughness, metallic, roughness, to 5 decimals), useful to compare paints.",
+      "params": {
+        "paint": {
+          "type": "table",
+          "desc": "Paint {baseColor = {r,g,b,a}, metallic, roughness, clearcoat, clearcoatRoughness}."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON string."
+        }
+      ],
+      "internal": false
+    },
+    "regenerateVehicleLicenseText": {
+      "desc": "Generates a new random plate text for a vehicle without changing the stored text.",
+      "params": {
+        "veh": {
+          "type": "userdata|nil",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Generated text ('' without a vehicle)."
+        }
+      ],
+      "internal": false
+    },
+    "reloadVehicle": {
+      "desc": "Called when a player's vehicle is reloaded: frees SteamLicensePlateVehicleId if it was that vehicle (so another one can carry the Steam name).",
+      "params": {
+        "playerId": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "removeAll": {
+      "desc": "Deletes all vehicles; first switches to free camera if player 0 had a vehicle.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "removeAllExceptCurrent": {
+      "desc": "Deletes all vehicles except player 0's.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "removeCurrent": {
+      "desc": "Deletes player 0's vehicle (logs an error if there is none); switches to free camera if there is no enterable vehicle left.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "replaceVehicle": {
+      "desc": "Replaces a vehicle (player 0's by default) with another model/config, reusing the existing vehicle object. If no vehicle exists, creates one (subject to the limit). Deletes the remaining vehicles of the replaced collection. Called directly by the interface.",
+      "params": {
+        "modelName": {
+          "type": "string",
+          "desc": "Model key."
+        },
+        "opt": {
+          "type": "table|nil",
+          "desc": "Spawn options (config, paint, pos, rot, licenseText, autoEnterVehicle...)."
+        },
+        "otherVeh": {
+          "type": "userdata|nil",
+          "desc": "Vehicle to replace (player 0 by default)."
+        },
+        "replaceWholeCollection": {
+          "type": "boolean|nil",
+          "desc": "true: reuses all vehicles of the collection (trailers)."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|boolean|nil",
+          "desc": "First vehicle; second return: list of all. false if the vehicle limit is reached, nil on failure."
+        }
+      ],
+      "internal": false
+    },
+    "requestList": {
+      "desc": "Sends the list of models and configurations to the interface (guihook sendVehicleList). In career in the garage \"myCars\" menu, sends the inventory vehicles instead of the configurations.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestListEnd": {
+      "desc": "Ends the profiling of the vehicle list (called by the interface at the end).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setMeshVisibility": {
+      "desc": "Called by the configuration's mesh visibility buttons: sets the transparency of highlighted parts through core_vehicle_partmgmt. Do not use elsewhere.",
+      "params": {
+        "alpha": {
+          "type": "number",
+          "desc": "Opacity."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPlateText": {
+      "desc": "Sets a vehicle's plate text, design and formats, then renders the plate textures through core_skiaTemplate (unless SkipGenerateLicencePlate, licenseNoGen or headless mode: default plate \"BEAMNG\"). Emits onLicensePlateChanged(txt, vehId, designPath, formats). nil values keep the current values.",
+      "params": {
+        "txt": {
+          "type": "string|nil",
+          "desc": "Text (generated if nil; no double quote)."
+        },
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id (player 0 by default)."
+        },
+        "designPath": {
+          "type": "string|nil",
+          "desc": "Path of the .sktemplate.json (current value, then the level's design, then the default design as a fallback)."
+        },
+        "formats": {
+          "type": "string[]|nil",
+          "desc": "Formats to render (\"30-15\" by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setVehiclePersona": {
+      "desc": "Associates a persona (profile) with a vehicle and informs the vehicle (setPlayerPersona + onSettingsChanged on the vehicle side).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "persona": {
+          "type": "table|string|nil",
+          "desc": "Persona or its id (nil to remove)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the persona was already that one, true if it changed."
+        }
+      ],
+      "internal": false
+    },
+    "spawnDefault": {
+      "desc": "Spawns the user's default vehicle (file pathDefaultConfig) or, failing that, the game's default model; replaces the current vehicle if there is one. Emits onSpawnDefaultVehicle.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "Spawn options (config and licenseText are added)."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|boolean|nil",
+          "desc": "Vehicle created, false if the limit is reached."
+        }
+      ],
+      "internal": false
+    },
+    "spawnNewVehicle": {
+      "desc": "Spawns a new vehicle (or several for a multi-vehicle configuration). Switches to the game camera if there was no player vehicle. Called directly by the interface.",
+      "params": {
+        "modelName": {
+          "type": "string",
+          "desc": "Model key."
+        },
+        "opt": {
+          "type": "table",
+          "desc": "Spawn options: config, paint, paint2, paint3, pos, rot, licenseText, vehicleName, autoEnterVehicle, canSpawnAnotherVehicleCheck, safeSpawn, additionalVehicleData... (do not pass nil, see notes)."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|boolean|nil",
+          "desc": "First vehicle created; second return: list of all. false if limit reached, nil on failure."
+        }
+      ],
+      "internal": false
+    }
+  },
+  "classes": {}
+}

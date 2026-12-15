@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/vehiclePool/createPool.lua",
+  "module": "Flowgraph node \"Create Vehicle Pool\" (once_instant). Creates a vehicle pool (core_vehicleActivePooling.createPool({name})) to manage the activation/deactivation of vehicle objects; output vehPool. Option data.keepVehicles (\"Keep Inactive Vehicles\"): when the pool is deleted, keeps the inactive vehicles (deletePool(keepVehicles)).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Displays the \"Keep Inactive Vehicles\" checkbox (data.keepVehicles).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Deletes the created pool (deletePool) and forgets it.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Creates the pool if it does not exist and publishes it on vehPool.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

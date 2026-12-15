@@ -1,0 +1,184 @@
+{
+  "path": "lua/vehicle/controller/couplings/containerLockLead.lua",
+  "module": "\"Leader\" side of the container locking system (twist-locks): placed on the vehicle carrying the locks (crane, gantry, container chassis). For each site, a \"feeler\" coupler looks for a container, then the leader queries the container's `containerLockFollow` controller for the target lock position, computes an alignment force within a cone (applied to both vehicles) and, when the vertical alignment is sufficient, activates the lock coupler. Handles the feeling, locking, locked states, lock stability and the props visibility electrics.",
+  "notes": [
+    "States of a site: feeling (searching), locking (lock armed), locked (locked). The global `lockState` is locked only if all sites are.",
+    "Common jbeam keys: `feelerCouplerRadius` (0.35), `feelerCouplerLockRadius` (0.005), `feelerCouplerLatchSpeed` (1.0), `feelerCouplerStrength` (500), `aligningForceMaximum` (10000 N), `lockCouplerRadius` (0.05), `lockCouplerLockRadius` (0.02), `lockCouplerLatchSpeed` (0.05), `lockCouplerStrength` (10001000), `aligningForceConeVerticalOffset` (0.05), `aligningForceConeSlope` (0.2), `aligningForceConeTransitionWidth` (0.01), `aligningForceConeDeadzoneRadius` (lockCouplerRadius × 0.5), `aligningForceSmootherIn` (math.huge), `aligningForceSmootherOut` (aligningForceMaximum), `stableLockTime` (0.5 s).",
+    "Per-site keys (`lockSites` table): `name`, `feelerCouplerNodeName`, `lockCouplerNodeName`, `verticalReferenceNodeName`, `feelerCouplerTag`, `lockCouplerTag`, `lockStateElectricsName` (`<name>_lock_state` by default).",
+    "Electrics written: `<site>_lock_state` (0 at rest, 0.5 in feeling/locking, 1 locked), `<name>_<site>_lock_is_visible` and `<name>_<site>_lock_is_locked`.",
+    "The alignment force grows as the vertical distance decreases (0 to 0.5 m); the horizontal component is limited by a cone then a dead tube; the reaction force is sent to the follower by `applyAligningForce`.",
+    "Locking when the vertical distance is below 0.8 × lockCouplerRadius; back to feeling if it rises above 0.9 × lockCouplerRadius.",
+    "After a normal unlock (breakForce <= 0) of a stable lock, the site remembers the last target so as not to lock again onto the same container until the lock has moved by more than 0.2 m; toggleLockState clears this memory.",
+    "A debug stream `containerLockDebug` is sent via `gui.send` if the stream is being listened to. The debugDraw function is written but not exported in M (never called). `beamBroken`, `onCouplerFound`, `initSounds` are exported empty.",
+    "If no site is defined, updateGFX is replaced by `nop`.",
+    "Anomaly: toggleLockState, in both branches, calls setLockState(feeling); only the unlocked branch also clears the last target memory."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "lastLockCouplerPositionCallback": {
+      "desc": "Callback from the follower: records the last known position of the previously released lock, to detect that the leader has moved away from it.",
+      "params": {
+        "lockCouplerNodeId": {
+          "type": "integer",
+          "desc": "cid of the follower's lock node."
+        },
+        "lastLockCouplerPosition": {
+          "type": "vec3",
+          "desc": "World position."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "lockSitePositionCallback": {
+      "desc": "Callback from the follower: records the world position of the follower's lock and whether a visual prop is required.",
+      "params": {
+        "lockSiteId": {
+          "type": "integer",
+          "desc": "Site id (cid of the feeler node on the follower side)."
+        },
+        "lockCouplerPosition": {
+          "type": "vec3",
+          "desc": "World position of the follower's lock."
+        },
+        "needsVisualLockProp": {
+          "type": "boolean",
+          "desc": "true if the visual lock prop is needed."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: runs the search of inactive feelers (10 Hz), queries the followers, computes and applies the alignment force, moves sites from feeling to locking, updates the lock stability and the electrics, and sends the debug data.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroken": {
+      "desc": "Beam break hook, empty.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "cid of the beam."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Break energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerFound": {
+      "desc": "Coupler found hook, empty.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "cid of the local node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "cid of the other vehicle's node."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook: if the node is a feeler, stores the follower vehicle and the site id, clears the alignment; if it is a lock, sets the site to locked and removes the follower's alignment force.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "cid of the local node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "cid of the other vehicle's node."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook: forgets the follower for a feeler; for a lock, stores the previous target if the detachment is normal and the lock stable (otherwise clears it) and puts the site back to feeling.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "cid of the local node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "cid of the other vehicle's node."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Break force (> 0 if the lock broke)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "toggleLockState": {
+      "desc": "Brings all sites back to feeling (which unlocks them if they are locked). When nothing is locked, also clears the last target memory to allow locking the same one again.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "reset": {
+      "desc": "Puts all sites back to feeling with neutral values and the electrics to 0.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSounds": {
+      "desc": "Empty.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Reads the common parameters and the sites from the jbeam, resolves the nodes by name, creates the lookup tables and initializes the electrics.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

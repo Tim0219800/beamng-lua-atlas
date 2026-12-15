@@ -1,0 +1,194 @@
+{
+  "path": "lua/common/utils/debugDraw.lua",
+  "module": "Fast wrapper (FFI) around the engine's debug drawing (BNG_DBG_DRAW_*). In the GE the calls are made in onPreRender(), on the vehicle side in onDebugDraw(). Loaded with require('utils/debugDraw'). Colors are 'packed' integers (see the global color() in utils.lua) and not ColorF/ColorI. The fields M.Sphere, M.Line, etc. are the raw FFI functions (separate x,y,z coordinates); the M.drawXxx accept vec3.",
+  "usage": "local dd = require('utils/debugDraw')\ndd.drawSphere(vec3(0,0,1), 0.5, color(255,0,0,255))\ndd.drawTextAdvanced(vec3(0,0,2), 'hello')",
+  "notes": [
+    "If ffi is absent, a log E is emitted and all fields are nop (empty function).",
+    "Bug: drawTextAdvanced uses the variable `defaultTextColBg` (never defined; the local constant is named DEFAULTTEXTCOLBG): bgColorPacked is therefore nil by default instead of the intended translucent gray.",
+    "The generation tool flags the fields M.Cylinder, M.Line, etc. as 'ffifound undefined': this is a false positive of the analysis, ffifound is properly defined locally (pcall(require,'ffi')).",
+    "The fields Cylinder, Line, Text, LineInstance_MinArgBatch and TriSolidBatch have no vec3 wrapper; they must be called with separate coordinates (engine C signature, not visible in this file)."
+  ],
+  "fields": {
+    "Sphere": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_Sphere(x, y, z, r, packedCol, useZ), raw FFI."
+    },
+    "Cylinder": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_Cylinder, raw FFI (signature not visible here)."
+    },
+    "Line": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_Line, raw FFI (signature not visible here)."
+    },
+    "Text": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_Text, raw FFI (signature not visible here)."
+    },
+    "LineInstance_MinArg": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_LineInstance_MinArg(ax,ay,az,bx,by,bz,w,packedCol), raw FFI."
+    },
+    "SquarePrism": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_SquarePrism(...), raw FFI."
+    },
+    "TextAdvanced": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_TextAdvanced(x,y,z,txt,packedCol,useAdvancedText,twod,bgColorPacked,shadow,useZ), raw FFI."
+    },
+    "TriSolid": {
+      "type": "function",
+      "desc": "BNG_DBG_DRAW_TriSolid(...), raw FFI."
+    },
+    "LineInstance_MinArgBatch": {
+      "type": "function",
+      "desc": "Batch version of LineInstance_MinArg (raw FFI)."
+    },
+    "TriSolidBatch": {
+      "type": "function",
+      "desc": "Batch version of TriSolid (raw FFI)."
+    }
+  },
+  "functions": {
+    "drawSphere": {
+      "desc": "Draws a debug sphere. The only difference from debugDrawer: the color is a packed integer.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Center (m)"
+        },
+        "r": {
+          "type": "number",
+          "desc": "Radius (m)"
+        },
+        "packedCol": {
+          "type": "integer",
+          "desc": "Packed RGBA color (color())"
+        },
+        "useZ": {
+          "type": "boolean|nil",
+          "desc": "Depth test, true by default"
+        }
+      },
+      "returns": []
+    },
+    "drawLineInstance_MinArg": {
+      "desc": "Draws a line (instanced version, minimal arguments).",
+      "params": {
+        "posA": {
+          "type": "vec3",
+          "desc": "Start"
+        },
+        "posB": {
+          "type": "vec3",
+          "desc": "End"
+        },
+        "w": {
+          "type": "number",
+          "desc": "Thickness"
+        },
+        "packedCol": {
+          "type": "integer",
+          "desc": "Packed RGBA color"
+        }
+      },
+      "returns": []
+    },
+    "drawSquarePrism": {
+      "desc": "Draws a square/rectangular-base prism between two points.",
+      "params": {
+        "base": {
+          "type": "vec3",
+          "desc": "Center of the base"
+        },
+        "tip": {
+          "type": "vec3",
+          "desc": "Center of the end"
+        },
+        "baseSize": {
+          "type": "vec3",
+          "desc": "Dimensions (x,y) of the base"
+        },
+        "tipSize": {
+          "type": "vec3",
+          "desc": "Dimensions (x,y) of the end"
+        },
+        "packedCol": {
+          "type": "integer",
+          "desc": "Packed RGBA color"
+        },
+        "useZ": {
+          "type": "boolean|nil",
+          "desc": "Depth test, true by default"
+        }
+      },
+      "returns": []
+    },
+    "drawTextAdvanced": {
+      "desc": "Draws text at a 3D or 2D position. Default values: white text, useAdvancedText=false, twod=false, shadow=false, useZ=true.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position"
+        },
+        "txt": {
+          "type": "string",
+          "desc": "Text"
+        },
+        "packedCol": {
+          "type": "integer|nil",
+          "desc": "Text color (white by default)"
+        },
+        "useAdvancedText": {
+          "type": "boolean|nil",
+          "desc": "Advanced text, false by default"
+        },
+        "twod": {
+          "type": "boolean|nil",
+          "desc": "2D screen position, false by default"
+        },
+        "bgColorPacked": {
+          "type": "integer|nil",
+          "desc": "Background color (see notes: bug, nil by default)"
+        },
+        "shadow": {
+          "type": "boolean|nil",
+          "desc": "Shadow, false by default"
+        },
+        "useZ": {
+          "type": "boolean|nil",
+          "desc": "Depth test, true by default"
+        }
+      },
+      "returns": []
+    },
+    "drawTriSolid": {
+      "desc": "Draws a solid triangle.",
+      "params": {
+        "posA": {
+          "type": "vec3",
+          "desc": "Vertex A"
+        },
+        "posB": {
+          "type": "vec3",
+          "desc": "Vertex B"
+        },
+        "posC": {
+          "type": "vec3",
+          "desc": "Vertex C"
+        },
+        "packedCol": {
+          "type": "integer",
+          "desc": "Packed RGBA color"
+        },
+        "useZ": {
+          "type": "boolean|nil",
+          "desc": "Depth test, true by default"
+        }
+      },
+      "returns": []
+    }
+  },
+  "classes": {}
+}

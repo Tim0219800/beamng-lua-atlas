@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/message.lua",
+  "module": "Flowgraph node \"Message\" (category once_instant by default, duration): displays a message in the small messages app via the 'Message' hook. Inputs: flow, \"message\" (any; nil clears), \"duration\" (5 s), \"category\" (flowgraph; only one message per category), \"icon\" (info, hidden). Output: flow.",
+  "notes": [
+    "The message is resent every 0.05 s while the flow is active, to stay displayed.",
+    "Without a category, the identifier '__<node id>' is used."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Resets the timer to 0 if the input flow is cut.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the timer to 0 and prepares the default category.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Clears the displayed message.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "\"Open Icons overview\" button.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Periodically resends the message to the UI and propagates the flow.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,873 @@
+{
+  "path": "lua/ge/extensions/career/modules/insurance/insurance.lua",
+  "module": "Career mode vehicle insurance and repair system. It loads the definitions from gameplay/insurance (providers, classes, coverage options, perks, driver score tiers), records for each inventory vehicle (invVehs) its insurance and options, tracks the distance driven to renew the policy every 100 km, grant goodwill gestures (free repair) and raise the driver score, computes the premiums (vehicle value x class rate x options x group discount x score tier multiplier), processes claims and repairs (instant or delayed, deductible, roadside assistance) and feeds the UI (guihooks insurancesData, chooseInsuranceData).",
+  "usage": "local ins = career_modules_insurance_insurance\nlocal premium = ins.calculateInsurancePremium(insuranceId).totalPriceWithDriverScore\nlocal needs = ins.inventoryVehNeedsRepair(inventoryId)\nins.startRepair(inventoryId, {isInsuranceRepair = true, cost = {money = 300}, repairTime = 0})",
+  "notes": [
+    "Constants: renewal every 100,000 m of insured driving; driver score from 0 to 100 (64 by default in defaultDriverScore, 65 at the very first initialization); -1 per claim (except accident forgiveness); +2 every 50,000 m without a claim; at most 5 accident forgivenesses; 600 s delay between coverage changes; early termination penalty 25%; quick repair surcharge 1000; vehicle test drive claim 500.",
+    "Group discount according to the total value of the vehicles insured with the same insurer (more than one vehicle): 10% (< 50,000), 15%, 20%, 25%, 30% (>= 500,000).",
+    "Coverage options are either insurer-wide (isInsuranceWide, stored in plInsurancesData) or per vehicle (stored in invVehs[id].insuranceData). An insuranceId of -1 means uninsured.",
+    "Provider perks modify the options on load: reduceDeductible (reduced deductible), freeRepaintDuringRepair, freeTowing, repairTimeDiscount, instantRepair, accidentForgivenessAtRenewal, fuelDiscount (used by the fuel module).",
+    "Bug: onEnterVehicleFinished reads startRepairVehInfo.vehId whereas startRepairDelayed stores inventoryId: the index is nil and the delayed repair after leaving the vehicle does not complete as intended.",
+    "Bug: changeInvVehInsuranceCoverageOptions reads plInsurancesData[...].coverageOptions[...] (nonexistent field, the real structure is coverageOptionsData.currentCoverageOptions): the function does not seem usable as is; the UI goes through saveNewInsuranceCoverageOptions and saveNewVehicleCoverageOptions.",
+    "makeTestDriveDamageClaim always sets vehName = 'ibishu n' (hardcoded value) in the history, and ignores its vehId parameter.",
+    "renewActiveInsurance logs concernedInsuranceName with activeInsuranceId and not with the insuranceId passed as a parameter (identical in practice: called with activeInsuranceId).",
+    "getTotalInsuranceVehsValue is defined twice in the file (same code); harmless.",
+    "onVehicleRemoved is exported under this name but the local function is called onVehicleRemovedFromInventory.",
+    "loadInsurancesData reads saveInfo.version even if savePath is nil: be careful if the save does not exist."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_career, payment, playerAttributes, insurance_history, tether, etc."
+    }
+  },
+  "functions": {
+    "onCareerActive": {
+      "desc": "Hook called when career becomes active: loads the insurance data (game files and the insurance.json save).",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true on activation."
+        }
+      },
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes career/insurance.json (score, distances, plInsurancesData, invVehs, history).",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save profile folder."
+        }
+      },
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: outside a foreground mission and outside walking, accumulates the distance, checks renewal, gestures and rise of the active insured vehicle's driver score; also counts down the coverage edit timers.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Controlled vehicle change hook: updates the active insurance.",
+      "internal": true
+    },
+    "onEnterVehicleFinished": {
+      "desc": "Hook after entering a vehicle: resumes a delayed repair that was put on hold (see the bug in the notes).",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleAddedToInventory": {
+      "desc": "Hook: a vehicle enters the inventory. Creates its invVehs entry (initial value, required insurance class according to value, population, body style, commercial class) and applies the insurance chosen at purchase (or -1).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{inventoryId, vehicleInfo, purchaseData = {insuranceId}}."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleRemoved": {
+      "desc": "Hook: a vehicle is removed from the inventory; deletes its insurance entry.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSaveFinished": {
+      "desc": "Vehicle save end hook: closes the menu again if its closing was waiting for the save.",
+      "internal": true
+    },
+    "onComputerAddFunctions": {
+      "desc": "Garage computer hook: adds the \"Insurances\" function (disabled before the starter vehicle is bought).",
+      "params": {
+        "menuData": {
+          "type": "table",
+          "desc": "Menu data (computerFacility, hasBoughtStarterVehicle)."
+        },
+        "computerFunctions": {
+          "type": "table",
+          "desc": "Functions to complete."
+        }
+      },
+      "internal": true
+    },
+    "onMenuClosed": {
+      "desc": "Menu close hook: removes the leash (tether).",
+      "internal": true
+    },
+    "onExitInsurancesComputerScreen": {
+      "desc": "Hook: the insurance screen is left; stops sending updates to the UI.",
+      "internal": true
+    },
+    "openMenu": {
+      "desc": "Opens the insurance menu from a computer (7 m leash) and emits onComputerInsurance. Does nothing without a computer identifier.",
+      "params": {
+        "_originComputerId": {
+          "type": "string",
+          "desc": "Garage computer identifier."
+        }
+      }
+    },
+    "closeMenu": {
+      "desc": "Closes the insurance menu (back to the computer or closing all menus). With autosave, may wait for the end of the save.",
+      "params": {
+        "_closeMenuAfterSaving": {
+          "type": "boolean|nil",
+          "desc": "Wait for onVehicleSaveFinished before closing."
+        }
+      }
+    },
+    "sendUIData": {
+      "desc": "Sends to the UI (guihook 'insurancesData') the history, the score, the uninsured vehicles, the vehicle tiles and all the classes with their insurers."
+    },
+    "sendChooseInsuranceDataToTheUI": {
+      "desc": "Sends 'chooseInsuranceData' for buying a vehicle in the shop: cards of the insurers of the right class (add-on premium, group discount) plus the \"no insurance\" card.",
+      "params": {
+        "purchaseType": {
+          "type": "string",
+          "desc": "Purchase type passed to the UI."
+        },
+        "vehShopId": {
+          "type": "string|integer",
+          "desc": "Listing identifier."
+        },
+        "defaultInsuranceId": {
+          "type": "integer|nil",
+          "desc": "Preselected insurer."
+        }
+      }
+    },
+    "sendChangeInsuranceDataToTheUI": {
+      "desc": "Sends 'chooseInsuranceData' for changing the insurance of an already owned vehicle (net change cost, refund).",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      }
+    },
+    "openChooseInsuranceScreen": {
+      "desc": "Navigates to the insurance choice screen: 'purchase' (shop purchase) or 'change' (change from the computer).",
+      "params": {
+        "mode": {
+          "type": "string",
+          "desc": "'purchase' or 'change'."
+        },
+        "params": {
+          "type": "table",
+          "desc": "Route parameters (purchase: purchaseType, shopId, insuranceId? ; change: vehicleId)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Navigation result, or {result=false, success=false, reason='unknown_mode'}."
+        }
+      ]
+    },
+    "changeInvVehInsurance": {
+      "desc": "Insurance change triggered by the player: refused if the vehicle needs repair; computes the net cost (refund minus penalty minus add-on price), applies the new insurer, pays or receives the difference, logs and unlocks the POLICY_REVIEW achievement.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "newInsuranceId": {
+          "type": "integer",
+          "desc": "New insurer; -1 or less for no insurance."
+        }
+      }
+    },
+    "changeInvVehInsuranceCoverageOptions": {
+      "desc": "Old way of changing a vehicle's coverage options: records the history and charges the paperwork fees (see the bug in the notes).",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "changedCoverageOptions": {
+          "type": "table",
+          "desc": "Modified options (name -> value)."
+        }
+      }
+    },
+    "saveNewInsuranceCoverageOptions": {
+      "desc": "Records the insurer-specific coverage options (deductible, roadside assistance…) against the paperwork fees (paperworkFees); recharges roadside assistance if it changes.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        },
+        "newCoverageOptions": {
+          "type": "table<string, integer>",
+          "desc": "Option name -> choice identifier."
+        }
+      }
+    },
+    "saveNewVehicleCoverageOptions": {
+      "desc": "Records the vehicle-specific coverage options against the paperwork fees of its insurer.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "newCoverageOptions": {
+          "type": "table<string, integer>",
+          "desc": "Option name -> choice identifier."
+        }
+      }
+    },
+    "calculateVehiclePremium": {
+      "desc": "Premium of a vehicle: value x class coverageRate x product of the option influences x (1 - group discount). Provide invVehId (owned vehicle) or nonInvVehInfo ({vehValue, insuranceId}).",
+      "params": {
+        "invVehId": {
+          "type": "integer|nil",
+          "desc": "Inventory vehicle."
+        },
+        "nonInvVehInfo": {
+          "type": "table|nil",
+          "desc": "Hypothetical vehicle {vehValue, insuranceId}."
+        },
+        "potentialCoverageOptions": {
+          "type": "table|nil",
+          "desc": "Hypothetical options instead of the current options."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{cost, costWithoutGroupDiscount}."
+        }
+      ]
+    },
+    "calculateInsurancePremium": {
+      "desc": "Total premium of an insurer: sum of the premiums of its vehicles plus the insurer-wide options, then totalPriceWithDriverScore (x score tier multiplier).",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        },
+        "potentialCoverageOptions": {
+          "type": "table|nil",
+          "desc": "Hypothetical options (an empty table is ignored)."
+        },
+        "potentialVehiclesCoverageOptions": {
+          "type": "table|nil",
+          "desc": "Hypothetical options per vehicle, keyed by string id."
+        },
+        "potentialNewVehValue": {
+          "type": "number|nil",
+          "desc": "Value of an additional vehicle to include."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{items, totalPrice, totalPriceWithDriverScore, groupDiscountSavings}."
+        }
+      ]
+    },
+    "calculateAddVehiclePrice": {
+      "desc": "Price to pay to add a vehicle to an insurer: total premium if it is the first, otherwise the vehicle's premium prorated by the distance remaining before renewal.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        },
+        "vehValue": {
+          "type": "number",
+          "desc": "Vehicle value."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Amount."
+        }
+      ]
+    },
+    "getRenewsIn": {
+      "desc": "Kilometers remaining before the insurer's renewal (0 for -1 or an unknown insurer).",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Kilometers (rounded up)."
+        }
+      ]
+    },
+    "getInsuranceClassFromVehicleShoppingData": {
+      "desc": "Determines the insurance class required for a listing according to the JSON class, the value, the population, the body style and the commercial class (the highest priority wins).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Shop listing (Value, Population, BodyStyle, aggregates, 'Commercial Class')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Class data."
+        }
+      ]
+    },
+    "getDefaultInsuranceForClassId": {
+      "desc": "Default insurer of a class: the one with the smallest id.",
+      "params": {
+        "insuranceClassId": {
+          "type": "string",
+          "desc": "Class identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Insurer data."
+        }
+      ]
+    },
+    "getInsuranceDataById": {
+      "desc": "Definition of an insurer loaded from the game files.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Definition."
+        }
+      ]
+    },
+    "doesInsuranceExist": {
+      "desc": "Indicates whether the identifier matches a defined insurer.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if defined."
+        }
+      ]
+    },
+    "getInsuranceName": {
+      "desc": "Name of the insurer, or the \"no insurance\" label if unknown.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Name."
+        }
+      ]
+    },
+    "getInvVehs": {
+      "desc": "Table of the insurance entries of the inventory vehicles (insuranceId, name, id, initialValue, requiredInsuranceClass, insuranceData).",
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "invVehs (reference)."
+        }
+      ]
+    },
+    "getVehInsuranceInfo": {
+      "desc": "A vehicle's insurance info: insured or not, insurer definition and required class.",
+      "params": {
+        "vehInvId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{isInsured, insuranceInfo, insuranceClass}."
+        }
+      ]
+    },
+    "getPlayerInsurancesData": {
+      "desc": "Data saved per insurer (metersDriven, accidentForgiveness, roadsideAssistance, loyalty, coverageOptionsData…).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "plInsurancesData (reference)."
+        }
+      ]
+    },
+    "getPlayerAbstractData": {
+      "desc": "Player summary for the UI: score and tier, distances (total, insured, uninsured), number of repairs, cost of resetting the score, financial summary (premiums, deductibles, private repairs, damage covered).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Summary data."
+        }
+      ]
+    },
+    "getPlHistory": {
+      "desc": "Shortcut to career_modules_insurance_history.getPlHistory.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "History."
+        }
+      ]
+    },
+    "addToPlHistory": {
+      "desc": "Shortcut to career_modules_insurance_history.addToPlHistory.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "History entry."
+        }
+      }
+    },
+    "getDriverScore": {
+      "desc": "Current driver score (0 to 100).",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Score."
+        }
+      ]
+    },
+    "setDriverScore": {
+      "desc": "Sets the driver score without any check (tools/debug).",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "New score."
+        }
+      }
+    },
+    "getDriverScoreTierData": {
+      "desc": "Score tier (min, max, premium multiplier…) for a score; the last tier if none matches.",
+      "params": {
+        "score": {
+          "type": "number|nil",
+          "desc": "Score; default: the current score."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Tier data."
+        }
+      ]
+    },
+    "getDriverScoreResetCost": {
+      "desc": "Cost to reset the score to the default value (64): 0 if the score is already at least equal, otherwise 500 + proportion x 19500, rounded.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Amount."
+        }
+      ]
+    },
+    "resetDriverScore": {
+      "desc": "Pays the reset cost and restores the default score, with a history entry and UI update.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if successful; false if the cost is zero or funds are insufficient."
+        }
+      ]
+    },
+    "resetPlPolicyData": {
+      "desc": "Career debug function: reloads the insurance data while resetting some data (loadInsurancesData(true)).",
+      "internal": true
+    },
+    "getPlCoverageOptionValue": {
+      "desc": "Value of the coverage option currently chosen for a vehicle (e.g. deductible, repairTime, paintRepair, roadsideAssistance). Returns nothing if the vehicle is not insured.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "coverageOptionName": {
+          "type": "string",
+          "desc": "Option name."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|boolean|nil",
+          "desc": "Choice value."
+        }
+      ]
+    },
+    "sanitizeCoverageOption": {
+      "desc": "Prepares a coverage option for the UI: key, name, choices, choice type, perk text, display order and identifier of the current value.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        },
+        "coverageOptionId": {
+          "type": "string",
+          "desc": "Option name."
+        },
+        "invVehId": {
+          "type": "integer|nil",
+          "desc": "Vehicle (required for per-vehicle options)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Option data."
+        }
+      ]
+    },
+    "formatPerkIconData": {
+      "desc": "Builds the perk icon table for the UI.",
+      "params": {
+        "smallText": {
+          "type": "string",
+          "desc": "Short text."
+        },
+        "tooltipText": {
+          "type": "string",
+          "desc": "Tooltip."
+        },
+        "discount": {
+          "type": "number|nil",
+          "desc": "Related discount."
+        },
+        "isSignaturePerk": {
+          "type": "boolean",
+          "desc": "Insurer's signature perk."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{smallText, tooltipText, discount, isSignaturePerk}."
+        }
+      ]
+    },
+    "getPerkValueByInsuranceId": {
+      "desc": "Value of an insurer's perk.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        },
+        "perkId": {
+          "type": "string",
+          "desc": "Perk (reduceDeductible, fuelDiscount, instantRepair…)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|boolean|nil",
+          "desc": "Value or nil."
+        }
+      ]
+    },
+    "getPerkValueByInvVehId": {
+      "desc": "Value of a perk of a vehicle's insurer.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "perkId": {
+          "type": "string",
+          "desc": "Perk."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|boolean|nil",
+          "desc": "Value or nil."
+        }
+      ]
+    },
+    "getInvVehFuelDiscountData": {
+      "desc": "Fuel discount data of a vehicle (hasFuelDiscount, fuelDiscount fraction, insurer name, perk icon); used by the fuel module.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{hasFuelDiscount, fuelDiscount, perkData, insuranceName?}."
+        }
+      ]
+    },
+    "getAccidentForgivenessCount": {
+      "desc": "Number of accident forgivenesses remaining with an insurer.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number (0 if unknown)."
+        }
+      ]
+    },
+    "getActualRepairPrice": {
+      "desc": "Internal use: the vehicle's repair deductible (value of the deductible option).",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Deductible."
+        }
+      ],
+      "internal": true
+    },
+    "getInvVehRepairTime": {
+      "desc": "Repair time included in the vehicle's policy (seconds; 0 = instant).",
+      "params": {
+        "vehInvId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Seconds."
+        }
+      ]
+    },
+    "getQuickRepairExtraPrice": {
+      "desc": "Surcharge for a quick repair (1000).",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Amount."
+        }
+      ]
+    },
+    "getTestDriveClaimPrice": {
+      "desc": "Amount charged for damage during a vehicle test drive (500).",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Amount."
+        }
+      ]
+    },
+    "makeTestDriveDamageClaim": {
+      "desc": "Charges the damage of a test drive (500), shows a message and adds a 'testDriveClaim' entry to the history (see notes: hardcoded vehicle name).",
+      "params": {
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Ignored."
+        }
+      }
+    },
+    "makeRepairClaim": {
+      "desc": "Records a repair claim: consumes an accident forgiveness or lowers the score by 1, adds the history (money, vouchers, score, deductible, damage value), emits onInsuranceRepairClaim and unlocks the CLAIM_FILED achievement. No effect if the vehicle is not insured.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "costs": {
+          "type": "table",
+          "desc": "Costs (numbers or {money, vouchers}) and possibly deductible."
+        },
+        "vehInfo": {
+          "type": "table|nil",
+          "desc": "Vehicle, to estimate the damage price."
+        }
+      }
+    },
+    "inventoryVehNeedsRepair": {
+      "desc": "Indicates whether an inventory vehicle has parts to repair (partConditions).",
+      "params": {
+        "vehInvId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "nil if the vehicle does not exist."
+        }
+      ]
+    },
+    "genericVehNeedsRepair": {
+      "desc": "Asks the vehicle (object) for its part conditions and calls callback(needsRepair) on reply; used for non-inventory vehicles (for example test drive).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle object identifier."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "function(needsRepair: boolean)."
+        }
+      }
+    },
+    "repairPartConditions": {
+      "desc": "Restores the broken parts to new in data.partConditions (integrity 1, repaint or primer according to paintRepair, repair counter of inventory parts, energy tanks kept).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{partConditions, paintRepair?, inventoryId?}."
+        }
+      }
+    },
+    "startRepair": {
+      "desc": "Repairs an inventory vehicle: pays the cost, records a claim (isInsuranceRepair) or a private repair, repairs the parts, then starts a delayed (repairTime > 0) or instant repair.",
+      "params": {
+        "vehInvId": {
+          "type": "integer|nil",
+          "desc": "Vehicle; default: current vehicle."
+        },
+        "repairOptionData": {
+          "type": "table|nil",
+          "desc": "{cost, isInsuranceRepair, repairTime}."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Called after an instant repair with vehInfo."
+        }
+      }
+    },
+    "startRepairInstant": {
+      "desc": "Instant repair: plays a sound, respawns the vehicle if present, then marks the vehicle as modified, reloads the minimum fuel and saves.",
+      "params": {
+        "vehInfo": {
+          "type": "table",
+          "desc": "Inventory vehicle."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Called after the respawn."
+        },
+        "skipSound": {
+          "type": "boolean|nil",
+          "desc": "Do not play the sound."
+        }
+      }
+    },
+    "startRepairInGarage": {
+      "desc": "Repair from the garage: emits onRepairInGarage then startRepair; for an instant repair, teleports the vehicle to the nearest garage.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "repairOptionData": {
+          "type": "table",
+          "desc": "{cost, isInsuranceRepair, repairTime}."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Value of startRepair (nil)."
+        }
+      ]
+    },
+    "missionStartRepairCallback": {
+      "desc": "Pre-mission repair callback: reopens the career missions menu and sends the vehicle's damage state to the UI.",
+      "params": {
+        "vehInfo": {
+          "type": "table",
+          "desc": "Inventory vehicle."
+        }
+      }
+    },
+    "expediteRepair": {
+      "desc": "Pays to get immediate access to a vehicle under delayed repair (removes timeToAccess and delayReason).",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        },
+        "price": {
+          "type": "number",
+          "desc": "Price to pay."
+        }
+      }
+    },
+    "isRoadSideAssistanceFree": {
+      "desc": "Indicates whether free roadside assistance tows remain for the vehicle's insurer.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if any remain."
+        }
+      ]
+    },
+    "useRoadsideAssistance": {
+      "desc": "Consumes a free tow of the vehicle's insurer.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory identifier."
+        }
+      }
+    },
+    "topUpRoadsideAssistance": {
+      "desc": "Recharges the number of free tows according to the chosen roadsideAssistance option (on renewal or on modification).",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurer."
+        }
+      }
+    }
+  }
+}

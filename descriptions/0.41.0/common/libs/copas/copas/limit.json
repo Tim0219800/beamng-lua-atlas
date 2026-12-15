@@ -1,0 +1,61 @@
+{
+  "path": "lua/common/libs/copas/copas/limit.lua",
+  "module": "Submodule of the third-party Copas library: limits the number of tasks run simultaneously. Each added task is scheduled right away if there is room (otherwise queued); wait lets you wait for all of them to finish. The module returns { new = new }.",
+  "usage": "local limit = require(\"libs/copas/copas/limit\")\nlocal r = limit.new(5)\nr:addthread(function(url) --[[ ... ]] end, \"http://...\")\nr:wait()",
+  "notes": [
+    "The object returned by new has the methods addthread(task, ...), removethread(coro), next() and wait(); addthread returns the coroutine, and rethrows the error of a task that fails.",
+    "Default value of maxt: 99999."
+  ],
+  "functions": {
+    "new": {
+      "desc": "Creates a task runner with at most maxt simultaneous tasks.",
+      "params": {
+        "maxt": {
+          "type": "integer|nil",
+          "desc": "Maximum simultaneous tasks (default 99999)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Runner with addthread, removethread, next, wait"
+        }
+      ]
+    }
+  },
+  "classes": {
+    "ll": {
+      "desc": "Internal linked list serving as the task queue.",
+      "functions": {
+        "new": {
+          "desc": "Creates an empty list.",
+          "internal": true
+        },
+        "push": {
+          "desc": "Adds an element at the end of the list.",
+          "params": {
+            "item": {
+              "type": "any",
+              "desc": "Element"
+            }
+          },
+          "internal": true
+        },
+        "pop": {
+          "desc": "Removes and returns the first element (nil if empty).",
+          "internal": true
+        },
+        "remove": {
+          "desc": "Removes a given element from the list.",
+          "params": {
+            "item": {
+              "type": "any",
+              "desc": "Element"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

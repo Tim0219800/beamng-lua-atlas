@@ -1,0 +1,83 @@
+{
+  "path": "lua/ge/extensions/telemetry/performanceSpatialConfig.test.lua",
+  "module": "Unit tests of telemetry/performanceSpatialConfig (runTestFiles(\"performanceSpatialConfig\")).",
+  "functions": {
+    "testAdvancedCollectionDefaultsOff": {
+      "desc": "Checks that with an empty config, the interval is 0 and all advanced tracking is disabled.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testRecoveryTrackingIsExplicit": {
+      "desc": "Checks that recoveryTrackingEnabled must be explicitly set to true.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testGameplayExitTrackingIsExplicit": {
+      "desc": "Checks that gameplayExitTrackingEnabled must be explicitly set to true.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testShaderGenerationTrackingIsExplicit": {
+      "desc": "Checks that shaderGenerationTrackingEnabled must be explicitly set to true.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDetailedMetricsAreExplicit": {
+      "desc": "Checks that sceneComplexityTrackingEnabled and renderTimingTrackingEnabled must be explicitly enabled.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testLevelFilterBecomesLookup": {
+      "desc": "Checks that the levels list becomes a lookup table name -> true.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDipSettingsAreClamped": {
+      "desc": "Checks that out-of-range dip thresholds are brought back within their bounds.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/states/transitionStack.lua",
+  "module": "Stategraph node \"Get Transition Variables\". Reads the variables passed by the \"Transition\" node of the previous state (transitionStack of the started state) and exposes them on its custom output pins; the input flow is copied to the output.",
+  "notes": [
+    "work also overwrites pinOut.flow with nil via the loop (self._stack['flow']) before rewriting it at the end: harmless."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "savePins = true, allowCustomOutPins = true.",
+          "internal": true
+        },
+        "onStateStarted": {
+          "desc": "Hook: on entering the state, stores state.transitionStack.",
+          "params": {
+            "state": {
+              "type": "any",
+              "desc": "started state object"
+            }
+          },
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Forgets the stack on stop.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Copies _stack[name] to each output pin and copies flow.",
+          "internal": false
+        },
+        "makePinTemplates": {
+          "desc": "Builds the pin templates like the transition node.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Prepares the pin templates if needed.",
+          "internal": true
+        },
+        "hideProperties": {
+          "desc": "Frees the pin template cache.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

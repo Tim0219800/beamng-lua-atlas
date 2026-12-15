@@ -1,0 +1,260 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/zSnap.lua",
+  "module": "Rally editor helper to \"snap\" a point's height (z) to the terrain. Three methods: none, terrain height (core_terrain.getTerrainHeight) or vertical raycast (editorUtil.vertRaycast). The current method comes from the rally editor preference (editor_rallyEditor.getPrefWaypointSnapMethod). Also used to fit a spline's geometry to the terrain.",
+  "usage": "local zSnap = extensions.editor_rallyEditor_zSnap\nlocal p = zSnap.zSnap(vec3(100, 200, 0), zSnap.methods.vertRaycast, 10)",
+  "notes": [
+    "The \"InPlace\" functions modify the vec3 passed as argument (pos.z) and return it; zSnap() works on a copy.",
+    "An unknown method in snapInPlace falls back to defaultMethod (getTerrainHeight).",
+    "snapTerrainHeightInPlace changes nothing if core_terrain.getTerrainHeight is absent or returns nil."
+  ],
+  "fields": {
+    "methods": {
+      "type": "table<string, string>",
+      "desc": "Method names: noSnapping, getTerrainHeight, vertRaycast (values = displayable labels)."
+    },
+    "methodValues": {
+      "type": "string[]",
+      "desc": "Ordered list of method labels (for a dropdown)."
+    },
+    "defaultMethod": {
+      "type": "string",
+      "desc": "Default method: methods.getTerrainHeight."
+    }
+  },
+  "functions": {
+    "noSnappingInPlace": {
+      "desc": "Does nothing, returns pos as is.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos unchanged."
+        }
+      ],
+      "internal": false
+    },
+    "snapTerrainHeightInPlace": {
+      "desc": "Sets pos.z to the terrain height at (x, y) if available.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position modified in place."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        }
+      ],
+      "internal": false
+    },
+    "snapRaycastInPlace": {
+      "desc": "Adjusts pos.z by a vertical raycast (editorUtil.vertRaycast).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position modified in place."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Height the ray is raised by before firing (passed to vertRaycast)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        }
+      ],
+      "internal": false
+    },
+    "isValidMethod": {
+      "desc": "Returns whether the label is a known method.",
+      "params": {
+        "method": {
+          "type": "string",
+          "desc": "Method label."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ],
+      "internal": false
+    },
+    "snapInPlace": {
+      "desc": "Applies the chosen method (or the default method if unknown) to pos, in place.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position modified in place."
+        },
+        "method": {
+          "type": "string",
+          "desc": "Method label."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray raise (raycast method)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        }
+      ],
+      "internal": false
+    },
+    "zSnap": {
+      "desc": "Like snapInPlace but on a copy of pos.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Source position (not modified)."
+        },
+        "method": {
+          "type": "string",
+          "desc": "Method label."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray raise."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "New position."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentMethod": {
+      "desc": "Returns the method chosen in the rally editor preferences, or defaultMethod if absent/invalid.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Method label."
+        }
+      ],
+      "internal": false
+    },
+    "zSnapWithCurrentMethod": {
+      "desc": "zSnap with the current method, on a copy.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Source position."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "New position."
+        }
+      ],
+      "internal": false
+    },
+    "snapInPlaceWithCurrentMethod": {
+      "desc": "snapInPlace with the current method.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position modified in place."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray raise."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        }
+      ],
+      "internal": false
+    },
+    "methodForUseRaycast": {
+      "desc": "Converts a boolean to a method: vertRaycast if true, otherwise getTerrainHeight.",
+      "params": {
+        "useRaycast": {
+          "type": "boolean",
+          "desc": "Use the raycast."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Method label."
+        }
+      ],
+      "internal": false
+    },
+    "snapDrivelineInPlace": {
+      "desc": "Snaps a driveline point to the terrain with the method inferred from useRaycast.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position modified in place."
+        },
+        "useRaycast": {
+          "type": "boolean",
+          "desc": "true = raycast, false = terrain height."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray raise."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        }
+      ],
+      "internal": false
+    },
+    "conformSplineGeometry": {
+      "desc": "Generates the geometry of a Catmull-Rom spline snapped to the terrain, by raycast (geom.catmullRomRaycast) or by terrain height (geom.catmullRomConformToTerrain).",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Source spline."
+        },
+        "useRaycast": {
+          "type": "boolean",
+          "desc": "Method choice."
+        },
+        "minNumDivisions": {
+          "type": "integer",
+          "desc": "Minimum number of subdivisions (passed to geom)."
+        },
+        "minSpacing": {
+          "type": "number",
+          "desc": "Minimum spacing (passed to geom)."
+        },
+        "rayRaise": {
+          "type": "number|nil",
+          "desc": "Ray raise."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of the geom function called."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

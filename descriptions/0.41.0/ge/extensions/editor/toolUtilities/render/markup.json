@@ -1,0 +1,599 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/render/markup.lua",
+  "module": "3D text labels for the spline editing tools (from the old render.lua). Provides the text primitives (filtered or not by distance, normal or inverted colors, via debugDraw.drawTextAdvanced) and all the ready-made labels: cursor prompts (\"Click To Add Node\"), names, lengths, widths, elevations, speeds, obstacle distances. The texts are in English in the code.",
+  "notes": [
+    "The repetitive labels (names, lengths, per-node values) are filtered at 250 m from the camera; the cursor prompts and a few important labels (elevation, selected name) are not, to stay readable from afar.",
+    "drawMarkupCulledAlwaysShow is identical to drawMarkupCulled in the code (same 250 m threshold): the name does not reflect a different behavior.",
+    "All functions take pos (vec3) as the world position of the text."
+  ],
+  "functions": {
+    "drawMarkupCulled": {
+      "desc": "Text at pos, displayed only within 250 m of the camera.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "drawMarkupCulledAlwaysShow": {
+      "desc": "Same behavior as drawMarkupCulled (250 m filter).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "drawMarkupUnculled": {
+      "desc": "Text without distance filter, for labels to keep readable at any distance.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "drawMarkupCulledInvertedCols": {
+      "desc": "Text filtered at 250 m with inverted text and background colors.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "markupText": {
+      "desc": "Simple filtered text.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "markupPrompt": {
+      "desc": "Cursor prompt: unfiltered text.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": []
+    },
+    "markupLines": {
+      "desc": "Several lines joined by line breaks into a single filtered label. No effect if the list is empty.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "lines": {
+          "type": "string[]",
+          "desc": "Lines of text."
+        }
+      },
+      "returns": []
+    },
+    "markupStack": {
+      "desc": "Draws each line as a separate label at the same position (they overlap).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "lines": {
+          "type": "string[]",
+          "desc": "Lines of text."
+        }
+      },
+      "returns": []
+    },
+    "markupDrag": {
+      "desc": "Prompt \"[Click To Select, Drag To Move]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupLinkedTip": {
+      "desc": "Prompt \"[Linked — Drag Away Or Use Detach Button]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupSelectSpline": {
+      "desc": "Prompt \"[Click To Select Spline]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupSelectedSplineDisabled": {
+      "desc": "Prompt \"[Spline Disabled. Cannot Edit]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupSelectOrAdd": {
+      "desc": "Prompt \"[Select A Spline Or Click 'Add']\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupAddNode": {
+      "desc": "Prompt \"[Click To Add Node]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupInsertNode": {
+      "desc": "Prompt \"[Click To Insert Node]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupRoadLength": {
+      "desc": "Label \"[Length = x.xx m]\" in inverted colors.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "l": {
+          "type": "number",
+          "desc": "Length in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupAdjustWidth": {
+      "desc": "Width adjustment prompt (drag, SHIFT for precision).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupAdjustBar": {
+      "desc": "Height adjustment prompt (drag, SHIFT for precision).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupAdjustDepth": {
+      "desc": "Depth adjustment prompt (drag, SHIFT for precision).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupWidthDisplay": {
+      "desc": "Displays \"[Width = x.xx m]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "w": {
+          "type": "number",
+          "desc": "Width in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupDepthDisplay": {
+      "desc": "Displays \"[d = x.xx m]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "d": {
+          "type": "number",
+          "desc": "Depth in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupAddPolygonNode": {
+      "desc": "Prompt \"[Click To Add Node. Double-Click To Finish]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupStart": {
+      "desc": "Label \"[Start]\" in inverted colors.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupEnd": {
+      "desc": "Label \"[End]\" in inverted colors.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupAddPairLeft": {
+      "desc": "Prompt \"[Add Pair: Click 1st Node]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupPairFirstNode": {
+      "desc": "Label \"[Pair: First Node]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupPairSecondNode": {
+      "desc": "Prompt: left click adds the 2nd node, right click cancels the pair.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupNode1": {
+      "desc": "Label \"Node [1]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupNode2": {
+      "desc": "Label \"Node [2]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupNode3": {
+      "desc": "Label \"Node [3]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupSplineName": {
+      "desc": "Spline name in brackets, filtered at 250 m.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "str": {
+          "type": "string",
+          "desc": "Name."
+        }
+      },
+      "returns": []
+    },
+    "markupSelectedName": {
+      "desc": "Same label for the item being edited, unfiltered.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "str": {
+          "type": "string",
+          "desc": "Name."
+        }
+      },
+      "returns": []
+    },
+    "markupActiveSurf": {
+      "desc": "Label \"[Active Surface (2D)]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupVolume": {
+      "desc": "Label \"[Active Volume (3D)]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupElevation": {
+      "desc": "Displays \"[Elevation = x.xx m]\" without distance filter (only one, on the selected node).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "elev": {
+          "type": "number",
+          "desc": "Elevation in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupTwistAngle": {
+      "desc": "Displays \"[Twist Angle = x.xx deg]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "angleDeg": {
+          "type": "number",
+          "desc": "Angle in degrees."
+        }
+      },
+      "returns": []
+    },
+    "markupVelocity": {
+      "desc": "Displays \"[Limit|Velocity = x.xx unit]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "vel": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "isBarsLimit": {
+          "type": "boolean",
+          "desc": "true: Limit label, false: Velocity."
+        },
+        "unitsStr": {
+          "type": "string",
+          "desc": "Displayed unit."
+        }
+      },
+      "returns": []
+    },
+    "markupGraphNodeHover": {
+      "desc": "Prompt \"[Click To Add/Remove From Path]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupGraphFreeSpace": {
+      "desc": "Prompt \"[Click NavGraph Node To Add To Path]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupPathNode": {
+      "desc": "Label \"Path Node [i]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "i": {
+          "type": "integer",
+          "desc": "Node number."
+        }
+      },
+      "returns": []
+    },
+    "markupLoop": {
+      "desc": "Prompt \"[Hold CTRL + Drop To Form Loop]\". The masterSpline sequence conditions junctions and loops on CTRL: the preview appears as soon as a candidate exists, but releasing only validates with CTRL held.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupJoin": {
+      "desc": "Prompt \"[Hold CTRL + Drop To Join]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupLinkedSplineCannotAdd": {
+      "desc": "Message \"[Linked Spline - Cannot Add Nodes]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupLoopedSplineCannotAdd": {
+      "desc": "Message \"[Looped Spline - Cannot Add Here]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        }
+      },
+      "returns": []
+    },
+    "markupObstacleDistance": {
+      "desc": "Displays \"[Obstacle: x.x m]\".",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupObstacleDistanceWithElevation": {
+      "desc": "Displays the distance to the obstacle and the altitude difference dZ.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance in meters."
+        },
+        "elevDiff": {
+          "type": "number",
+          "desc": "Altitude difference in meters."
+        }
+      },
+      "returns": []
+    },
+    "markupAngleAndDistance": {
+      "desc": "Displays distance (m) and angle (converted from radians to degrees).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance in meters."
+        },
+        "angleRad": {
+          "type": "number",
+          "desc": "Angle in radians."
+        }
+      },
+      "returns": []
+    },
+    "markupAngleDistanceWithElevation": {
+      "desc": "Displays distance, angle (degrees) and altitude difference dZ.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position."
+        },
+        "dist": {
+          "type": "number",
+          "desc": "Distance in meters."
+        },
+        "angleRad": {
+          "type": "number",
+          "desc": "Angle in radians."
+        },
+        "elevDiff": {
+          "type": "number",
+          "desc": "Altitude difference in meters."
+        }
+      },
+      "returns": []
+    }
+  }
+}

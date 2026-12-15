@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/rtMessage.lua",
+  "module": "Flowgraph node \"RT Message\" (category repeat_instant, tags ui/text): displays a real-time message ('ScenarioRealtimeDisplay' hook). Inputs: \"message\" (any or translationObject table {txt, context}), \"clear\" (pulse). The message must be cleared manually; it is also cleared when the graph stops.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Clears the real-time message.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Clears or displays the message depending on 'clear' and the input flow.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

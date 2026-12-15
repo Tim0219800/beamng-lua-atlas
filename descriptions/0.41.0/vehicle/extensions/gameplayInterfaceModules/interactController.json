@@ -1,0 +1,41 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterfaceModules/interactController.lua",
+  "module": "gameplayInterface module for the controller system: send a gameplay event to the controllers, freeze the vehicle, change the gearbox mode, shift a gear and read the gearbox mode or the freeze state.",
+  "usage": "gameplayInterface.executeAction(0, 7, 'shiftToGearIndex', 1)\ngameplayInterface.executeAction(0, 8, 'setGearboxMode', 'arcade')",
+  "notes": [
+    "Action 'controllerGameplayEvent'(eventName, ...): calls controller.onGameplayEvent(eventName, {other parameters}); no type check on the parameters.",
+    "Action 'setFreeze'(freeze:boolean): controller.setFreeze(1) or (0).",
+    "Action 'setGearboxMode'(mode:string): controller.mainController.setGearboxMode(mode) (e.g. 'arcade', 'realistic').",
+    "Action 'shiftToGearIndex'(gearIndex:number): controller.mainController.shiftToGearIndex(gearIndex).",
+    "Lookup 'mainController'(dataKey:string): 'gearboxMode' returns {result = mainController.gearboxBehavior}; 'freezeState' returns {result = electrics.values.freezeState}; any other key returns {failReason = 'Invalid data key'}."
+  ],
+  "fields": {
+    "moduleActions": {
+      "type": "table<string, function>",
+      "desc": "Actions: controllerGameplayEvent, setFreeze, setGearboxMode, shiftToGearIndex."
+    },
+    "moduleLookups": {
+      "type": "table<string, function>",
+      "desc": "Lookups: mainController."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called at load: fills moduleActions and moduleLookups.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestRegistration": {
+      "desc": "Registers the actions and lookups with gameplayInterface.",
+      "params": {
+        "gi": {
+          "type": "table",
+          "desc": "The gameplayInterface module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

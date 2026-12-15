@@ -1,0 +1,236 @@
+{
+  "path": "lua/vehicle/recovery.lua",
+  "module": "Vehicle recovery system (\"recover\" key). While driving, records a history of positions/orientations every 0.2 s (up to 700 points, a point at least 2 m after the previous one). When recovery is held, the vehicle \"rewinds\" this path at increasing speed (3 -> 20 -> 50 m/s) with a recovery camera and a beam wireframe, then is teleported to the point reached on release. Also handles the \"home\" point (saveHome/loadHome) and multiplayer mode (server validation).",
+  "usage": "recovery.saveHome()        -- stores the current position as home\nrecovery.loadHome(false)    -- returns to it\nrecovery.recoverInPlace()   -- puts the vehicle upright in place",
+  "notes": [
+    "Three modes of M.updateGFX: updateGFXRecord (recording, normal mode), updateGFXRecovery (rewind in progress), and nop (before init). init() installs updateGFXRecord.",
+    "Internal settings: recording interval 0.2 s, minimum separation 2 m, rewind speeds 3/20/50 m/s (ramps 2.5 s then 10 s), delay before visual teleport 0.5 s, history 700 points. A segment longer than 20 m (400 m²) cuts the rewind cleanly.",
+    "Without smart spawn: the orientation is straightened if pitch > 80° or roll > 45° (the heading direction is kept). With smart spawn (settings 'enableSmartRecovery', inverted by useAltMode) the teleport goes through spawn.safeTeleport on the GE side.",
+    "M.recoveryHooksOnly = true: start/stopRecovering only emit the GE hooks onStartRecovering / onStopRecovering(0) without touching the vehicle (used in the First Drive tutorial).",
+    "GE hooks emitted: onStartRecovering (start) and onStopRecovering(timer) (end, timer = real duration of the recovery in s). Also calls core_recoveryCamera.beginRecoveryCamera / endRecoveryCamera / setRecoveryCameraPosRot.",
+    "In multiplayer, startRecovering goes through multiplayer_vehicleSync.requestRecoveringBegin; the rest depends on onRecoveringBeginAllowed / onRecoveringBeginDenied, and the final point is validated by requestRecoveringCommit then applied by mpApplyRecoveryPoint.",
+    "Anomaly: M.recoveryPoints is a dequeue (not a simple array); onDeserialized rebuilds it via dequeue.new(v.recoveryPoints). M.homePoint is not declared at initialization (nil until the first saveHome or the first recording point).",
+    "Minor anomaly: in finishStopRecovering the non-MP path calls applyRecoveryPoint(lastRecoveryPoint, useSmartSpawn, nil, player): the player argument is passed in place of moveTraffic (4th parameter), the 3rd parameter player is nil."
+  ],
+  "fields": {
+    "recoveryPoints": {
+      "type": "dequeue",
+      "desc": "History of recovery points ({pos=vec3, dirFront=vec3, dirUp=vec3}), from oldest (left) to newest (right)."
+    },
+    "recoveryHooksOnly": {
+      "type": "boolean",
+      "desc": "If true, the recovery input only emits the hooks without modifying the vehicle (First Drive tutorial). False by default."
+    },
+    "homePoint": {
+      "type": "table|nil",
+      "desc": "\"Home\" point {pos, dirFront, dirUp} set by saveHome; nil as long as none is set (dynamically created field)."
+    },
+    "updateGFX": {
+      "type": "function",
+      "desc": "nop at load, then replaced by updateGFXRecord (recording) or updateGFXRecovery (rewind). ⚠ nop reference not defined in the file (game global)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Switches to recording mode, stores the number of beams and precomputes the relative positions of the nodes with respect to the reference node (to draw the wireframe).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Unused (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "clear": {
+      "desc": "Empties the point history, removes homePoint and invalidates the last recovery point.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook (vehicle Lua reload): merges the saved state into M and rebuilds the recoveryPoints queue.",
+      "params": {
+        "v": {
+          "type": "table",
+          "desc": "Saved data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "saveHome": {
+      "desc": "Stores a home point. Without argument, uses the current position/orientation and displays the message 'vehicle.recovery.saveHome'.",
+      "params": {
+        "point": {
+          "type": "table|nil",
+          "desc": "Point {pos, dirFront, dirUp}; current position if nil."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "loadHome": {
+      "desc": "Requests the return to the home point (does nothing if there is none). Goes through multiplayer_vehicleSync.requestLoadHome if present, otherwise calls loadHomeLocal on the vehicle side.",
+      "params": {
+        "moveTraffic": {
+          "type": "boolean|nil",
+          "desc": "Passed to spawn.safeTeleport: also move obstructing traffic."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "loadHomeLocal": {
+      "desc": "Immediately teleports the vehicle to the home point and displays 'vehicle.recovery.loadHome'. Called by loadHome (or the MP server).",
+      "params": {
+        "moveTraffic": {
+          "type": "boolean|nil",
+          "desc": "See loadHome."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "recoverInPlace": {
+      "desc": "Puts the vehicle upright at its current position (recovery point = current state, applied immediately).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "startRecovering": {
+      "desc": "Starts the recovery (key press). In solo mode directly launches beginRecoveringPreview; in multiplayer first requests authorization from the server. Ignored if already in progress.",
+      "params": {
+        "useAltMode": {
+          "type": "boolean|nil",
+          "desc": "Alternative mode: inverts the 'enableSmartRecovery' setting (false by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stopRecovering": {
+      "desc": "Requests the end of the recovery (key release); the actual stop and the teleport occur at the next updateGFX.",
+      "params": {
+        "player": {
+          "type": "any",
+          "desc": "Player that originated the request, passed to the teleport (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "beginRecoveringPreview": {
+      "desc": "Actually enters rewind mode: creates a starting point, switches updateGFX to updateGFXRecovery, emits the GE hook onStartRecovering. Called by startRecovering or after MP authorization.",
+      "params": {
+        "useAltMode": {
+          "type": "boolean|nil",
+          "desc": "See startRecovering."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "cancelRecoveringPreview": {
+      "desc": "Cancels the current recovery without teleporting: resumes recording, resets the materials and closes the recovery camera.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "afterStopRecovering": {
+      "desc": "Finalizes a recovery: resets broken flexmesh beams, releases the nodes fixed by the grabber, displays the appropriate message, closes the camera and emits the GE hook onStopRecovering.",
+      "params": {
+        "timer": {
+          "type": "number|string|nil",
+          "desc": "Recovery duration in seconds (default: measured duration)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "mpApplyRecoveryPoint": {
+      "desc": "Applies a recovery point validated by the multiplayer server: teleports the vehicle (smart spawn or vehicleSetPositionRotation) then notifies multiplayer_vehicleSync.onVehicleRecoveryApplied.",
+      "params": {
+        "requestId": {
+          "type": "integer",
+          "desc": "MP request identifier."
+        },
+        "action": {
+          "type": "string",
+          "desc": "Action name sent back to the server."
+        },
+        "px": {
+          "type": "number",
+          "desc": "X position (m)."
+        },
+        "py": {
+          "type": "number",
+          "desc": "Y position (m)."
+        },
+        "pz": {
+          "type": "number",
+          "desc": "Z position (m)."
+        },
+        "fx": {
+          "type": "number",
+          "desc": "Front direction X."
+        },
+        "fy": {
+          "type": "number",
+          "desc": "Front direction Y."
+        },
+        "fz": {
+          "type": "number",
+          "desc": "Front direction Z."
+        },
+        "ux": {
+          "type": "number",
+          "desc": "Up direction X."
+        },
+        "uy": {
+          "type": "number",
+          "desc": "Up direction Y."
+        },
+        "uz": {
+          "type": "number",
+          "desc": "Up direction Z."
+        },
+        "useSmartSpawnParam": {
+          "type": "boolean|nil",
+          "desc": "Force/forbid smart spawn (otherwise internal value)."
+        },
+        "player": {
+          "type": "any",
+          "desc": "Player concerned, passed to safeTeleport."
+        },
+        "moveTraffic": {
+          "type": "boolean|nil",
+          "desc": "Move obstructing traffic."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRecoveringBeginAllowed": {
+      "desc": "Hook called in multiplayer when the server allows the recovery: stores requestId and launches beginRecoveringPreview.",
+      "params": {
+        "requestId": {
+          "type": "integer",
+          "desc": "Request identifier."
+        },
+        "useAltMode": {
+          "type": "boolean|string",
+          "desc": "Alternative mode (true or the string 'true')."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRecoveringBeginDenied": {
+      "desc": "Hook called in multiplayer when the server denies the recovery: cancels the waiting state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

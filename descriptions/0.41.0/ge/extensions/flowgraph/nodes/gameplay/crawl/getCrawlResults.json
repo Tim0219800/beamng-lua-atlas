@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/crawl/getCrawlResults.lua",
+  "module": "Flowgraph node \"Get Crawl Results\" (category repeat_instant, crawl). Reads the results of a finished crawl (bridge.getCrawlEndData). Outputs: time, points (penalties), damage, recoveries, completed, disqualified, pathnodeTimings (table). If the data is missing: node error and values at 0, false or {}.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Loads the crawl bridge.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Copies the fields of getCrawlEndData to the output pins."
+        }
+      }
+    }
+  }
+}

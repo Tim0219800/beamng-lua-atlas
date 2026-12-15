@@ -1,0 +1,9 @@
+{
+  "path": "lua/vehicle/network.lua",
+  "module": "Empty file in 0.40.5 (only the license header, no code). A require('network') therefore does not return a table (returns true per the require semantics for a module with no return value). It exposes no function or field.",
+  "notes": [
+    "Expect nothing from this module; probably a leftover of an old network API."
+  ],
+  "fields": {},
+  "functions": {}
+}

@@ -1,0 +1,14 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/compositors/styles/english/visual.lua",
+  "module": "General colors of the visual rally notes for the English styles: 'into' link color and distance text color. Returns the table directly (no M); it becomes M.visualGeneral in the styles.",
+  "fields": {
+    "intoColor": {
+      "type": "string",
+      "desc": "Color of the 'into' link between notes (colors.iconAndTextDefault, i.e. offWhite)."
+    },
+    "distanceColor": {
+      "type": "string",
+      "desc": "Distance text color (colors.offWhite)."
+    }
+  }
+}

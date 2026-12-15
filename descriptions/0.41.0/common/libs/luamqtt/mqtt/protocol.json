@@ -1,0 +1,356 @@
+{
+  "path": "lua/common/libs/luamqtt/mqtt/protocol.lua",
+  "module": "Generic building blocks of the MQTT protocol (shared by versions 3.1.1 and 5.0) of luamqtt: creating and reading integers, UTF-8 strings and variable-length fields, fixed header, packet type constants and CONNACK codes, packet identifiers, combined packets. Used by protocol4.lua and protocol5.lua. parse_* function convention: they receive read_func(n), which reads n bytes and returns the string, or false/nil and an error message.",
+  "notes": [
+    "Only useful for writing or parsing MQTT packets by hand; a modder normally uses client.lua."
+  ],
+  "fields": {
+    "packet_type": {
+      "type": "table",
+      "desc": "MQTT packet types: CONNECT=1, CONNACK=2, PUBLISH=3, PUBACK=4, PUBREC=5, PUBREL=6, PUBCOMP=7, SUBSCRIBE=8, SUBACK=9, UNSUBSCRIBE=10, UNSUBACK=11, PINGREQ=12, PINGRESP=13, DISCONNECT=14, AUTH=15 (MQTT 5). Table also keyed the other way (1 -> 'CONNECT')."
+    },
+    "connack_rc": {
+      "type": "table",
+      "desc": "Table of CONNACK return codes."
+    },
+    "packet_mt": {
+      "type": "table",
+      "desc": "Metatable of parsed packets (provides __tostring in particular)."
+    },
+    "connack_packet_mt": {
+      "type": "table",
+      "desc": "Metatable of parsed CONNACK packets."
+    }
+  },
+  "functions": {
+    "make_uint8": {
+      "desc": "Creates the data for an 8-bit integer.",
+      "params": {
+        "val": {
+          "type": "integer",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "1 byte."
+        }
+      ]
+    },
+    "make_uint16": {
+      "desc": "Creates the data for a 16-bit integer.",
+      "params": {
+        "val": {
+          "type": "integer",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "2 bytes."
+        }
+      ]
+    },
+    "make_uint32": {
+      "desc": "Creates the data for a 32-bit integer.",
+      "params": {
+        "val": {
+          "type": "integer",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "4 bytes."
+        }
+      ]
+    },
+    "make_string": {
+      "desc": "Creates a UTF-8 string prefixed by its 2-byte length.",
+      "params": {
+        "str": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Data."
+        }
+      ]
+    },
+    "make_var_length": {
+      "desc": "Encodes an integer as a variable-length field (Remaining Length).",
+      "params": {
+        "len": {
+          "type": "integer",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Encoded bytes."
+        }
+      ]
+    },
+    "make_uint8_0_or_1": {
+      "desc": "Data of a 1-byte property that can only be 0 or 1.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "0 or 1."
+        }
+      }
+    },
+    "make_uint16_nonzero": {
+      "desc": "Data of a 2-byte property with a non-zero value check.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "Non-zero value."
+        }
+      }
+    },
+    "make_var_length_nonzero": {
+      "desc": "Data of a variable-length property with a non-zero value check.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "Non-zero value."
+        }
+      }
+    },
+    "make_header": {
+      "desc": "Creates the fixed header of a packet.",
+      "params": {
+        "ptype": {
+          "type": "integer",
+          "desc": "Packet type (packet_type)."
+        },
+        "flags": {
+          "type": "integer",
+          "desc": "Flags."
+        },
+        "len": {
+          "type": "integer",
+          "desc": "Remaining length."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Header."
+        }
+      ]
+    },
+    "check_qos": {
+      "desc": "True if the value is a valid QoS.",
+      "params": {
+        "val": {
+          "type": "any",
+          "desc": "Value tested."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Validity."
+        }
+      ]
+    },
+    "check_packet_id": {
+      "desc": "True if the value is a valid packet identifier.",
+      "params": {
+        "val": {
+          "type": "any",
+          "desc": "Value tested."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Validity."
+        }
+      ]
+    },
+    "next_packet_id": {
+      "desc": "Returns the packet identifier following the given one.",
+      "params": {
+        "curr": {
+          "type": "integer|nil",
+          "desc": "Current identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Next identifier."
+        }
+      ]
+    },
+    "packet_id_required": {
+      "desc": "True if the packet described by args (type field, and qos for PUBLISH) requires a packet identifier. Raises an exception if args is not a table or if args.type is not a number.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "Packet creation arguments."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result."
+        }
+      ]
+    },
+    "parse_uint8": {
+      "desc": "Reads an 8-bit integer with read_func.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|boolean",
+          "desc": "Value, or false and a message."
+        }
+      ]
+    },
+    "parse_uint8_0_or_1": {
+      "desc": "Reads a byte that must be 0 or 1.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "parse_uint16": {
+      "desc": "Reads a 16-bit integer.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "parse_uint16_nonzero": {
+      "desc": "Reads a non-zero 16-bit integer.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "parse_uint32": {
+      "desc": "Reads a 32-bit integer.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "parse_string": {
+      "desc": "Reads a UTF-8 string prefixed by its length. Returns false and a message on failure.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|boolean",
+          "desc": "Text, or false."
+        }
+      ]
+    },
+    "parse_var_length": {
+      "desc": "Reads a variable-length field (Remaining Length).",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "parse_var_length_nonzero": {
+      "desc": "Reads a variable-length integer that must be non-zero.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Read function."
+        }
+      }
+    },
+    "start_parse_packet": {
+      "desc": "Starts parsing a new packet: reads the fixed header and prepares an input stream (table with read_func and available) for the content. Returns the type, the flags, the stream, etc.",
+      "params": {
+        "read_func": {
+          "type": "function",
+          "desc": "Connection read function."
+        }
+      }
+    },
+    "combine": {
+      "desc": "Combines several pieces of data into a combined packet (behaves like a string: tostring, len, append).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Pieces."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Combined packet."
+        }
+      ]
+    },
+    "packet_tostring": {
+      "desc": "Converts a parsed packet to readable text.",
+      "params": {
+        "packet": {
+          "type": "table",
+          "desc": "Packet."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Representation."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "combined_packet_mt": {
+      "desc": "Metatable of the combined data created by combine.",
+      "functions": {
+        "__index": {
+          "desc": "Makes the table work like a class (access to the tostring, len, append methods).",
+          "params": {
+            "_": {
+              "type": "table",
+              "desc": "Instance."
+            },
+            "key": {
+              "type": "string",
+              "desc": "Requested key."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

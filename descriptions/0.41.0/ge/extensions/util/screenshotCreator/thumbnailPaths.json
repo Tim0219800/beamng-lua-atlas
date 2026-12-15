@@ -1,0 +1,83 @@
+{
+  "path": "lua/ge/extensions/util/screenshotCreator/thumbnailPaths.lua",
+  "module": "Computation of the vehicle thumbnail output paths for the thumbnail composer. All files go in vehicles/<modelKey>/ in .jpg format; a config's thumbnail is named <config>.jpg, and default.jpg for the default config in \"defaults\" mode. Names are sanitized (characters other than letters, digits, _, . and - replaced by _).",
+  "notes": [
+    "captureMode is \"defaults\" (only the default config is written, under the name default.jpg) or \"all\" (one thumbnail per config; the default config is also copied to default.jpg via paths.defaultFinal).",
+    "makeOutputPaths creates the output folder (FS:directoryCreate): it has a side effect on the disk.",
+    "hasThumbnail tests <config>.jpg then <config>.png in vehicles/<modelKey>/ (relative path, i.e. user folder and game folder via the virtual file system)."
+  ],
+  "functions": {
+    "safePathPart": {
+      "desc": "Sanitizes a piece of file name: replaces any character outside [A-Za-z0-9_.-] with _; returns \"unknown\" if the result is empty.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Value converted to a string."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Safe name."
+        }
+      ]
+    },
+    "getFinalOutputPath": {
+      "desc": "Computes the final path of a thumbnail and its folder.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Item {modelKey, configName, isDefaultConfig}."
+        },
+        "captureMode": {
+          "type": "string",
+          "desc": "\"defaults\" or \"all\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "File path, e.g. vehicles/pickup/d15_4wd.jpg."
+        },
+        {
+          "type": "string",
+          "desc": "Output folder, e.g. vehicles/pickup/."
+        }
+      ]
+    },
+    "hasThumbnail": {
+      "desc": "Indicates whether a thumbnail (.jpg or .png) already exists for the item.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Item {modelKey, configName}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the file exists."
+        }
+      ]
+    },
+    "makeOutputPaths": {
+      "desc": "Creates the output folder and returns the paths to use for the capture.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Item {modelKey, configName, isDefaultConfig}."
+        },
+        "captureMode": {
+          "type": "string",
+          "desc": "\"defaults\" or \"all\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{outputFolder, final, defaultFinal = default.jpg path to copy (\"all\" mode, default config)}."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,343 @@
+{
+  "path": "lua/ge/extensions/gameplay/rallyLoop.lua",
+  "module": "Facade extension of the \"rally loop\" mode (chaining service, liaison, special stages). It owns the RallyLoopManager instance (loop/rallyLoopManager) created by setup(missionId, missionDir), relays the game's updates and hooks to it, and publishes the \"rallyLoop\" UI stream every frame via guihooks.queueStream. Without a manager, it publishes the StandaloneFallbackStream stream (`standaloneUiBridge` mode); getRuntimeMode returns 'rallyLoop', 'standaloneUiBridge' or 'idle'. It also hosts the \"Loop Toolbox\" debug imgui window.",
+  "usage": "gameplay_rallyLoop.setup(missionId, missionDir)\nprint(gameplay_rallyLoop.getRuntimeMode()) -- 'rallyLoop'\ngameplay_rallyLoop.unload()",
+  "notes": [
+    "The UI stream's countdown is hidden (activeState replaced by inactive, countdownData removed) if the `rallyStartCountdownDisplay` setting is not '2d' and the 3D clock is available (or the setting is anything other than '3d').",
+    "handleGOTO: the default branch calls rallyLoopManager:startNextMission() even if rallyLoopManager is nil, which causes an error in that case.",
+    "For an 'abandon' of a mission in progress (onAnyMissionWillChange with state 'stopped' and abandoned), a DNF attempt is recorded unless the current mission is 'serviceOut'.",
+    "Most getters return a neutral value (false, nil, 0) when no manager exists."
+  ],
+  "functions": {
+    "setup": {
+      "desc": "Creates the RallyLoopManager for the mission and clears the fallback stream.",
+      "params": {
+        "missionId": {
+          "type": "string",
+          "desc": "Loop mission id."
+        },
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        }
+      }
+    },
+    "unload": {
+      "desc": "Destroys the manager and clears the fallback stream."
+    },
+    "isReady": {
+      "desc": "Public API: true if a manager exists.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true after setup."
+        }
+      ]
+    },
+    "getRuntimeMode": {
+      "desc": "Current runtime mode.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'rallyLoop', 'standaloneUiBridge' or 'idle'."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Extension hook called every frame. Updates the manager and publishes the 'rallyLoop' stream; also handles the Loop Toolbox window.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onGuiUpdate": {
+      "desc": "Hook called on every GUI update; relayed to the manager.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook; only writes a log if debugLogging is active.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Unload hook: publishes a {activeState = inactive} stream and clears the fallback stream.",
+      "internal": true
+    },
+    "onSettingsChanged": {
+      "desc": "Hook called when the settings change; relayed to the manager (if it handles the hook) and to the fallback stream.",
+      "internal": true
+    },
+    "toggleDebug": {
+      "desc": "Shows or hides the Loop Toolbox window."
+    },
+    "getLoopToolbox": {
+      "desc": "Current LoopToolbox object.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Toolbox, nil if the window was never opened or is closed."
+        }
+      ]
+    },
+    "isLoopToolboxVisible": {
+      "desc": "Indicates whether the Loop Toolbox window is shown.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Visibility."
+        }
+      ]
+    },
+    "drawDebug": {
+      "desc": "Delegates the debug drawing to the manager.",
+      "params": {
+        "zOnTop": {
+          "type": "boolean",
+          "desc": "Draw in the foreground."
+        },
+        "drawRoute": {
+          "type": "boolean",
+          "desc": "Draw the route."
+        },
+        "drawLabels": {
+          "type": "boolean",
+          "desc": "Draw the labels."
+        }
+      }
+    },
+    "onRallyDataUpdated": {
+      "desc": "Hook emitted when the rally data changes; relayed to the manager, otherwise to the fallback stream.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Rally data."
+        }
+      },
+      "internal": true
+    },
+    "onGameplayInteract": {
+      "desc": "Gameplay interaction hook; calls manager:onRallyModeInteract().",
+      "internal": true
+    },
+    "onUIStartButtonClicked": {
+      "desc": "Hook called when the UI start button is clicked; relayed to the manager.",
+      "internal": true
+    },
+    "onRecalculatedRoute": {
+      "desc": "Hook called when the route has been recomputed; relayed to the manager.",
+      "internal": true
+    },
+    "onCreatedRallyGroundMarkerRoute": {
+      "desc": "Hook called when the ground markers route is created; relayed to the manager.",
+      "internal": true
+    },
+    "onRallyVehicleRecovery": {
+      "desc": "Hook called on a vehicle recovery; calls manager:trackRecovery.",
+      "params": {
+        "recoveryType": {
+          "type": "string",
+          "desc": "Recovery type."
+        }
+      },
+      "internal": true
+    },
+    "onRallyRouteRecoveryComplete": {
+      "desc": "Hook called when the route recovery is finished; relayed to the manager if it handles the hook.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Recovery data."
+        }
+      },
+      "internal": true
+    },
+    "onAnyMissionWillChange": {
+      "desc": "Hook called before any mission state change. Removes the manager's traffic exclusion and records a DNF on abandon (except in serviceOut).",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "New mission state (e.g. 'stopped')."
+        },
+        "mission": {
+          "type": "table|nil",
+          "desc": "Mission concerned."
+        },
+        "abandoned": {
+          "type": "boolean",
+          "desc": "true if the mission is abandoned."
+        }
+      },
+      "internal": true
+    },
+    "getDebugLogging": {
+      "desc": "Debug log state.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "debugLogging."
+        }
+      ]
+    },
+    "setDebugLogging": {
+      "desc": "Enables the debug log.",
+      "params": {
+        "val": {
+          "type": "boolean",
+          "desc": "New value."
+        }
+      }
+    },
+    "setupForNewMission": {
+      "desc": "Prepares the manager for the next mission (manager:setupForNewMission)."
+    },
+    "setMissionExecutionTransferFlag": {
+      "desc": "Sets the manager's mission execution transfer flag.",
+      "params": {
+        "val": {
+          "type": "boolean",
+          "desc": "Value."
+        }
+      }
+    },
+    "getMissionExecutionTransferFlag": {
+      "desc": "Reads the execution transfer flag.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false without a manager."
+        }
+      ]
+    },
+    "getNextMissionId": {
+      "desc": "Id of the loop's next mission.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Id, nil without a manager."
+        }
+      ]
+    },
+    "startNextMission": {
+      "desc": "Starts the loop's next mission.",
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Manager result (false without a manager)."
+        }
+      ]
+    },
+    "skipLiaisonForTesting": {
+      "desc": "Test helper: skips the liaison.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "Options passed to the manager (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        },
+        {
+          "type": "string|nil",
+          "desc": "'no rally loop manager' without a manager."
+        }
+      ]
+    },
+    "addTestPenalty": {
+      "desc": "Records a test penalty in the manager (recordTestPenalty).",
+      "params": {
+        "amount": {
+          "type": "number",
+          "desc": "Penalty amount (unit inferred from code: time)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|any",
+          "desc": "Manager result, or false and 'no rally loop manager'."
+        }
+      ]
+    },
+    "handleGOTO": {
+      "desc": "Handles a navigation request from the UI: 'restart' restarts the loop, 'abandon' instantly returns to the loop, 'postServiceIn' and any other value start the next mission.",
+      "params": {
+        "gotoRallyLoop": {
+          "type": "string",
+          "desc": "'restart', 'abandon', 'postServiceIn' or other."
+        }
+      }
+    },
+    "getManager": {
+      "desc": "Current RallyLoopManager instance.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Manager."
+        }
+      ]
+    },
+    "getDrawFlag": {
+      "desc": "Reads a debug drawing flag of the manager.",
+      "params": {
+        "flagName": {
+          "type": "string",
+          "desc": "Flag name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false without a manager."
+        }
+      ]
+    },
+    "setDrawFlag": {
+      "desc": "Sets a debug drawing flag of the manager.",
+      "params": {
+        "flagName": {
+          "type": "string",
+          "desc": "Flag name."
+        },
+        "value": {
+          "type": "boolean",
+          "desc": "Value."
+        }
+      }
+    },
+    "getSSRescheduleCount": {
+      "desc": "Number of special stage (SS) reschedules of the manager.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "0 without a manager."
+        }
+      ]
+    }
+  }
+}

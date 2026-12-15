@@ -1,0 +1,149 @@
+{
+  "path": "lua/ge/extensions/editor/cameraV2/orbit.lua",
+  "module": "Camera V2 mouse look, editor style: either rotation in place from the current camera position (mode 0), or orbit around the surface at the view center (mode 1). The orbit is constrained so as not to put the camera under the terrain (binary search on the pitch) and has inertia when the button is released. Used by editor/cameraV2/controller, which passes it the relative mouse inputs and calls update() every frame.",
+  "notes": [
+    "Mode: 1 = orbit around the pivot (orbitAroundViewCenter preference true), any other value = rotation in place.",
+    "Orbit pivot: point hit by Engine.castRay at the view center (source \"center hit\"), otherwise a virtual point at lastOrbitDistance in front of the camera (source \"virtual\", 50 m initially, clamped to zoomMinDistance..zoomMaxDistance). A \"focus\" source is set by setPivot after a double-click focus.",
+    "Pitch limited to ±85°; angular speed limited to 900°/s; mouse deltas > 250 are ignored (cursor jump). Sensitivity: fov * value / 4500, then x10 in degrees.",
+    "Smoothing toward the target: amount = 1 - exp(-zoomResponse * dt). Inertia: the speed decays by 95% in inertiaDuration seconds (preference, clamped to 0.05..2 s).",
+    "An orbit is abandoned if the camera pose no longer matches the expected one (reconcileOrbitTranslation); if only the rotation changed, the pivot is recomputed."
+  ],
+  "functions": {
+    "onMouseInput": {
+      "desc": "Receives a relative mouse movement while an orbit button is held. On the initial click, starts the orbit (mode 1) or rotation in place; then accumulates the yaw or pitch input, applied by update().",
+      "params": {
+        "axis": {
+          "type": "string",
+          "desc": "\"yaw\" for the horizontal axis; any other value is treated as pitch"
+        },
+        "value": {
+          "type": "number",
+          "desc": "Mouse movement; not finite = rejected; |value| > 250 = ignored (but consumed)"
+        },
+        "mode": {
+          "type": "integer",
+          "desc": "1 = orbit, otherwise rotation in place"
+        },
+        "mouseButton": {
+          "type": "integer",
+          "desc": "Held imgui button (1 right, 2 middle)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the input is consumed, false if the button is not active/viewport not hovered"
+        }
+      ]
+    },
+    "update": {
+      "desc": "Advances the rotation in place or the orbit by one frame (smoothing, inertia, terrain constraint) and applies the pose to core_camera (setRotation or setPosRot).",
+      "params": {
+        "mode": {
+          "type": "integer",
+          "desc": "1 = orbit, otherwise rotation in place"
+        },
+        "mouseButton": {
+          "type": "integer",
+          "desc": "Orbit imgui button"
+        },
+        "deltaTime": {
+          "type": "number|nil",
+          "desc": "Seconds, clamped to [0; 0.05]"
+        }
+      },
+      "internal": true
+    },
+    "isActive": {
+      "desc": "True if an orbit is in progress (drag or inertia) or if a rotation in place is in progress.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "activity state"
+        }
+      ]
+    },
+    "isOrbitActive": {
+      "desc": "True only if an orbit around a pivot is in progress (drag or inertia).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "orbit state"
+        }
+      ]
+    },
+    "hasPose": {
+      "desc": "True if an orbit pose (pivot, distance) is stored.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if orbit exists"
+        }
+      ]
+    },
+    "getPivot": {
+      "desc": "Returns a copy of the current orbit pivot.",
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "pivot, or nil without a pose"
+        }
+      ]
+    },
+    "getZoomPivot": {
+      "desc": "Returns the pivot if it is real (source other than \"virtual\"), so that zoom uses it as a fixed focal point.",
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "real pivot or nil"
+        }
+      ]
+    },
+    "setPivot": {
+      "desc": "Sets the orbit pivot and recomputes yaw, pitch and distance from the camera position. Cancels drag and inertia.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "New pivot; must be a reasonable point"
+        },
+        "source": {
+          "type": "string|nil",
+          "desc": "Source label (default \"focus\")"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied, false if pivot/camera invalid or distance zero"
+        }
+      ]
+    },
+    "syncDistanceFromCamera": {
+      "desc": "Recomputes the orbit geometry (distance, yaw, pitch) from the current camera position while keeping the pivot and the source; used after a zoom toward the pivot.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false without an orbit pose or in case of an invalid position"
+        }
+      ]
+    },
+    "getDebugState": {
+      "desc": "Orbit debug state for the Camera V2 Debug window.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{source, distance, pivot = vec3, moving = boolean}, or nil without a pose"
+        }
+      ]
+    },
+    "markForReacquire": {
+      "desc": "Marks the orbit so that a new pivot is recomputed at the next drag start (after a combined WASD movement)."
+    },
+    "cancel": {
+      "desc": "Stops the orbit drag and inertia and abandons the rotation in place, keeping the orbit pose."
+    },
+    "reset": {
+      "desc": "Completely forgets the orbit pose and the rotation in place."
+    }
+  }
+}

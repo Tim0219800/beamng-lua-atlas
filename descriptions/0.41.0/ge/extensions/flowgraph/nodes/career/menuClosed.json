@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/menuClosed.lua",
+  "module": "Flowgraph node \"Menu Closed\" (category repeat_instant, ui color/icon). One-frame impulse on the menuClosed output when a menu has been closed and the player is back in game (onUIPlayStateChanged hook with enteredPlay true).",
+  "notes": [
+    "Its in-game description is \"Util Helper for Garage tutorial\" (copy-paste)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: menuClosed to false, applies then clears the flags.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onUIPlayStateChanged": {
+          "desc": "Hook: if the player has returned to the play state, raises the menuClosed flag.",
+          "params": {
+            "enteredPlay": {
+              "type": "boolean",
+              "desc": "true if entering the play state"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

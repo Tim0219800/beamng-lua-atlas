@@ -1,0 +1,14 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/drift/setDriftContext.lua",
+  "module": "Flowgraph node \"Set Drift Context\" (category repeat_instant). Sets the drift context, which defines a set of rules and display, via gameplay_drift_general.setContext. Input pin: driftContext (string; the pin help cites stopped, inChallenge, inFreeroam).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Calls gameplay_drift_general.setContext(driftContext)."
+        }
+      }
+    }
+  }
+}

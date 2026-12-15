@@ -1,0 +1,89 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/dice.lua",
+  "module": "Deterministic pseudo-random draw for editor tools: from a seed, a salt that distinguishes several decisions at the same address, and up to five numbers (a to e) that say \"where\" (volume, floor, piece index...), always returns the same value. Useful for reproducible variations (jitter) without state.",
+  "usage": "local r = editor_toolUtilities_dice.roll(seed, 1, floor, bay)\nlocal j = editor_toolUtilities_dice.spread(seed, 2, floor, bay)",
+  "notes": [
+    "Missing slots a to e (nil) count as zero, as do seed and salt.",
+    "The computation is modulo 2147483647; the result is in [0,1)."
+  ],
+  "functions": {
+    "roll": {
+      "desc": "Deterministic draw in [0,1) for the address (seed, salt, a..e).",
+      "params": {
+        "seed": {
+          "type": "number|nil",
+          "desc": "Seed"
+        },
+        "salt": {
+          "type": "number|nil",
+          "desc": "Salt distinguishing the decisions of a same address"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Address component 1"
+        },
+        "b": {
+          "type": "number|nil",
+          "desc": "Address component 2"
+        },
+        "c": {
+          "type": "number|nil",
+          "desc": "Address component 3"
+        },
+        "d": {
+          "type": "number|nil",
+          "desc": "Address component 4"
+        },
+        "e": {
+          "type": "number|nil",
+          "desc": "Address component 5"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value in [0,1)."
+        }
+      ]
+    },
+    "spread": {
+      "desc": "Same draw as roll, brought to the interval -1..1 (deviation in either direction, handy for jitter).",
+      "params": {
+        "seed": {
+          "type": "number|nil",
+          "desc": "Seed"
+        },
+        "salt": {
+          "type": "number|nil",
+          "desc": "Salt"
+        },
+        "a": {
+          "type": "number|nil",
+          "desc": "Address component 1"
+        },
+        "b": {
+          "type": "number|nil",
+          "desc": "Address component 2"
+        },
+        "c": {
+          "type": "number|nil",
+          "desc": "Address component 3"
+        },
+        "d": {
+          "type": "number|nil",
+          "desc": "Address component 4"
+        },
+        "e": {
+          "type": "number|nil",
+          "desc": "Address component 5"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value in [-1,1)."
+        }
+      ]
+    }
+  }
+}

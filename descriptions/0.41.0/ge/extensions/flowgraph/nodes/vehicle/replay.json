@@ -1,0 +1,74 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/replay.lua",
+  "module": "Node \"Timeline Replay\" (`duration` behavior). Starts a replay file (`core_replay.loadFile`) at the start of its timeline segment and stops it (`core_replay.stop`) at the end. Input pins: `flow`, `filename` (string), `vehId`. The replays are listed in the editor (`core_replay.getRecordings`).",
+  "notes": [
+    "`C.todo`: prototype node, does not work in all cases.",
+    "`init` calls `_setupTimeline(5, 10)`: timeline segment from 5 to 10 (timeline units).",
+    "The `vehId` pin is not used in the code."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Stops the current replay.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "\"Load Replays\" button and dropdown list to choose a recording.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the replay name and the internal flags.",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle())."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Editor ImGui style."
+            }
+          }
+        },
+        "init": {
+          "desc": "Constructor; configures the timeline (5 to 10) and `replayName`.",
+          "internal": true
+        },
+        "onTimelineBegin": {
+          "desc": "Called at the start of the timeline segment; requests the replay start.",
+          "internal": true,
+          "params": {
+            "globalTime": {
+              "type": "number",
+              "desc": "Global timeline time."
+            },
+            "localTime": {
+              "type": "number",
+              "desc": "Local time of the segment."
+            }
+          }
+        },
+        "onTimelineEnd": {
+          "desc": "Called at the end of the segment; requests the replay stop.",
+          "internal": true,
+          "params": {
+            "globalTime": {
+              "type": "number",
+              "desc": "Global timeline time."
+            },
+            "localTime": {
+              "type": "number",
+              "desc": "Local time of the segment."
+            }
+          }
+        },
+        "work": {
+          "desc": "Loads the replay (relative path of `filename`) if `startReplay`, or stops it if `stopReplay`.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

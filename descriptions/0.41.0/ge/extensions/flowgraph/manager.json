@@ -1,0 +1,867 @@
+{
+  "path": "lua/ge/extensions/flowgraph/manager.lua",
+  "module": "Flowgraph 'manager' class: a manager represents ONE flowgraph project (graphs, macros, variables, modules, history, execution state). It is created by core_flowgraphManager (self.fgMgr) and exposed to the editor (fgEditor). It creates the graphs (including the state graph), manages macros and their instances, selection, copy-paste, undo-redo, project serialization, and drives execution: setRunning plans the graphs, starts the states, broadcasts the hooks (broadcastCall) and notifies the 16 modules (missionReplay, drift, vehicle, level, prefab, timer, button, action, camera, file, traffic, mission, foreach, thread, ui, aiRecording) sorted by moduleOrder. The module returns a constructor: require('/lua/ge/extensions/flowgraph/manager')(parent).",
+  "notes": [
+    "Execution states (runningState): 'stopped', 'running', 'paused'. A normal stop is deferred to the end of the frame (queueReset handled by resolveHooksAndReset); setRunning(false, true) stops and destroys immediately.",
+    "Graph and node ids are small (getNextFreeGraphNodeId); pin and link ids count down from 2^29 (getNextFreePinLinkId).",
+    "The modules' hooks are registered via extProxy:submitEventSinks(getHooklist(), getDependencies()); getHooklist and getDependencies return {} if the project is not 'running'.",
+    "getRelativeAbsolutePath looks first at the root, then in the activity's layers folders, or otherwise savedDir then missionFolder.",
+    "Bug: checkDuplicateId uses the undefined variables 'i', 'occupied' and 'node' (leftovers from getNextFreeGraphNodeId): self.graphs[i] is always nil and the following loop can fail; the check is therefore ineffective (it only runs if __safeIds, true by default).",
+    "Minor bug: setPaused calls extProxy:submitEventSinks(self:getHooklist()) without the dependency list.",
+    "Probable bug: findMacrosUsedInChildren reads graph.children, a field commented out in graph.lua (never filled).",
+    "createStateFromLibrary uses the undefined 'oldIdMap' (nil) when calling graph:_onDeserialized."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Manager object (a flowgraph project).",
+      "functions": {
+        "init": {
+          "desc": "Creates an empty project: 'New State' graph with an events/onUpdate node, state graph, variableStorage, instances of the 16 modules, history (99 entries max), extension proxy (newExtensionProxy) registered in core_flowgraphManager.runningProxies, groupHelper, and a first history snapshot.",
+          "params": {
+            "parent": {
+              "type": "table",
+              "desc": "core_flowgraphManager extension"
+            }
+          },
+          "internal": true
+        },
+        "attach": {
+          "desc": "Attaches the editor (fgEditor) and updates the node positions.",
+          "params": {
+            "fgEditor": {
+              "type": "table",
+              "desc": "flowgraph editor"
+            }
+          },
+          "internal": true
+        },
+        "detached": {
+          "desc": "Detaches the editor: clears the selection.",
+          "internal": true
+        },
+        "checkDuplicateId": {
+          "desc": "Was meant to report an id already in use (see notes: faulty code).",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "id to check"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if duplicate"
+            }
+          ],
+          "internal": true
+        },
+        "getNextFreeGraphNodeId": {
+          "desc": "Returns the next free id for a graph or a node (incremental, checks graphs, macros and their nodes).",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "id"
+            }
+          ]
+        },
+        "getGraphNodeOffset": {
+          "desc": "Id offset used during deserialization (default 0).",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "offset"
+            }
+          ]
+        },
+        "autoGraphNodeOffset": {
+          "desc": "Sets this offset to the largest existing graph or node id (graphs and macros).",
+          "params": {}
+        },
+        "getNextFreePinLinkId": {
+          "desc": "Returns the next free id for pins and links, counting down from 2^29.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "id"
+            }
+          ]
+        },
+        "setupStateGraph": {
+          "desc": "Creates the 'States' state graph with stateEntry and stateExit nodes, and (unless empty) a stateNode toward the main graph.",
+          "params": {
+            "empty": {
+              "type": "boolean|nil",
+              "desc": "do not create a stateNode"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "state graph"
+            },
+            {
+              "type": "table",
+              "desc": "entry node"
+            },
+            {
+              "type": "table",
+              "desc": "exit node"
+            }
+          ]
+        },
+        "createGraphAsState": {
+          "desc": "Creates a graph and a state node (states/stateNode) in the current graph that targets it.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "name"
+            },
+            "isStateGraph": {
+              "type": "boolean",
+              "desc": "state graph"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "graph"
+            },
+            {
+              "type": "table",
+              "desc": "state node"
+            }
+          ]
+        },
+        "createGroupState": {
+          "desc": "Creates a group state (state graph child of the current graph) with entry and 'success' exit.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "graph"
+            },
+            {
+              "type": "table",
+              "desc": "state node"
+            }
+          ]
+        },
+        "createStateFromLibrary": {
+          "desc": "Creates a state from library data (graph, node, minId, name).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "state data"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "graph"
+            },
+            {
+              "type": "table",
+              "desc": "node"
+            }
+          ]
+        },
+        "selectGraph": {
+          "desc": "Makes a graph current (shows its tab, remembers the recent instance, opens the macro if stopped) and clears the selection.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            }
+          }
+        },
+        "createGraph": {
+          "desc": "Creates a graph linked to the manager; if it is not hidden, it is added to self.graphs.",
+          "params": {
+            "name": {
+              "type": "string|nil",
+              "desc": "name"
+            },
+            "hidden": {
+              "type": "boolean|nil",
+              "desc": "do not register in graphs"
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "imposed id"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "graph"
+            }
+          ]
+        },
+        "copyGraph": {
+          "desc": "Copies a graph by serialization then deserialization, keeping macroID.",
+          "params": {
+            "oldGraph": {
+              "type": "table",
+              "desc": "source graph"
+            },
+            "newName": {
+              "type": "string|nil",
+              "desc": "name"
+            },
+            "hidden": {
+              "type": "boolean|nil",
+              "desc": "do not register"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "copy"
+            }
+          ]
+        },
+        "convertToMacro": {
+          "desc": "Turns a graph into a macro: its serialized copy becomes a macro (self.macros) and the original graph becomes an instance of that macro.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph to convert"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "macro"
+            }
+          ]
+        },
+        "refreshIntegratedPins": {
+          "desc": "Rebuilds the pins of a macro/integrated node from its target graph while keeping links and hardcoded values.",
+          "params": {
+            "node": {
+              "type": "table",
+              "desc": "integrated node"
+            }
+          }
+        },
+        "findIntegratedNode": {
+          "desc": "Finds the macro/integrated node of the parent graph that represents this graph.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "node"
+            }
+          ]
+        },
+        "updateSubgraphs": {
+          "desc": "Recursively replaces the target graphs of integrated nodes with copies of type 'instance'.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            }
+          }
+        },
+        "updateInstances": {
+          "desc": "Updates all instances of a modified macro from its serialized version.",
+          "params": {
+            "macro": {
+              "type": "table|nil",
+              "desc": "modified macro"
+            }
+          }
+        },
+        "saveMacro": {
+          "desc": "Writes a macro (root) to a JSON file with its tags and updates macroPath of the instances.",
+          "params": {
+            "macro": {
+              "type": "table",
+              "desc": "macro graph"
+            },
+            "savedata": {
+              "type": "table",
+              "desc": "filepath field"
+            }
+          }
+        },
+        "createNewMacroNode": {
+          "desc": "Creates a macro/integrated node in the current graph, instantiated from a macro file.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "macro file path"
+            }
+          }
+        },
+        "createInstanceFromMacro": {
+          "desc": "Creates a graph of type 'instance' from a macro and optionally links it to an integrated node.",
+          "params": {
+            "macro": {
+              "type": "table",
+              "desc": "macro graph"
+            },
+            "node": {
+              "type": "table|nil",
+              "desc": "integrated node"
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "imposed id"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "instance"
+            }
+          ]
+        },
+        "createMacroInstanceFromPath": {
+          "desc": "Creates a macro instance from a file (reuses the already loaded macro if it has the same macroPath).",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "macro path"
+            },
+            "node": {
+              "type": "table",
+              "desc": "integrated node"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "instance"
+            }
+          ]
+        },
+        "setupCreationWorkflow": {
+          "desc": "Prepares node or link creation from the editor (ui_flowgraph_editor).",
+          "internal": true
+        },
+        "creationWorkflow": {
+          "desc": "Every frame, handles link and node creation by dragging in the editor.",
+          "internal": true
+        },
+        "deleteGraph": {
+          "desc": "Deletes a graph (manager graphs or macros); logs an error if it does not belong to the manager.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            }
+          }
+        },
+        "deleteGraphs": {
+          "desc": "Deletes all graphs then all macros.",
+          "params": {}
+        },
+        "deletionWorkflow": {
+          "desc": "Handles deletion by the editor (Delete key and selection).",
+          "internal": true
+        },
+        "unselectAll": {
+          "desc": "Clears the node and link selection.",
+          "params": {}
+        },
+        "updateEditorSelections": {
+          "desc": "Updates the selected node and link tables from the C++-side selection.",
+          "internal": true
+        },
+        "findLinkIdFromHiddenLinkId": {
+          "desc": "Returns the id of the link with the given hiddenId, in the current graph.",
+          "params": {
+            "hiddenId": {
+              "type": "integer",
+              "desc": "link hiddenId"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|nil",
+              "desc": "link id"
+            }
+          ]
+        },
+        "onDragStarted": {
+          "desc": "Start of a drag-and-drop (dragging = true).",
+          "internal": true
+        },
+        "onDrag": {
+          "desc": "During a drag-and-drop.",
+          "internal": true
+        },
+        "onDragEnded": {
+          "desc": "End of a drag-and-drop.",
+          "internal": true
+        },
+        "dragDropTarget": {
+          "desc": "Called by the editor when an object is dropped: handles the drag-and-drop target.",
+          "params": {
+            "payloadType": {
+              "type": "string",
+              "desc": "content type"
+            }
+          },
+          "internal": true
+        },
+        "dragDropSource": {
+          "desc": "Called by the editor to prepare the source of a drag-and-drop.",
+          "params": {
+            "payloadType": {
+              "type": "string",
+              "desc": "content type"
+            },
+            "data": {
+              "type": "any",
+              "desc": "data"
+            }
+          },
+          "internal": true
+        },
+        "copyNodes": {
+          "desc": "Copies the selected nodes to the internal clipboard (copiedNodes).",
+          "params": {}
+        },
+        "pasteNodes": {
+          "desc": "Pastes the copied nodes into the current graph.",
+          "params": {}
+        },
+        "goToHistory": {
+          "desc": "Restores a history state by index.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "index in history"
+            }
+          }
+        },
+        "undo": {
+          "desc": "Goes back to the previous history entry.",
+          "params": {}
+        },
+        "redo": {
+          "desc": "Moves to the next history entry.",
+          "params": {}
+        },
+        "historySnapshot": {
+          "desc": "Records a serialized snapshot of the project in the history (ignored if editing is forbidden, i.e. during execution).",
+          "params": {
+            "title": {
+              "type": "string",
+              "desc": "entry title"
+            }
+          }
+        },
+        "deleteSelectionButton": {
+          "desc": "Deletes the selection then adds a 'Deleted Selection' history entry.",
+          "params": {}
+        },
+        "deleteSelection": {
+          "desc": "Deletes the selected nodes and links of the current graph (if editing is allowed).",
+          "params": {}
+        },
+        "draw": {
+          "desc": "Draws the project in the editor every frame (ui).",
+          "params": {
+            "dtReal": {
+              "type": "number",
+              "desc": "real dt"
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "simulation dt"
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "raw dt"
+            }
+          },
+          "internal": true
+        },
+        "getAvailableMacros": {
+          "desc": "Lists the JSON macro files in the /flowgraphEditor/macros/ folder (by name, with the path field).",
+          "returns": [
+            {
+              "type": "table<string, table>",
+              "desc": "macros by name"
+            }
+          ]
+        },
+        "getAvailableStateTemplates": {
+          "desc": "Returns the state templates from core_flowgraphManager.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "templates"
+            }
+          ]
+        },
+        "getAvailableNodeTemplates": {
+          "desc": "Returns the node templates (list and lookup table by type) of the game, plus the custom nodes from the project's customNodes/ folder if it is saved.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "list"
+            },
+            {
+              "type": "table",
+              "desc": "lookup by nodeType"
+            }
+          ]
+        },
+        "getCustomNodeTemplates": {
+          "desc": "Loads the custom nodes (*Node.lua) from savedDir/customNodes/.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{lookup, res}"
+            }
+          ]
+        },
+        "clearGraph": {
+          "desc": "Clears a graph (the current one by default): removes nodes and links from the editor then calls graph:clear().",
+          "params": {
+            "graph": {
+              "type": "table|nil",
+              "desc": "graph"
+            }
+          }
+        },
+        "getNextUniqueIdentifier": {
+          "desc": "Returns an id that is unique across all editor instances (delegates to core_flowgraphManager).",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "id"
+            }
+          ]
+        },
+        "_onSerialize": {
+          "desc": "Serializes the whole project (graphs, macros, variables, metadata).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "project data"
+            }
+          ],
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Rebuilds the project from serialized data.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "data"
+            }
+          },
+          "internal": true
+        },
+        "updateEditorPosition": {
+          "desc": "Updates the editor position of all nodes in the graphs and macros.",
+          "params": {
+            "force": {
+              "type": "boolean|nil",
+              "desc": "unused"
+            }
+          }
+        },
+        "updateNodePositions": {
+          "desc": "Re-reads the editor position of all nodes in the graphs.",
+          "params": {}
+        },
+        "findMacrosUsedInChildren": {
+          "desc": "Recursively lists the macroIDs used by the children (see notes).",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "graph"
+            },
+            "list": {
+              "type": "string[]",
+              "desc": "list to fill"
+            }
+          }
+        },
+        "findDependencyMap": {
+          "desc": "Builds the dependency order between serialized macros.",
+          "params": {
+            "serializedMacros": {
+              "type": "table",
+              "desc": "serialized macros"
+            }
+          }
+        },
+        "createSubgraphFromMacroInstance": {
+          "desc": "Creates a subgraph from the selected macro instance (via groupHelper).",
+          "params": {}
+        },
+        "createSubgraphFromSelection": {
+          "desc": "Groups the selection into a subgraph (groupHelper:createGroupingFromSelection).",
+          "params": {}
+        },
+        "resolveHooksAndReset": {
+          "desc": "Called at the end of the frame by core_flowgraphManager: executes the deferred stops (queueReset) and restarts (queueRestart).",
+          "internal": true
+        },
+        "onUpdate": {
+          "desc": "Called every frame: counts frames, stores dtReal/dtSim/dtRaw, handles step-by-step mode (steps) then calls onUpdate of each module.",
+          "params": {
+            "dtReal": {
+              "type": "number",
+              "desc": "real dt (s)"
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "simulation dt (s)"
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "raw dt (s)"
+            }
+          },
+          "internal": true
+        },
+        "logEvent": {
+          "desc": "Adds an event to the project log (name, type 'I'/'W'/'E', description, frame, time) and counts duplicates by name. Useful for nodes and modules to trace execution.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "event name"
+            },
+            "type": {
+              "type": "string|nil",
+              "desc": "'I', 'W' or 'E'"
+            },
+            "description": {
+              "type": "string|nil",
+              "desc": "details"
+            },
+            "meta": {
+              "type": "table|nil",
+              "desc": "e.g. {type = 'node', node = node}"
+            }
+          }
+        },
+        "getHooklist": {
+          "desc": "Returns the list of hook targets (the manager and a table of functions grouping the modules' hooks, run under xpcall with error logging). Empty if the project is not running.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "hook targets"
+            }
+          ],
+          "internal": true
+        },
+        "getDependencies": {
+          "desc": "Returns, sorted, the extensions required by the nodes (excluding macros) and the modules. Empty if the project is not running.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "extension names"
+            }
+          ],
+          "internal": true
+        },
+        "checkCompileWarnings": {
+          "desc": "Logs an error if a section of the graph has several root nodes (multiple flow colors).",
+          "internal": true
+        },
+        "setRunning": {
+          "desc": "Starts or stops the project. On start: plans the root graphs, builds and starts the states, notifies nodes and modules (_executionStarted) and broadcasts 'onExecutionStarted'. On stop: broadcasts 'onRemoveNextFrame' and schedules the stop at the end of the frame, or immediately if stopInstant.",
+          "params": {
+            "running": {
+              "type": "boolean",
+              "desc": "start (true) or stop (false)"
+            },
+            "stopInstant": {
+              "type": "boolean|nil",
+              "desc": "stop and destroy immediately"
+            }
+          }
+        },
+        "setPaused": {
+          "desc": "Pauses or resumes the project (no effect if stopped).",
+          "params": {
+            "paused": {
+              "type": "boolean",
+              "desc": "pause"
+            }
+          }
+        },
+        "queueForRestart": {
+          "desc": "Requests a project restart at the end of the frame.",
+          "params": {}
+        },
+        "_executionStarted": {
+          "desc": "Notifies graphs and modules of the start (module order by moduleOrder).",
+          "internal": true
+        },
+        "_onClear": {
+          "desc": "Called on stop: notifies graphs, variables, modules (onClear) and states.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Called on stop: notifies graphs, variables and modules (executionStopped), removes the extension proxy, unloads the extensions in extToUnload, resets steps and frameCount to 0.",
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Stops the project if it is running, destroys the states and the extension proxy and marks the manager as destroyed.",
+          "params": {}
+        },
+        "getGraphByName": {
+          "desc": "Returns the first graph with this name.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "graph"
+            }
+          ]
+        },
+        "resolveVariableChanges": {
+          "desc": "Applies the pending variable changes of the manager and of all graphs.",
+          "internal": true
+        },
+        "broadcastCall": {
+          "desc": "If the project is running, calls the given hook function on the extension proxy then on the states (hence on the nodes that listen to it).",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "hook name (e.g. 'onVehicleResetted')"
+            },
+            "...": {
+              "type": "any",
+              "desc": "hook arguments"
+            }
+          }
+        },
+        "broadcastCallReturn": {
+          "desc": "Like broadcastCall, but collects the nodes' results in a table (passed as the first argument to the hooks).",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "hook name"
+            },
+            "...": {
+              "type": "any",
+              "desc": "arguments"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "results"
+            }
+          ]
+        },
+        "hasNodeForHook": {
+          "desc": "True if the project is running and a node or state listens to this hook.",
+          "params": {
+            "functionName": {
+              "type": "string",
+              "desc": "hook name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "listened to"
+            }
+          ]
+        },
+        "blocksOnResetGameplay": {
+          "desc": "True if the project is running and one of its nodes declares blocksOnResetGameplay (result cached until the next setRunning).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "blocks the gameplay reset"
+            }
+          ]
+        },
+        "allNodes": {
+          "desc": "Iterator over all nodes of all graphs: for node in mgr:allNodes() do ... end.",
+          "returns": [
+            {
+              "type": "function",
+              "desc": "iterator"
+            },
+            {
+              "type": "table",
+              "desc": "context"
+            }
+          ]
+        },
+        "onClientEndMission": {
+          "desc": "End-of-mission hook: immediately stops the project if stopRunningOnClientEndMission is true.",
+          "internal": true
+        },
+        "getRelativeAbsolutePath": {
+          "desc": "Resolves one or more paths relative to the root, the activity's layer folders, savedDir or the mission folder and returns the first existing file (FS:fileExists). Otherwise returns the first candidate path and false (with a warning unless disabled).",
+          "params": {
+            "p": {
+              "type": "string|string[]",
+              "desc": "relative path(s)"
+            },
+            "disableLogEntryOnFail": {
+              "type": "boolean|nil",
+              "desc": "no warning if not found"
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "path"
+            },
+            {
+              "type": "boolean",
+              "desc": "found"
+            }
+          ]
+        },
+        "DrawTypeIcon": {
+          "desc": "Draws the icon of a data type (type color, filled if connected) in the editor.",
+          "params": {
+            "dataType": {
+              "type": "string|table",
+              "desc": "pin type"
+            },
+            "connected": {
+              "type": "boolean",
+              "desc": "connected pin"
+            },
+            "alpha": {
+              "type": "number",
+              "desc": "opacity"
+            },
+            "typeIconSize": {
+              "type": "number|nil",
+              "desc": "size"
+            },
+            "innercolor": {
+              "type": "ImVec4|nil",
+              "desc": "inner color"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

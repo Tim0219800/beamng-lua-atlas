@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/onVehicleSwitched.lua",
+  "module": "Event node \"On Vehicle Switched\" (category `logic`, tag event). Emits a pulse on `flow` when the player changes vehicle (hook `onVehicleSwitched`). Outputs: `oldID`, `newID` (number) and `player` (hidden).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Called by the manager after the node is triggered; resets the event flag to false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Called by the manager when the flowgraph project execution starts; resets the internal state to zero.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Empty constructor.",
+          "internal": true
+        },
+        "onVehicleSwitched": {
+          "desc": "Hook called when the player changes vehicle; `oid` old id, `nid` new id, `player` player id.",
+          "internal": true,
+          "params": {
+            "oid": {
+              "type": "integer",
+              "desc": "Old vehicle."
+            },
+            "nid": {
+              "type": "integer",
+              "desc": "New vehicle."
+            },
+            "player": {
+              "type": "integer",
+              "desc": "Player id."
+            }
+          }
+        },
+        "work": {
+          "desc": "If a change was signaled, fills `oldID`, `newID`, `player` and sets `flow` to true for one frame.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/signals/trafficSignalsSettings.lua",
+  "module": "Flowgraph node \"Traffic Signals Settings\" (once_instant, depends on core_trafficSignals). Pins: signalsActive (core_trafficSignals.setActive) and simpleLights (debugLevel 1 if true, otherwise 0: simple state visuals). On stop, reactivates the signals and resets debugLevel to 0.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Reactivates the signals and resets core_trafficSignals.debugLevel to 0.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Applies signalsActive and simpleLights if not nil.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

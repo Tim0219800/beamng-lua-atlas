@@ -1,0 +1,75 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/singleMarker.lua",
+  "module": "Flowgraph node \"Single Marker\" (author BeamNG). Displays a race marker (scenario/race_marker) at a position with a radius. Must be reset manually (reset pin); camera-dependent transparency is only updated with a continuous flow. Marker types: overhead, ringMarker, sideColumnMarker, sideMarker, cylinderMarker, attention, sideHologramMarker, singleHologramMarker. Inputs: flow, reset, position, radius, markerType, color, fadeNearDist, fadeFarDist; output: flow.",
+  "notes": [
+    "Bug: _afterTrigger tests self.shown which is never set to true: the marker is not hidden when the flow drops, only reset deletes it.",
+    "Old pin name: clear -> reset (legacyPins)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the state; data.zOffset = 0.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Offers the marker types as templates for the markerType pin.",
+          "internal": true
+        },
+        "hideMarker": {
+          "desc": "Clears the marker (clearMarkers) and forgets it.",
+          "internal": true
+        },
+        "_afterTrigger": {
+          "desc": "After the trigger: if flow is false and the marker is shown, tries to hide it.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Hides the marker on stop.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the position/radius cache.",
+          "internal": true
+        },
+        "fillFields": {
+          "desc": "Reads position (+ data.zOffset on z), radius (2 by default, 1st component if table) and color; returns true if position or radius changed.",
+          "internal": true
+        },
+        "blend": {
+          "desc": "Empty (unused).",
+          "internal": true
+        },
+        "work": {
+          "desc": "On reset, hides the marker; on flow, creates the marker if needed, updates it (setToCheckpoint, color, update) and sets flow to active on output.",
+          "internal": false
+        },
+        "onDrawOnMinimap": {
+          "desc": "Draws a circle with an edge pointer on the minimap as long as the marker exists.",
+          "params": {
+            "td": {
+              "type": "any",
+              "desc": "minimap drawing data"
+            }
+          },
+          "internal": true
+        },
+        "onClientEndMission": {
+          "desc": "End-of-mission hook: cleans up the objects created by the node.",
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Called when the node is destroyed: cleans up the created objects.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

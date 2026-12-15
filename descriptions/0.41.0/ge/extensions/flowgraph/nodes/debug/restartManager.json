@@ -1,0 +1,16 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/debug/restartManager.lua",
+  "module": "Flowgraph node \"Restart Project\" (category logic, behaviour duration). Restarts the flowgraph project: calls graph.mgr:queueForRestart() when the flow input has flow.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Queues the manager for restart."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,606 @@
+{
+  "path": "lua/ge/extensions/freeroam/freeroamConfigurator.lua",
+  "module": "Freeroam game configurator (the UI \"Wizard\" assistant): stores the level, spawn point, vehicle (model, config, paints) and game options (time, date, traffic...); persists them in `settings/freeroamConfigurator.json`; provides the UI with the selection tiles (spawn point, vehicle), the start buttons and the wizard route data (per-step search/filters, selector snapshots, asynchronous loads); then launches the game via freeroam_freeroam.startFreeroamByName. The options come from other extensions via the onFreeroamConfiguratorGetOptions hook: all the `lua/ge/extensions/freeroam/configuratorOptions/*.lua` extensions (name `freeroam_configuratorOptions_<file>`) are added to the dependencies. Global: freeroam_freeroamConfigurator.",
+  "usage": "-- from the UI (or another module):\nfreeroam_freeroamConfigurator.setSpawnPoint('west_coast_usa', 'spawns_industrial')\nfreeroam_freeroamConfigurator.setVehicle('pickup', 'd15_4wd_A', {paint = 'Sea Blue'})\nfreeroam_freeroamConfigurator.updateOption('traffic_trafficMode', 'enabled')\nfreeroam_freeroamConfigurator.startFreeroam(configuration)",
+  "notes": [
+    "Defaults: level west_coast_usa, spawn point spawns_industrial; vehicle pickup/d15_4wd_A (paint Sea Blue) or, if the license is valid (extensions.license.isValid()), etk800/854_190d_A (Mineral Green); default options environment_timeOfDay='default', environment_date (level default via freeroam_configuratorOptions_freeroamOptions, otherwise 06/20/2026 noon), environment_timePlay='disabled', traffic_trafficMode='disabled'.",
+    "The configuration file is versioned (version 1): a different version is ignored. Cached tiles are only reloaded if the saved language (_language) is the current language; onLanguageChanged empties the tiles. The configuration is only written if it is \"dirty\" (_dirty): in triggerButton and in onSerialize.",
+    "Emitted hooks: onFreeroamConfiguratorGetOptions(level, options) (extensions add option groups {key, order, options[]...}), onFreeroamConfiguratorApplyOptions(options) (before start) and onFreeroamConfiguratorOverrideStartButton(buttonModule, configuration) (to replace/add a button; the highest-priority button is returned). Emitted UI event: FreeroamSelectorDataLoaded.",
+    "Wizard steps: \"level\" (freeroamSelector selector, default path {keys={'allFreeroam'}}) and \"vehicle\" (vehicleSelector selector, default path {keys={'allModels'}}).",
+    "startFreeroam passes `{model, options}` (options = config + paints resolved from the model's paints) as the 4th argument (spawnVehicle) of freeroam_freeroam.startFreeroamByName; trackRecent is called for the recents; the switch to the \"play\" screen is done in onLoadingScreenFadeout.",
+    "doubleClickOverride only does dump(item) (debug leftover).",
+    "Large file (nearly 2000 lines): most of the internal logic (resolving spawn points/fallback configs, building the wizard's tiles and snapshots, detail routes) is local and not exported; only the M.* functions are documented here."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "freeroam_configuratorOptions_* extension names discovered dynamically in lua/ge/extensions/freeroam/configuratorOptions/."
+    }
+  },
+  "functions": {
+    "getConfiguration": {
+      "desc": "Returns the configuration to the UI: options (groups collected by the onFreeroamConfiguratorGetOptions hook, sorted by `order`, values filled from the current configuration or their default value), currentSpawnPoint (tile) and currentVehicle (tile). Loads the configuration file on the first call.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{options, currentSpawnPoint, currentVehicle}"
+        }
+      ],
+      "internal": false
+    },
+    "getButtons": {
+      "desc": "Builds the start button (\"Start freeroam\", priority 1), lets the extensions override it (onFreeroamConfiguratorOverrideStartButton) and returns the highest-priority one.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Button info."
+        }
+      ],
+      "internal": false
+    },
+    "triggerButton": {
+      "desc": "Runs a button: saves the configuration if modified, notifies onFreeroamConfiguratorApplyOptions then triggers the button.",
+      "params": {
+        "buttonId": {
+          "type": "any",
+          "desc": "Button id (inferred from code: buttonModule.executeButton)."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Extra arguments (not used here)."
+        }
+      },
+      "internal": false
+    },
+    "doubleClickOverride": {
+      "desc": "Double-click handler: only does dump(item).",
+      "params": {
+        "item": {
+          "type": "any",
+          "desc": "Clicked item."
+        }
+      },
+      "internal": false
+    },
+    "updateOption": {
+      "desc": "Stores a game option's value and marks the configuration as modified.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Option key (e.g. traffic_trafficMode)."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Value."
+        }
+      },
+      "internal": false
+    },
+    "getCurrentSelectionRecentTile": {
+      "desc": "\"Recent\" tile of the current selection for the given step.",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "'level' or 'vehicle'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tile."
+        }
+      ],
+      "internal": false
+    },
+    "isCurrentSelection": {
+      "desc": "Tells whether the details match the current selection (level: levelName + spawnPointObjectName; vehicle: model + config).",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "'level' or 'vehicle'."
+        },
+        "details": {
+          "type": "table",
+          "desc": "Tile details."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if identical."
+        }
+      ],
+      "internal": false
+    },
+    "setWizardSearchForStep": {
+      "desc": "Stores a step's search text (normalized).",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "'level' or 'vehicle'."
+        },
+        "searchText": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the step is not supported."
+        }
+      ],
+      "internal": false
+    },
+    "getWizardSearchForStep": {
+      "desc": "Reads the stored search text.",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "Step."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text, nil if the step is not supported."
+        }
+      ],
+      "internal": false
+    },
+    "clearWizardSearchForStep": {
+      "desc": "Clears the step's search.",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "Step."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "setWizardFiltersForStep": {
+      "desc": "Stores a step's filters (normalized payload).",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "Step."
+        },
+        "filtersPayload": {
+          "type": "table",
+          "desc": "Filters."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "getWizardFiltersForStep": {
+      "desc": "Returns a copy of a step's stored filters.",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "Step."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Filters."
+        }
+      ],
+      "internal": false
+    },
+    "clearWizardFiltersForStep": {
+      "desc": "Clears a step's filters.",
+      "params": {
+        "step": {
+          "type": "string",
+          "desc": "Step."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "onWizardLevelsRouteEnter": {
+      "desc": "Entry hook on the wizard's levels route: prepares the route data (default level path).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data to complete."
+        }
+      },
+      "internal": true
+    },
+    "onWizardVehiclesRouteEnter": {
+      "desc": "Same for the vehicles route.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardLevelDetailRouteEnter": {
+      "desc": "Same for a level's detail route (the level's spawn points).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardVehicleDetailRouteEnter": {
+      "desc": "Same for a vehicle's detail route (a model's configs).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardRouteEnter": {
+      "desc": "Generic entry hook on a wizard route.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardLevelsRouteMount": {
+      "desc": "Mount hook of the levels route: prepares the data and attaches or defers the selector snapshot (asynchronous load if the list is not loaded).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Road."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardLevelDetailRouteMount": {
+      "desc": "Same for a level's detail.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Road."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardVehiclesRouteMount": {
+      "desc": "Same for the vehicle list.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Road."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "onWizardVehicleDetailRouteMount": {
+      "desc": "Same for a vehicle's detail.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Road."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Data."
+        }
+      },
+      "internal": true
+    },
+    "resolveSelectedLevelTitle": {
+      "desc": "Breadcrumb title for the level: first the level of the detail route (spawnPointsForLevel), otherwise the chosen level (tile or name).",
+      "params": {
+        "params": {
+          "type": "table",
+          "desc": "Route parameters (params.path.keys)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Title."
+        }
+      ],
+      "internal": false
+    },
+    "resolveSelectedVehicleTitle": {
+      "desc": "Breadcrumb title for the vehicle: the route's model (configsForModel / configsForBrandSubModelOrModel), otherwise the vehicle tile, otherwise the name derived from the chosen model.",
+      "params": {
+        "params": {
+          "type": "table",
+          "desc": "Route parameters."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Title."
+        }
+      ],
+      "internal": false
+    },
+    "asyncLevelLoadComplete": {
+      "desc": "Hook called when the asynchronous level loader has finished: emits the FreeroamSelectorDataLoaded('level') snapshot if the pending route is still current.",
+      "params": {},
+      "internal": true
+    },
+    "asyncVehicleLoadComplete": {
+      "desc": "Same for vehicles (called from util_asyncBulkLoader.loadVehicles via extensions.hook).",
+      "params": {},
+      "internal": true
+    },
+    "setSpawnPoint": {
+      "desc": "Chooses the level and the spawn point: resolves a fallback point if needed (resolveSpawnPointNameForLevel), updates the level's default environment date if it had not been modified, loads and caches the tile, marks the configuration as modified and navigates to routeName if provided.",
+      "params": {
+        "levelName": {
+          "type": "string",
+          "desc": "Level name."
+        },
+        "spawnPointName": {
+          "type": "string|nil",
+          "desc": "Spawn object name ('undefined' or nil = default point)."
+        },
+        "key": {
+          "type": "string|nil",
+          "desc": "Tile key (not used in the body)."
+        },
+        "routeName": {
+          "type": "string|nil",
+          "desc": "UI route to navigate to."
+        }
+      },
+      "internal": false
+    },
+    "validateFiles": {
+      "desc": "Checks that files (name.ext pattern) or folders exist (FS:fileExists / FS:directoryExists); true if the list is nil.",
+      "params": {
+        "validationFiles": {
+          "type": "string[]|nil",
+          "desc": "Paths to validate."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if all exist."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentSpawnPointTile": {
+      "desc": "Tile of the current spawn point. If its files no longer exist or the tile is missing, reloads or falls back to the default level/point.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tile."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentVehicleTile": {
+      "desc": "Tile of the current vehicle, with fallback to the default vehicle if invalid.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tile."
+        }
+      ],
+      "internal": false
+    },
+    "setVehicle": {
+      "desc": "Chooses the vehicle: resolves the config (fallback to an existing config of the model), keeps the existing additionalData if it is the same vehicle with no data, caches the tile.",
+      "params": {
+        "model": {
+          "type": "string",
+          "desc": "Model key."
+        },
+        "config": {
+          "type": "string",
+          "desc": "Config key."
+        },
+        "additionalData": {
+          "type": "table|nil",
+          "desc": "Data (paint, paint2, paint3: paint names)."
+        },
+        "key": {
+          "type": "string|nil",
+          "desc": "Not used in the body."
+        }
+      },
+      "internal": false
+    },
+    "getCurrentVehicle": {
+      "desc": "Current vehicle of the configuration.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{model, config, additionalData}"
+        }
+      ],
+      "internal": false
+    },
+    "onSpawnPointTileClick": {
+      "desc": "Click on the spawn point tile: opens the freeroam selector; on choice, calls setSpawnPoint and returns to menu.freeroamconfigurator.",
+      "params": {},
+      "internal": true
+    },
+    "onVehicleTileClick": {
+      "desc": "Click on the vehicle tile: opens the vehicle selector; on choice, calls setVehicle and returns to menu.freeroamconfigurator.",
+      "params": {},
+      "internal": true
+    },
+    "onLanguageChanged": {
+      "desc": "Language change hook: clears the cached tiles (they contain translated text).",
+      "params": {},
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Before Lua reload: saves the configuration if modified and returns it.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The current configuration."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "After Lua reload: restores the configuration.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "internal": true
+    },
+    "startFreeroam": {
+      "desc": "Starts the game: resolves the vehicle's paints, calls freeroam_freeroam.startFreeroamByName(level, spawn point, nil, {model, options}), records the recents (spawn point and vehicle) and clears the wizard's filters.",
+      "params": {
+        "configuration": {
+          "type": "table",
+          "desc": "Full configuration {levelName, spawnPointName, vehicle={model, config, additionalData}, spawnPointTile...}."
+        }
+      },
+      "internal": false
+    },
+    "onLoadingScreenFadeout": {
+      "desc": "Loading screen fade-out end hook: if a start was launched, navigates once to the \"play\" screen.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/removeVehicle.lua",
+  "module": "Flowgraph node \"Remove Vehicle (Traffic)\" (once_instant). Removes the vehicle vehId from the traffic table via self.mgr.modules.traffic:removeTraffic.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls removeTraffic(vehId) if vehId is defined.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

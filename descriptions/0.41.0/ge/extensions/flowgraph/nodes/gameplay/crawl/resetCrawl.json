@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/crawl/resetCrawl.lua",
+  "module": "Flowgraph node \"Reset Crawl\" (category once_instant, crawl). Resets the active crawl: teleports the vehicle to the start and resets data and timers. The system stays active but the timer is stopped until Start Crawl. Outputs: success, failed, isActive.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Loads the crawl bridge.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Calls bridge.resetCrawl(). Success: isActive true; failure: isActive = bridge.isCrawlActive()."
+        }
+      }
+    }
+  }
+}

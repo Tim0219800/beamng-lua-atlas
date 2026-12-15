@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/random.lua",
+  "module": "Node \"AI Random\" (color ai, once_p_duration). Puts a vehicle in \"random\" AI mode (drives on random roads). Input: aiVehId (no value = player vehicle).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "workOnce": {
+          "desc": "Sends ai.setState({mode = \"random\"}) to the vehicle.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

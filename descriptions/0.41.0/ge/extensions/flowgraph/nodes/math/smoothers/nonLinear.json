@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/math/smoothers/nonLinear.lua",
+  "module": "Flowgraph node 'Nonlinear Smoother' (simple category). Nonlinear smoothing with newTemporalSmoothingNonLinear: upRate/downRate depending on direction, time step 'dt', 'set' to force the state. Output 'value'. Pin descriptions are 'TODO' in the code.",
+  "notes": [
+    "init writes C.oldSet (class) instead of self.oldSet.",
+    "The smoother is created in init, so it is not reset when the graph restarts (unlike the Linear Smoother)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Sets C.oldSet=0 (class) and creates the nonlinear smoother.",
+          "internal": true
+        },
+        "checkSetValue": {
+          "desc": "If 'set' changed, forces the smoother state.",
+          "internal": true
+        },
+        "work": {
+          "desc": "With no input, outputs the state; otherwise outputs smoother:getWithRate(sample, dt, rate) with rate = upRate/downRate (default 1).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the smoother state.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

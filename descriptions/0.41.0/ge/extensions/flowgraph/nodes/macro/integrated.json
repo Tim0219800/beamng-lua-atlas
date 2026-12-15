@@ -1,0 +1,97 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/macro/integrated.lua",
+  "module": "Macro node 'Integrated' (hidden, canHaveGraph): represents a subgraph (target graph / macro) in the parent graph. Its pins are copied from the I/O nodes of the subgraph: inputs are written to the 'in' I/O node, outputs are read from the 'out' I/O node. Double-click in the editor to open the subgraph.",
+  "notes": [
+    "In _onDeserialized (non-instance case), the getGraphNodeOffset offset is added to targetID and again in the mgr.graphs index; _postDeserialize adds it again: possible inconsistency.",
+    "_onSerialize uses the same code in both branches of the if (instance or not)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "representsGraph": {
+          "desc": "Returns the represented graph.",
+          "internal": true,
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "targetGraph"
+            }
+          ]
+        },
+        "init": {
+          "desc": "savePins=true and gray color.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Debug button 'Manually Refresh Pins'.",
+          "internal": true
+        },
+        "setTargetGraph": {
+          "desc": "Binds the node to a graph: finds its macro/io 'in' and 'out' nodes, stores targetGraph/targetID and sets the name.",
+          "internal": true,
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "target graph"
+            }
+          }
+        },
+        "_postDeserialize": {
+          "desc": "Relinks the target graph via mgr.graphs[targetID + offset].",
+          "internal": true
+        },
+        "gatherPins": {
+          "desc": "Recreates the input/output pins from the pin lists of the I/O nodes.",
+          "internal": true,
+          "returns": [
+            {
+              "type": "table",
+              "desc": "list of input pins"
+            },
+            {
+              "type": "table",
+              "desc": "list of output pins"
+            }
+          ]
+        },
+        "_onSerialize": {
+          "desc": "Saves name, graphType, targetID and color.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Reads back name, color, graph type and target (macro instance created from macroPath if needed).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Search icon with hover preview and watched variables.",
+          "internal": true
+        },
+        "doubleClicked": {
+          "desc": "Selects the target graph in the editor (except from a macro graph).",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Copies the values of the input pins to the 'in' I/O node and those of the 'out' I/O node to the output pins.",
+          "internal": true
+        },
+        "_afterTrigger": {
+          "desc": "Calls updatePins after each execution.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Pushes the values of the hard-coded input pins to the 'in' I/O node.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Resets these values to nil in the 'in' I/O node.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Empty.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

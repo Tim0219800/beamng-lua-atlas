@@ -1,0 +1,304 @@
+{
+  "path": "lua/ge/extensions/career/modules/marketplace.lua",
+  "module": "Career vehicle marketplace, working in two directions. (1) The player lists vehicles from their inventory for sale (listVehicles); virtual buyers generate offers over time (base offer = market value, with noise and caps depending on the asking price / market value ratio), which expire after about 500 s. The player accepts, refuses or negotiates. (2) The player negotiates the price of a vehicle for sale at a seller (dealership or private seller). The negotiation engine simulates the patience, counteroffers and insults of a personality (file levels/west_coast_usa/facilities/negotiationPersonalities.json) and informs the UI via guihooks negotiationData. Saves to career/marketplace.json.",
+  "usage": "career_modules_marketplace.listVehicles({{inventoryId = 3}})\nlocal listings = career_modules_marketplace.getListings()",
+  "notes": [
+    "Misleading naming: startNegotiateBuyingOffer = the player SELLS (buyer's offer, amISelling = true); startNegotiateSellingOffer = the player BUYS from a seller (amISelling = false).",
+    "Constants: average interval between offers 95 s (multiplied by offerTimeMultiplier depending on the asking price: 1 between 0.98 and 1.1 of market value, down to 0.4 if cheaper, up to 4 if more expensive), offer lifetime 500 s ± 50%, maximum of 10 expired offers kept per listing.",
+    "A listing is disabled in getListings if the vehicle's current value falls below 95% of its market value at the time it was listed (valueLossLimit).",
+    "Offers are rounded to the nearest multiple of 50, minimum 50.",
+    "Offer generation runs every 10 s of simulation time in onUpdate, unless the list is empty or the offers menu is open (expired offers are then purged on open/close, via menuOpened).",
+    "In the negotiation, the status goes through initial, thinking, typing, then accepted, refused, counterOffer, counterOfferLastChance or failed. A proposed price is valid only if it improves the opponent's position without exceeding the player's previous offer (isOfferAllowed).",
+    "The field negotiationState.opponentName calls _tr(opponentPersonality.name): crashes if getNegotiationState is called without a prior negotiation (opponentPersonality nil).",
+    "generatePersonality reads a file specific to the west_coast_usa level; returns nil if the file is missing. generateOffer(inventoryId) without an id picks a random listing.",
+    "An ImGui debug window (Negotiation Buying) is displayed outside shipping builds during a negotiation; its buttons only toggle negotiationActive off."
+  ],
+  "fields": {
+    "firstNames": {
+      "type": "string[]",
+      "desc": "List of first names used to generate private buyer/seller names."
+    },
+    "firstNameCount": {
+      "type": "integer",
+      "desc": "Number of first names (#firstNames)."
+    },
+    "initialProbabilities": {
+      "type": "table<string, number>",
+      "desc": "Relative frequency of each initial (A-Z) for last names."
+    },
+    "initials": {
+      "type": "string[]",
+      "desc": "List of initials weighted by initialProbabilities (math.ceil(p*100) copies each)."
+    },
+    "initialCount": {
+      "type": "integer",
+      "desc": "Number of entries in initials."
+    },
+    "privateSellerQuotes": {
+      "type": "string[]",
+      "desc": "50 translation keys for private seller phrases (ui.career.negotiation.privateSellerQuotes.01..50)."
+    },
+    "dealershipBuyerQuotes": {
+      "type": "string[]",
+      "desc": "25 translation keys for dealership buyer phrases (ui.career.negotiation.dealershipBuyerQuotes.01..25)."
+    }
+  },
+  "functions": {
+    "findVehicleListing": {
+      "desc": "Looks up the listing of an inventory vehicle.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Listing (id, value, marketValue, offers...)."
+        }
+      ],
+      "internal": false
+    },
+    "listVehicles": {
+      "desc": "Lists vehicles for sale (ignores unknown vehicles or those already for sale). Price = entry.value or computed value; sets marketRatio and offerTimeMultiplier.",
+      "params": {
+        "vehicles": {
+          "type": "{inventoryId: integer, value: number|nil}[]",
+          "desc": "Vehicles to list, with optional asking price."
+        }
+      },
+      "internal": false
+    },
+    "removeVehicleListing": {
+      "desc": "Removes the vehicle's listing.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        }
+      },
+      "internal": false
+    },
+    "getListings": {
+      "desc": "Returns a copy of the listings for the UI: translated name, listing disabled if the value dropped too much, expired offers marked disabled, offers sorted (active first, most recent first).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Listings."
+        }
+      ],
+      "internal": false
+    },
+    "generatePersonality": {
+      "desc": "Randomly picks a negotiation archetype (buyer or seller) from negotiationPersonalities.json and builds the personality: name, patience, acceptance/insult thresholds, price multiplier (1 - m for a buyer, 1 + m for a seller), delays, quotes.",
+      "params": {
+        "buyer": {
+          "type": "boolean|nil",
+          "desc": "true for a buyer."
+        },
+        "_archetypes": {
+          "type": "string[]|nil",
+          "desc": "Forced list of archetypes (otherwise randomBuyerArchetypes / randomSellerArchetypes)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Personality, nil if the file is missing or the list is empty."
+        }
+      ],
+      "internal": false
+    },
+    "generateOffer": {
+      "desc": "Creates an offer from a random buyer for a listing (the given one or a random listing): value = market value * multiplier * noise, capped according to the price ratio, rounded to 50.",
+      "params": {
+        "inventoryId": {
+          "type": "integer|nil",
+          "desc": "Inventory id of the listing."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Offer {id, timestamp, value, ttl, negotiationPossible, buyerPersonality}."
+        }
+      ],
+      "internal": false
+    },
+    "acceptOffer": {
+      "desc": "Accepts an offer: removes it from the listing and sells the vehicle at the offer value (career_modules_inventory.sellVehicle).",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        },
+        "offerId": {
+          "type": "integer",
+          "desc": "Offer id."
+        }
+      },
+      "internal": false
+    },
+    "declineOffer": {
+      "desc": "Refuses (deletes) an offer from the listing.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        },
+        "offerId": {
+          "type": "integer",
+          "desc": "Offer id."
+        }
+      },
+      "internal": false
+    },
+    "startNegotiateBuyingOffer": {
+      "desc": "Starts a negotiation where the player sells: initializes the buyer's personality, the quote, the prices (the player asks listing.value, the buyer offers offer.value), the history, and navigates to career.computer.vehicleShopping.negotiation.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id of the vehicle for sale."
+        },
+        "offerId": {
+          "type": "integer",
+          "desc": "Id of the starting offer."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of ui_router.navigate."
+        }
+      ],
+      "internal": false
+    },
+    "startNegotiateSellingOffer": {
+      "desc": "Starts a negotiation where the player buys a vehicle from the shop. Refused (warning toast) if the vehicle is on promotion or non-negotiable. Initializes patience, starting price (discounted if discountPercentage) and navigates to the purchase screen.",
+      "params": {
+        "_shopId": {
+          "type": "string|integer",
+          "desc": "Vehicle id in the shop (career_modules_vehicleShopping)."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of ui_router.navigate, or nil if refused."
+        }
+      ],
+      "internal": false
+    },
+    "getNegotiationState": {
+      "desc": "Returns the negotiation state for the UI: active, direction (amISelling), starting price, patience, offers (myOffer/theirOffer), status, opponent name and quote, vehicle (name, thumbnail, mileage, actual value) and offer history.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Negotiation state."
+        }
+      ],
+      "internal": false
+    },
+    "makeNegotiationOffer": {
+      "desc": "Proposes a price (converted with tonumber): if valid, starts the opponent's response as a background task (simulated thinking then typing, patience decrease, acceptance, counteroffer, refusal or failure) and sends the states to the UI.",
+      "params": {
+        "price": {
+          "type": "number|string",
+          "desc": "Proposed price."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the price is not allowed."
+        }
+      ],
+      "internal": false
+    },
+    "takeTheirOffer": {
+      "desc": "Accepts the opponent's offer. When selling: sets the offer value and sells the vehicle. When buying: sets the shop vehicle's price (originalSellValue if lowered) and blocks further negotiations.",
+      "params": {},
+      "internal": false
+    },
+    "cancelNegotiation": {
+      "desc": "Cancels the negotiation (status failed); if the player had already made an offer, prevents renegotiating that offer or vehicle.",
+      "params": {},
+      "internal": false
+    },
+    "finalizeNegotiationExit": {
+      "desc": "On leaving the screen: takes the offer if the status is accepted and not yet taken, otherwise cancels the negotiation.",
+      "params": {},
+      "internal": false
+    },
+    "menuOpened": {
+      "desc": "Signals the offers menu opening/closing (the negotiation counts as an open menu) and updates the listings: purges expired offers if opened, generates new offers otherwise.",
+      "params": {
+        "open": {
+          "type": "boolean",
+          "desc": "Whether the menu is open."
+        }
+      },
+      "internal": false
+    },
+    "openMenu": {
+      "desc": "Opens the vehicle shop in \"marketplace\" mode from the given computer.",
+      "params": {
+        "computerId": {
+          "type": "string",
+          "desc": "Computer id."
+        }
+      },
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Frame hook: displays the debug window during negotiation (outside shipping) and, every 10 s of simulation, generates new offers and expires old ones.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time (s)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleRemoved": {
+      "desc": "Hook: removes the listing of a vehicle deleted from the inventory.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        }
+      },
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes listedVehicles to <save>/career/marketplace.json.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        },
+        "vehiclesThumbnailUpdate": {
+          "type": "integer[]|nil",
+          "desc": "Not used."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook: loads marketplace.json if the career is active (returns false otherwise).",
+      "params": {},
+      "internal": true
+    }
+  }
+}

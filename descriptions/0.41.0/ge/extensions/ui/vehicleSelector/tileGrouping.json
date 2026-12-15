@@ -1,0 +1,109 @@
+{
+  "path": "lua/ge/extensions/ui/vehicleSelector/tileGrouping.lua",
+  "module": "Determines in which groups (grid sections) a vehicle config appears according to the selector's \"Group by\" mode: Type, Brand, Country, Config Type, Derby Class, Body Style, Source, as well as Years (by decade) and Value (by price range). Also adds the special Favorites and Recents groups. Used by ui_vehicleSelector_tiles.",
+  "notes": [
+    "A group is a table {groupName, groupOrder}; groupOrder -1 = Favorites, -2 = Recents, 999 = \"Other\". For Type, the order comes from typeOrder (Car and Truck share \"Cars and trucks\").",
+    "A config can be in several groups: Years gives one entry per decade covered, and Favorites/Recents are added to the normal groups (unless showFavouritesMode or showRecentMode is 'hidden').",
+    "Value ranges: <10k (Misc), <20k, <50k, <100k, <250k, <500k, <1M, then 1M+.",
+    "getGroupsForConfig calls groupModeFunctions[groupMode] (or groupsForRange) without checking: an unknown group mode causes an error."
+  ],
+  "fields": {
+    "groupModeFunctions": {
+      "type": "table<string, function>",
+      "desc": "Functions (value) -> groupName, groupOrder for the non-range-based modes: Type, Brand, Country, Config Type, Derby Class, Body Style, Source."
+    },
+    "isRange": {
+      "type": "table<string, boolean>",
+      "desc": "Range grouping modes: Years and Value."
+    }
+  },
+  "functions": {
+    "getConfigOrModelPropValue": {
+      "desc": "Reads a property on the config, or failing that on the model (core_vehicles.getModel).",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Config (with model_key)."
+        },
+        "prop": {
+          "type": "string",
+          "desc": "Property name."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Value or nil."
+        }
+      ]
+    },
+    "getGroupsForConfig": {
+      "desc": "Returns the list of groups of a config for a grouping mode, with the Favorites and Recents groups if applicable. A missing value is classified under \"Other\".",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Vehicle config."
+        },
+        "groupMode": {
+          "type": "string",
+          "desc": "Grouping mode (Type, Brand, Years, Value, ...)."
+        },
+        "displayData": {
+          "type": "table",
+          "desc": "Display options (showFavouritesMode, showRecentMode)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of {groupName, groupOrder, isFavouriteGroup?, isRecentGroup?}."
+        }
+      ]
+    },
+    "isRangeGroupMode": {
+      "desc": "Returns whether the mode is range grouping (Years, Value).",
+      "params": {
+        "groupMode": {
+          "type": "string",
+          "desc": "Grouping mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true for Years and Value."
+        }
+      ]
+    },
+    "getGroupModeFunction": {
+      "desc": "Returns the grouping function of a non-range-based mode.",
+      "params": {
+        "groupMode": {
+          "type": "string",
+          "desc": "Grouping mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "Function or nil."
+        }
+      ]
+    },
+    "getRangeGroupingFunction": {
+      "desc": "Returns the function that splits a value into groups for Years or Value.",
+      "params": {
+        "groupMode": {
+          "type": "string",
+          "desc": "'Years' or 'Value'."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "Function or nil."
+        }
+      ]
+    }
+  }
+}

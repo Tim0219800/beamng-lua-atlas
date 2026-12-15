@@ -1,0 +1,401 @@
+{
+  "path": "lua/ge/extensions/career/modules/vehicleShopping.lua",
+  "module": "Career vehicle marketplace: generates and maintains the list of vehicles for sale (dealerships and private sellers), manages their lifetime, their \"sale\" while the player is away, the watchlist, opening the shop (from a dealership or the garage computer), vehicle inspection, the purchase screen (fees, 7% taxes, trade-in, discounts, insurance, custom plate) and the delivery or spawning of the purchased vehicle. Sends data to the UI via the guihooks vehicleShoppingData and vehiclePurchaseData. The list is saved in <profile>/career/vehicleShop.json.",
+  "notes": [
+    "Constants: offers valid for 10 min (vehicleOfferTimeToLive), one vehicle generated per seller every 60 s / vehicleGenerationMultiplier, sold vehicle removed 5 min later, delivery 60 s (1 s if under 500 m), tax 0.07, custom plate 300, moduleVersion 61 (list ignored if info.json has a lower version).",
+    "Generation: util_configListGenerator.getEligibleVehicles then getRandomVehicleInfos with a normalized population (factor 0.4); avoids configs already for sale at the same seller. Year drawn between the config's bounds, mileage drawn according to filter.whiteList.Mileage, value adjusted by career_modules_valueCalculator, price rounded by seller.priceRoundingType (prestige, private, dealer or 10), negotiation via career_modules_marketplace.generatePersonality. \"private\" seller: random parking spot (tag notprivatesale excluded). Dealerships with staticInventory: fixed list generated once.",
+    "Expired offers are removed, except those in the watchlist which become \"sold\" (soldFor, soldViewCounter) and stay visible for 5 min; the watchlistVehicleSold toast and the TOO_LATE achievement are triggered in onUpdate when a watched, uninspected vehicle expires.",
+    "Purchase types (purchaseType): \"inspect\" (vehicle already spawned, bought via career_modules_inspectVehicle) and \"instant\" (direct purchase, spawn in a dealership spot or shipping to the garage with delay if makeDelivery).",
+    "Related achievements: GOOD_DEAL / DEAL_MAKER (negotiated price < asking, <= 80%), SERIOUS_PURCHASE (>= 100,000).",
+    "Bug: generateShopId is supposed to avoid duplicate identifiers, but the inner loop `break` then `return shopId` always returns the first draw without any real check.",
+    "Minor bug: in onComputerAddFunctions, the code block of an old check is commented out; only the tutorial reasons (tutorialPartShoppingActive/tutorialTuningActive) and the \"vehicleShopping\" permissions disable the button.",
+    "The local functions (getRoundedPrice, spawnVehicle, buyVehicleAndSendToGarage, etc.) are not exported.",
+    "onExtensionLoaded returns false if the career is not active (the module does not load)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'career_career', 'util_configListGenerator'}."
+    }
+  },
+  "functions": {
+    "getShoppingData": {
+      "desc": "Builds the shop data for the UI: vehicles for sale and sold, dealerships (with vehicle count, disabled during onboarding except apmStarterVehicles), current and selected seller, player's money and attributes, free inventory slots, purchase rights.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data sent by the vehicleShoppingData guihook."
+        }
+      ],
+      "internal": false
+    },
+    "sendShoppingDataToUI": {
+      "desc": "Sends getShoppingData to the UI (guihooks vehicleShoppingData).",
+      "internal": false
+    },
+    "getVehicleInfoByShopId": {
+      "desc": "Finds a vehicle for sale by its shopId.",
+      "params": {
+        "shopId": {
+          "type": "integer",
+          "desc": "Offer identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Offer information."
+        }
+      ],
+      "internal": false
+    },
+    "getEligibleVehiclesWithoutDealershipVehicles": {
+      "desc": "Returns a copy of the list of eligible configs without those already offered by the given seller.",
+      "params": {
+        "eligibleVehicles": {
+          "type": "table[]",
+          "desc": "List of eligible configs (model_key, key)."
+        },
+        "seller": {
+          "type": "table",
+          "desc": "Seller (id field)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Filtered list."
+        }
+      ],
+      "internal": false
+    },
+    "updateVehicleList": {
+      "desc": "Updates the list of vehicles for sale: removes expired offers or those with a missing model, generates each seller's new vehicles according to the elapsed time.",
+      "params": {
+        "fromScratch": {
+          "type": "boolean|nil",
+          "desc": "If true, clears everything and regenerates from scratch."
+        }
+      },
+      "internal": false
+    },
+    "getVisualValueFromMileage": {
+      "desc": "Converts a mileage into a visual wear factor (1 up to 10,000,000, decreasing to 0.75 at 2,000,000,000), passed to partCondition.initConditions on spawn.",
+      "params": {
+        "mileage": {
+          "type": "number",
+          "desc": "Odometer in game units (meters, inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Factor between 0.75 and 1."
+        }
+      ],
+      "internal": false
+    },
+    "navigateToPos": {
+      "desc": "Draws ground guidance to a position and returns to the game screen (\"play\").",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position (fields x, y, z)."
+        }
+      },
+      "internal": false
+    },
+    "openShop": {
+      "desc": "Opens the shop: updates the list, computes quick travel distances and prices, creates the tether (4 m sphere in front of a dealership, or the computer's door) and navigates to the shop screen. Emits the onVehicleShoppingMenuOpened({seller}) hook.",
+      "params": {
+        "seller": {
+          "type": "string|nil",
+          "desc": "Dealership id (nil = from the computer)."
+        },
+        "_originComputerId": {
+          "type": "any",
+          "desc": "Originating computer id."
+        },
+        "screenTag": {
+          "type": "string|nil",
+          "desc": "Screen tag passed to the UI."
+        }
+      },
+      "internal": false
+    },
+    "endShopping": {
+      "desc": "Closes all career menus and emits the onVehicleShoppingMenuClosed hook. Also called by the tether.",
+      "internal": false
+    },
+    "cancelShopping": {
+      "desc": "Returns to the originating computer's menu, or closes all menus.",
+      "internal": false
+    },
+    "requestExit": {
+      "desc": "Router back button handler: equivalent to cancelShopping.",
+      "internal": true
+    },
+    "requestVehicleListExit": {
+      "desc": "Exit from the vehicle list: with a current seller, cancels the shop; otherwise deselects the seller and returns to the sellers screen.",
+      "internal": false
+    },
+    "selectSeller": {
+      "desc": "The UI chose a seller: records it, emits onVehicleShoppingSelectedSellerIdChanged, sends the data and navigates to the vehicle list.",
+      "params": {
+        "sellerId": {
+          "type": "string",
+          "desc": "Dealership id or \"private\"."
+        }
+      },
+      "internal": false
+    },
+    "getSelectedSellerBreadcrumbTitle": {
+      "desc": "Title of the selected seller for the UI breadcrumb.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Translated name."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentSellerId": {
+      "desc": "Returns the id of the current dealership (nil if via the computer).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Id."
+        }
+      ],
+      "internal": false
+    },
+    "getVehiclesInShop": {
+      "desc": "Returns the internal table of vehicles for sale.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Current offers."
+        }
+      ],
+      "internal": false
+    },
+    "showVehicle": {
+      "desc": "Starts the inspection of a vehicle for sale (fade, spawn via career_modules_inspectVehicle.startInspection). Emits onVehicleShoppingVehicleShown on success.",
+      "params": {
+        "shopId": {
+          "type": "integer",
+          "desc": "Offer identifier."
+        }
+      },
+      "internal": false
+    },
+    "quickTravelToVehicle": {
+      "desc": "Like showVehicle, but teleports the player to the vehicle.",
+      "params": {
+        "shopId": {
+          "type": "integer",
+          "desc": "Offer identifier."
+        }
+      },
+      "internal": false
+    },
+    "openPurchaseMenu": {
+      "desc": "Opens the purchase screen for an offer, adds the offer to the watchlist and emits onVehicleShoppingPurchaseMenuOpened({purchaseType, shopId}).",
+      "params": {
+        "purchaseType": {
+          "type": "string",
+          "desc": "\"inspect\" or \"instant\"."
+        },
+        "shopId": {
+          "type": "integer",
+          "desc": "Offer identifier."
+        },
+        "insuranceId": {
+          "type": "integer|nil",
+          "desc": "Preselected insurance."
+        }
+      },
+      "internal": false
+    },
+    "sendPurchaseDataToUi": {
+      "desc": "Computes the prices (fees, discount, trade-in, 7% taxes, final price), the insurance, the test drive damage fees, then sends vehiclePurchaseData to the UI.",
+      "internal": false
+    },
+    "updateInsuranceSelection": {
+      "desc": "Changes the selected insurance for the current purchase and resends the data.",
+      "params": {
+        "insuranceId": {
+          "type": "integer",
+          "desc": "Insurance id."
+        }
+      },
+      "internal": false
+    },
+    "buyFromPurchaseMenu": {
+      "desc": "Executes the purchase from the purchase screen: pays, spawns or delivers the vehicle, removes any trade-in from the inventory, charges the custom plate and removes the offer from the list.",
+      "params": {
+        "purchaseType": {
+          "type": "string",
+          "desc": "\"inspect\" or \"instant\"."
+        },
+        "options": {
+          "type": "table",
+          "desc": "{licensePlateText, makeDelivery, insuranceId}."
+        }
+      },
+      "internal": false
+    },
+    "buySpawnedVehicle": {
+      "desc": "Buys the already spawned vehicle from the inspection (pays, adds to the inventory, plate, enters it if the player is driving it).",
+      "params": {
+        "buyVehicleOptions": {
+          "type": "table",
+          "desc": "{licensePlateText}."
+        }
+      },
+      "internal": false
+    },
+    "cancelPurchase": {
+      "desc": "Cancels the purchase: closes the menus for \"inspect\", reopens the shop for \"instant\".",
+      "params": {
+        "purchaseType": {
+          "type": "string",
+          "desc": "\"inspect\" or \"instant\"."
+        }
+      },
+      "internal": false
+    },
+    "requestPurchaseExit": {
+      "desc": "Back from the purchase screen: closes the menus for \"inspect\", otherwise returns to the vehicle list.",
+      "internal": true
+    },
+    "removeTradeInVehicle": {
+      "desc": "Removes the trade-in vehicle from the current purchase and updates the UI.",
+      "internal": false
+    },
+    "openInventoryMenuForTradeIn": {
+      "desc": "Opens the inventory menu to choose a vehicle to trade in (repair required, owner required); the value is computed by valueCalculator.",
+      "internal": false
+    },
+    "onAddedVehiclePartsToInventory": {
+      "desc": "Inventory hook after the parts of a purchased vehicle are added: records year, original parts and modified slots, deletes the vehicle object if delivery, closes the shop, emits onVehicleAddedToInventory and saves if autosave.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id of the new vehicle."
+        },
+        "newParts": {
+          "type": "table",
+          "desc": "Added parts (by name)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSpawnFinished": {
+      "desc": "Called by the vehicle (queueGameEngineLua) when its part conditions are initialized: adds it to the inventory, enters it if it is the player vehicle, applies delivery delay and plate.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": true
+    },
+    "onComputerAddFunctions": {
+      "desc": "Garage computer hook: adds the general function \"vehicleShop\" (vehicle marketplace), disabled during the tutorial or if permissions deny vehicleShopping.",
+      "params": {
+        "menuData": {
+          "type": "table",
+          "desc": "Menu data."
+        },
+        "computerFunctions": {
+          "type": "table",
+          "desc": "Table to fill (general)."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook: loads vehicleShop.json from the save if the version is compatible. Returns false outside an active career.",
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "false to refuse loading."
+        }
+      ],
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes vehicleShop.json (offers, sellers, watchlist, static state).",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        }
+      },
+      "internal": true
+    },
+    "onShoppingMenuClosed": {
+      "desc": "Hook emitted when the shop closes: removes the tether.",
+      "internal": true
+    },
+    "onRouteEnter": {
+      "desc": "UI router hook: restores the selected seller from the route parameters (sellerId).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route (params.sellerId)."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Route data."
+        }
+      },
+      "internal": true
+    },
+    "onRouteMount": {
+      "desc": "UI router hook: sends the shop data once the view is mounted.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Context."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Route data."
+        }
+      },
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Update hook (only in \"play\" UI state): monitors the watchlist and signals by toast the sale of a watched vehicle whose offer has expired.",
+      "internal": true
+    },
+    "onUiChangedState": {
+      "desc": "Hook emitted on each UI state change: remembers the current state.",
+      "params": {
+        "toState": {
+          "type": "string",
+          "desc": "New state (e.g. \"play\")."
+        }
+      },
+      "internal": true
+    }
+  }
+}

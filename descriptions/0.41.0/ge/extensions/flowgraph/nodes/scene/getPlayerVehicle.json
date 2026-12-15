@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/getPlayerVehicle.lua",
+  "module": "Flowgraph node \"Get Player Vehicle ID\" (provider category). Outputs: vehId (number) id of the vehicle controlled by the player (be:getPlayerVehicleID(0), -1 if none) and exist (bool, hidden). Old pin name: objID -> vehId (legacyPins).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Nothing to initialize.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes vehId = be:getPlayerVehicleID(0) or -1 and exist = (vehId ~= -1).",
+          "internal": false
+        }
+      }
+    }
+  }
+}

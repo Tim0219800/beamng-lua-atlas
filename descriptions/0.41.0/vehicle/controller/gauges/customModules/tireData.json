@@ -1,0 +1,70 @@
+{
+  "path": "lua/vehicle/controller/gauges/customModules/tireData.lua",
+  "module": "Data module for genericGauges: provides for each wheel a temperature color (fixed value) and the tire pressure.",
+  "notes": [
+    "The temperatures are constant \"#ffffff\" colors (no real temperature is computed in this file).",
+    "Pressure = max((pressure group pressure - ambient pressure) * 0.001, 0); 0 if the wheel has no pressure group."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the module's internal state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Does nothing (the update is done by updateGaugeData).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setupGaugeData": {
+      "desc": "Called by genericGauges with the properties requested in displayData.customModules: temperatures (table wheelName -> \"#ffffff\") and pressures (table wheelName -> pressure).",
+      "params": {
+        "properties": {
+          "type": "table<string, boolean>",
+          "desc": "Set of requested properties (key = name, value = true)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGaugeData": {
+      "desc": "Called by genericGauges before each send: fills moduleData with the requested values.",
+      "params": {
+        "moduleData": {
+          "type": "table",
+          "desc": "Module data table, then sent to the HTML page."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time elapsed since the last send (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

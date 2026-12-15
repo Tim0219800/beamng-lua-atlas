@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/posInZone.lua",
+  "module": "Flowgraph node \"Position in Zone\" (category repeat_instant). Tests in 2D (zone:containsPoint2D) whether a position is inside a Sites zone. Outputs: inside, outside, and enter/exit pulses when the state changes between two frames.",
+  "notes": [
+    "Prints dump(\"No zone data!\") every frame if the zone or the position is missing.",
+    "enter and exit are only written from the 2nd frame onward (self._lastInside not nil)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Called when the flowgraph project execution starts; resets the node's internal state.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "work": {
+          "desc": "Computes inside/outside and detects entering or leaving by comparing with the previous frame's state.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

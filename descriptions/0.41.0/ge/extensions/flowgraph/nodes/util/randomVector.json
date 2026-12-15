@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/randomVector.lua",
+  "module": "Node \"Random Vector\" (repeat_instant, casino icon). Provides a non-normalized random vector. Inputs: xMin/xMax, yMin/yMax, zMin/zMax (default -1 and 1). Output: vector ({x, y, z}).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Draws each component uniformly between its min and max and writes {x, y, z}.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

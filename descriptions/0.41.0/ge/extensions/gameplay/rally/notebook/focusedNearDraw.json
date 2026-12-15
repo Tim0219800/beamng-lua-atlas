@@ -1,0 +1,104 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/focusedNearDraw.lua",
+  "module": "Debug drawing of the rally note (pacenotes) editor: when the camera is close to the notes, only draws the portion of the road (snaproad) and the notes near the point the camera is aimed at. The aimed point (pivot) is the snaproad position closest to the camera ray. The road prisms are progressively shrunk toward the minimum window (nearbyCount notes on each side) as the camera gets closer. Used by the editor's pacenotes tool.",
+  "usage": "local ctx = gameplay_rally_notebook_focusedNearDraw.buildContext(path, snaproad, state, 650, 3)\nif ctx then gameplay_rally_notebook_focusedNearDraw.draw(ctx, path, snaproad, state, 1, 1.945, false) end",
+  "notes": [
+    "buildContext returns nil when the camera is farther than 2/3 of maxDistance from the notes (fullDrawDistanceRatio): the caller must then draw differently (overview).",
+    "buildContext writes pacenoteToolsState._pacenoteLabelRaycastCursorPos (pivot position) and getCameraLookSnaproadLocation caches in pacenoteToolsState._pacenoteLabelRaycastLocationCache (key: snaproad, camera position and direction).",
+    "The prisms have a height of 0.5 m and a default width of 1.945 m; the color comes from util/colors (snaproads_clr_recce, snaproads_alpha).",
+    "The path, snaproad parameters of draw are only there for the signature: draw uses context and snaproad for the prisms, context and pacenoteToolsState for the notes."
+  ],
+  "functions": {
+    "getCameraLookSnaproadLocation": {
+      "desc": "Returns the location on the snaproad closest to the ray from the camera (position, segment, xnorm, distanceAlongRoute...). If the snaproad does not expose _allPoints, or if the camera has no direction, uses the snaproad point closest to the camera. The result is cached as long as the camera does not move.",
+      "params": {
+        "pacenoteToolsState": {
+          "type": "table",
+          "desc": "Tool state (serves as cache)."
+        },
+        "snaproad": {
+          "type": "table",
+          "desc": "Snaproad object (closestSnapResult, _allPoints, routeLocationForPoint)."
+        },
+        "cameraPos": {
+          "type": "vec3",
+          "desc": "Camera position."
+        },
+        "pointDistances": {
+          "type": "table<integer, number>|nil",
+          "desc": "Cumulative distances along the route, by point index or id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Location {pos, fromPoint, toPoint, nearestPoint, segmentIndex, xnorm, distanceAlongRoute, distSq, rayPos} or nil."
+        }
+      ]
+    },
+    "buildContext": {
+      "desc": "Prepares the drawing context: note entries (start/end distances along the route), pivot, window [startDistance, endDistance] of the route to draw. The window goes from the minimum window (neighboring notes) to the whole route depending on the camera distance.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Notebook (path.pacenotes.sorted)."
+        },
+        "snaproad": {
+          "type": "table",
+          "desc": "Snaproad (must have totalRouteLength)."
+        },
+        "pacenoteToolsState": {
+          "type": "table",
+          "desc": "Tool state."
+        },
+        "maxDistance": {
+          "type": "number|nil",
+          "desc": "Maximum camera-to-notes distance in meters (default 650)."
+        },
+        "nearbyCount": {
+          "type": "integer|nil",
+          "desc": "Number of notes kept on each side of the pivot (default 3)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{entries, pivotLoc, pointDistances, startDistance, endDistance, totalLength} or nil if there is nothing to draw."
+        }
+      ]
+    },
+    "draw": {
+      "desc": "Draws the road prisms of the context window, then each note whose extent overlaps the window via pacenote:drawDebugPacenoteNoSelection.",
+      "params": {
+        "context": {
+          "type": "table|nil",
+          "desc": "Result of buildContext."
+        },
+        "path": {
+          "type": "table",
+          "desc": "Notebook (not used directly)."
+        },
+        "snaproad": {
+          "type": "table",
+          "desc": "Snaproad."
+        },
+        "pacenoteToolsState": {
+          "type": "table",
+          "desc": "Tool state."
+        },
+        "globalOpacity": {
+          "type": "number|nil",
+          "desc": "Global opacity (default 1)."
+        },
+        "prismWidth": {
+          "type": "number|nil",
+          "desc": "Prism width in meters (default 1.945)."
+        },
+        "drawOnTop": {
+          "type": "boolean|nil",
+          "desc": "true to draw over the geometry (no depth test)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/editor/objectScreenSizeViz.lua",
+  "module": "\"Object Screen Size\" debug tool (Debug menu) of the World Editor. For the selected objects (editor.selection.object) and forest items (editor.selection.forestItem), it computes the distance to the camera and the size in pixels on screen of their world bounding box (projection of the 8 corners with the camera's field of view). It can draw the box (orange lines), a camera-center line (magenta) and an overlay rectangle on screen. Useful to tune LOD distances and the visible size of objects.",
+  "notes": [
+    "worldToScreen01 returns nil for a point behind the camera (depth <= 0); those corners are ignored in the rectangle computation.",
+    "No data is modified: the tool is purely visual."
+  ],
+  "functions": {
+    "onEditorGui": {
+      "desc": "Editor hook called every frame: draws the \"Object Screen Size\" window (display checkboxes and results per selected object) and the debug lines.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Hook called at editor initialization: registers the window (480x320) and the \"Object Screen Size\" menu entry (Debug group).",
+      "internal": true
+    }
+  }
+}

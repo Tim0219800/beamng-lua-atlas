@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/aiCompetitorsLeaderboard.lua",
+  "module": "Flowgraph node \"Rally AI Competitors Leaderboard\" (category once_instant, tag rally). Simulates the stage times of AI competitors from the aiCompetitors config (module gameplay/rally/aiCompetitors) and produces a ranking for the end screen in the leaderboard pin ({rows, playerRowIndex}; multiStage and stageCount if several stages). Inputs: playerTime, silverTime (old fallback), playerTimes and silverTimes (tables, one time per stage, of the same length), stageLabels (labels), playerTotalTimeSec (official total of the rally loop, used to rank the player). Executed only once (workOnce).",
+  "notes": [
+    "In multi-stage mode, if the labels are neither provided nor retrievable via gameplay_rallyLoop.getManager():getStageLabels(), an error is logged and the ranking is empty ({rows = {}}).",
+    "In single mode, the reference time comes from aiCompetitors.getReferenceTime(missionTypeData), otherwise from the silverTime pin."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Computes the ranking via aiCompetitors.computeLeaderboard and writes it to the leaderboard pin.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

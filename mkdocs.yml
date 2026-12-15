@@ -40,12 +40,22 @@ validation:
   omitted_files: ignore
 nav:
   - Home: index.md
+  - 0.41.0:
+      - Index: 0.41.0/index.md
+      - Changes since 0.40.5: 0.41.0/changements.md
+      - Hooks: 0.41.0/hooks.md
+      - C++ objects: 0.41.0/cpp.md
   - 0.40.5:
       - Index: 0.40.5/index.md
       - Hooks: 0.40.5/hooks.md
       - C++ objects: 0.40.5/cpp.md
   - Français:
       - Accueil: fr/index.md
+      - 0.41.0:
+          - Index: fr/0.41.0/index.md
+          - Changements depuis 0.40.5: fr/0.41.0/changements.md
+          - Hooks: fr/0.41.0/hooks.md
+          - Objets C++: fr/0.41.0/cpp.md
       - 0.40.5:
           - Index: fr/0.40.5/index.md
           - Hooks: fr/0.40.5/hooks.md

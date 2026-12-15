@@ -1,0 +1,60 @@
+{
+  "path": "lua/ge/extensions/util/autoAnnotation.lua",
+  "module": "Level editor tool: recursively walks the scene tree (MissionGroup) and the forest item dataset (ForestItemDataSet) to automatically set an annotation field (semantic category, 'Override' mode) on objects that lack one. Categories are guessed from the shape file name (TSStatic, ForestItemData) or the GroundCover name.",
+  "usage": "util_autoAnnotation.autoAnnotateLevel()",
+  "notes": [
+    "Shape matches (substring search, case-insensitive): building, fence, fencing, busstop -> BUILDINGS; tree -> NATURE; sidewalk -> SIDEWALK; sign -> TRAFFIC_SIGNS; tunnel -> STREET; road -> ASPHALT; excavator -> CAR. No match: OBSTACLES (warning logged).",
+    "GroundCover: grass and shrubs -> NATURE; default NATURE (warning logged).",
+    "Only objects whose annotation field is empty are modified. SFXSpace, SFXEmitter, PointLight and SpotLight are ignored.",
+    "Modified objects receive setField('annotation', ...), setField('mode', 'Override') then postApply(): the level must then be saved by the editor.",
+    "autoAnnotateGroups does not check that ForestItemDataSet exists: visitNode would crash if the object is absent."
+  ],
+  "functions": {
+    "onInit": {
+      "desc": "Initialization hook with no effect (empty body).",
+      "internal": true
+    },
+    "autoAnnotateScenetree": {
+      "desc": "Annotates the whole scene tree starting from MissionGroup. Logs an error and stops if MissionGroup is not found."
+    },
+    "autoAnnotateGroups": {
+      "desc": "Annotates the forest object data (ForestItemDataSet)."
+    },
+    "autoAnnotateLevel": {
+      "desc": "Annotates the whole level: scene tree then forest dataset."
+    }
+  },
+  "classes": {
+    "visitors": {
+      "desc": "Internal table of 'visit<Class>' visitors called according to each node's class. The TSStatic and ForestItemData visitors set the annotation from shapeName; those of SFXSpace, SFXEmitter, PointLight, SpotLight do nothing.",
+      "functions": {
+        "visitForest": {
+          "desc": "Visits each element of a forest (Forest) and annotates the data of its items.",
+          "params": {
+            "parent": {
+              "type": "userdata",
+              "desc": "Parent node."
+            },
+            "node": {
+              "type": "userdata",
+              "desc": "Forest object."
+            }
+          }
+        },
+        "visitGroundCover": {
+          "desc": "Annotates a GroundCover without annotation from its name (NATURE by default).",
+          "params": {
+            "parent": {
+              "type": "userdata",
+              "desc": "Parent node."
+            },
+            "node": {
+              "type": "userdata",
+              "desc": "GroundCover object."
+            }
+          }
+        }
+      }
+    }
+  }
+}

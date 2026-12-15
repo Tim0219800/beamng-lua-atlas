@@ -1,0 +1,30 @@
+{
+  "path": "lua/ge/extensions/util/resaveMaterials.lua",
+  "module": "Migration tool for developers: loads old TorqueScript material files (materials.cs), then resaves them in the new (JSON) format via a PersistenceManager, then deletes the loaded objects. Processing starts as soon as the extension is loaded, in an asynchronous job.",
+  "usage": "extensions.load('util_resaveMaterials')",
+  "notes": [
+    "On load, the extension changes the IngameConsoleLogBlacklist and WinConsoleLogBlacklist settings (value \"DA\") to reduce console noise; they are not restored.",
+    "The file search pattern is 'materials.cs\\tmanaged*Data.csNOP': the second pattern (\".csNOP\") matches nothing, so only materials.cs files are processed.",
+    "The materials.cs files are executed with TorqueScriptLua.exec then rewritten to disk (saveDirtyNewFormat): destructive operation, to be used only on a copy of the data.",
+    "The final shutdown(0) call is commented out: the game does not quit automatically."
+  ],
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on extension load: disables console log categories and creates the work job (yield every second).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "work": {
+      "desc": "Job body: for each materials.cs found, runs the script, identifies the objects created from that file, marks them modified, saves them in the new format then deletes them. Logs DONE at the end.",
+      "params": {
+        "job": {
+          "type": "table",
+          "desc": "core_jobsystem job object (not used directly)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

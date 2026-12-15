@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/util/normalizer.lua",
+  "module": "Small text normalization utility for rally notes: successively applies a list of replacements (pattern, replacement) to a string.",
+  "notes": [
+    "The `from` patterns are passed to string.gsub: they are Lua patterns (not literal strings), special characters such as `-`, `%` or `.` must be escaped."
+  ],
+  "functions": {
+    "replaceWords": {
+      "desc": "Applies in order each {from, to} pair of word_map to the note via gsub and returns the transformed note. If note is nil, returns it as is.",
+      "params": {
+        "word_map": {
+          "type": "table<integer, string[]>",
+          "desc": "List of {pattern, replacement} pairs."
+        },
+        "note": {
+          "type": "string|nil",
+          "desc": "Text to normalize."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text after replacements, or nil if note was nil."
+        }
+      ]
+    }
+  }
+}

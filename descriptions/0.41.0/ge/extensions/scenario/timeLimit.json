@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/scenario/timeLimit.lua",
+  "module": "\"timeLimit\" scenario goal: the scenario must be completed in less than maxTime seconds. Loaded by scenario_raceGoals (init, processState, updateFinalStatus); declared in goals.vehicles with id 'timeLimit'. Can display a countdown over the last seconds and fails if the time is exceeded.",
+  "usage": "-- JSON: {\"id\":\"timeLimit\", \"value\":{\"maxTime\":60, \"waitTime\":2, \"countdown\":10, \"msg\":\"Trop long\"}}",
+  "notes": [
+    "instance.value fields: maxTime (s), waitTime (s of tolerance after maxTime during the race), countdown (s: threshold for displaying the countdown), msg (failure message).",
+    "During 'onRaceTick' (only if waitTime is defined and maxTime ~= 0): if countdown is provided, displays a message every second below the threshold; if scenario.timer > maxTime + waitTime, failure (failedGoal -> scenario_scenarios.finish({failed=...})). On 'onRaceResult': failure if scenario.finalStatus.finalTime > maxTime, otherwise the status becomes 'passed'.",
+    "BUG/inconsistency: init rejects the instance only if maxTime AND waitTime are NOT numbers (and operator); a single invalid value passes.",
+    "BUG/inconsistency: without waitTime, the 'onRaceTick' check is skipped (only 'onRaceResult' checks the limit). instance.wait is initialized to countdown (may be nil, which would make the comparison timeleft < instance.wait fail if countdown is nil but defined otherwise).",
+    "BUG/inconsistency: updateFinalStatus ignores its instance argument and redeclares the loop variable of the same name.",
+    "The default failure message is {txt = 'extensions.scenario.timeLimit.failedGoal', context = {maxTime}}; value not translated in this file."
+  ],
+  "fields": {
+    "instances": {
+      "type": "table<integer, table>",
+      "desc": "'timeLimit' goal instances for the current scenario, filled by init."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Rebuilds M.instances from scenario.goals.vehicles (id == 'timeLimit') after validating the types of maxTime/waitTime/countdown; instance.wait receives countdown.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "processState": {
+      "desc": "Called by scenario_raceGoals on every event: handles 'onRaceTick' (countdown and exceeding maxTime + waitTime) and 'onRaceResult' (comparison of the final time to maxTime).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        },
+        "state": {
+          "type": "string",
+          "desc": "hook name"
+        },
+        "stateData": {
+          "type": "table|nil",
+          "desc": "hook data (unused)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFinalStatus": {
+      "desc": "Called at the end of the scenario: publishes the status of each instance to statistics_statistics.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        },
+        "instance": {
+          "type": "table",
+          "desc": "unused (inferred from code)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

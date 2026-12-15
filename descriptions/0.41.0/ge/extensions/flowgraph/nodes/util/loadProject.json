@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/loadProject.lua",
+  "module": "Node \"Load Project\" (once_p_duration). Loads a flowgraph project by name (path relative to flowgraphEditor/, .flow.json extension optional) and runs it. Inputs: filepath, startNextFrame (starts on the next frame instead of immediately). When the parent project stops, the target project is stopped and deleted (data.destroyTargetOnStop, true by default).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Enables destroyTargetOnStop and clears the target.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Restricts the file picker of the filepath pin to .flow.json files.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Stops the target (setRunning(false)) and removes it on the next frame via core_flowgraphManager.removeNextFrame if destroyTargetOnStop.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Resolves the path (tries the raw name, +.flow.json, flowgraphEditor/<name>.flow.json), loads the manager (core_flowgraphManager.loadManager) then starts it right away or on the next frame.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

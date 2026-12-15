@@ -1,0 +1,76 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/monologue.lua",
+  "module": "Flowgraph node \"Monologue\" (category once_f_duration, duration): displays a series of messages one after another with ui_message. Inputs: \"category\" (flowgraph), \"icon\" (error), then for each message i: \"message_i\" (any) and \"duration_i\" (5 s). The duration output goes to 'finished' at the end of the sum of the durations.",
+  "notes": [
+    "Uses dtSim (simulation time), so the progression stops when paused.",
+    "The message_i/duration_i pins are removed according to lnk.sourcePin (instead of targetPin), so the links are not removed properly.",
+    "If a duration_i is nil, the sum causes an error."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Resets index, time and current message.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores count and mode.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves count and mode.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "\"Count\" field.",
+          "internal": true
+        },
+        "init": {
+          "desc": "count = 1.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Duration state 'inactive'.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adjusts the number of pin pairs.",
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "Old number of elements."
+            },
+            "new": {
+              "type": "integer",
+              "desc": "New number of elements."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Advances the simulation time and displays each message in turn; finishes after the last duration.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "time = 0, state 'started'.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

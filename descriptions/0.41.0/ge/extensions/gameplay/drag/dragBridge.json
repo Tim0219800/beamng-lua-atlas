@@ -1,0 +1,668 @@
+{
+  "path": "lua/ge/extensions/gameplay/drag/dragBridge.lua",
+  "module": "Facade of the drag system for flowgraph nodes (missions) and the Vue interface. It contains almost no logic: it forwards to gameplay_drag_core, saveSystem, rulesMenu, timeslip and phaseHandlers, provides ready-to-use data for the UI (race info, dial, tree state, live times, track rules) and pushes guihooks (dragRaceInfoChanged, dragDialDataChanged, onDragRaceLiveTimesData, onDragReset) when the drag state changes. A modder uses it to start/stop a race, set drivers and dials, or generate opponents.",
+  "usage": "gameplay_drag_dragBridge.loadDragDataForMission('/levels/west_coast_usa/dragstrips/strip.dragSettings.json')\ngameplay_drag_dragBridge.setVehicles({{id = playerId, lane = 1, isPlayable = true, dial = 11.5}})\ngameplay_drag_dragBridge.startDragRaceActivity(1)",
+  "notes": [
+    "startDragRace always returns a truthy value: the expression is \"startDragRaceActivity(...) or true\", so even a failed start returns true (only the absence of a vehicle returns false).",
+    "startDragRace ignores the vehicleId parameter for the start (it is only used to check that the vehicle exists): core.startDragRaceActivity(lane or 1) is called without a vehicle.",
+    "Speed times (type 'velocity') are in m/s; the UI receives value_kmh and value_mph (strings with 3 decimals).",
+    "The phase messages of the HUD info (Staging, On Tree, Racing, Stopping, Ready) are hardcoded in English.",
+    "onUpdate sends to the UI only the timers whose value changed by more than 0.0005 s (per-lane cache, emptied on every setup/reset/clear).",
+    "getTimers/getRacerData return {} when nothing is found (whereas core.getRacerData returns nil)."
+  ],
+  "fields": {},
+  "functions": {
+    "applyRulesRestore": {
+      "desc": "Returns the saved rules of a track (delegates to rulesMenu.applyRulesRestore).",
+      "params": {
+        "levelId": {
+          "type": "string",
+          "desc": "Level identifier."
+        },
+        "stripId": {
+          "type": "string",
+          "desc": "Track identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Rules, nil if rulesMenu is absent."
+        }
+      ]
+    },
+    "applyRulesSave": {
+      "desc": "Saves the rules of a track (rulesMenu). In MP, broadcasts them to the clients (broadcastRulesUpdate); also applies importantTimerId, dragType and treeType to the current race data.",
+      "params": {
+        "levelId": {
+          "type": "string",
+          "desc": "Level identifier."
+        },
+        "stripId": {
+          "type": "string",
+          "desc": "Track identifier."
+        },
+        "rules": {
+          "type": "table",
+          "desc": "Rules (importantTimerId, dragType, treeType...)."
+        }
+      },
+      "returns": []
+    },
+    "cleanup": {
+      "desc": "Stops the race if it is started (stopDragRace).",
+      "params": {},
+      "returns": []
+    },
+    "clearRacers": {
+      "desc": "Removes all racers from the current data (core.reset with clearRacers = true).",
+      "params": {},
+      "returns": []
+    },
+    "clearTimeslip": {
+      "desc": "Clears the slip on the UI side (core.reset with timeslip = true).",
+      "params": {},
+      "returns": []
+    },
+    "closeMenu": {
+      "desc": "Closes all career menus (career_career.closeAllMenus). Also serves as the tether callback.",
+      "params": {},
+      "returns": []
+    },
+    "configureDragStrip": {
+      "desc": "Compatibility: returns true if dragStrip is not nil. The actual config is applied by core.setDragRaceData.",
+      "params": {
+        "dragStrip": {
+          "type": "table|nil",
+          "desc": "Track data."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "dragStrip ~= nil."
+        }
+      ]
+    },
+    "createTimeslipData": {
+      "desc": "Delegates to core.createTimeslipData.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Slip data."
+        }
+      ]
+    },
+    "generateHashFromFile": {
+      "desc": "Identification hash of a vehicle/config for the dial book (saveSystem.generateHashFromFile). Without argument, uses player 0's vehicle.",
+      "params": {
+        "vehicleId": {
+          "type": "integer|nil",
+          "desc": "Vehicle ID."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Hash."
+        }
+      ]
+    },
+    "generateOpponentsGroup": {
+      "desc": "Builds a list of opponents (model, config, paint) whose time_1_4 time (Performance Data or Drag Times) is in [dial - offset; dial + 0.4[ and that respect the vehicle permission rules. If none is eligible, falls back to the player's vehicle. Excludes simple_traffic configs.",
+      "params": {
+        "vehId": {
+          "type": "any",
+          "desc": "Identifier used for core_vehicles.getVehicleDetails (model/config name of the player's vehicle, inferred from code)."
+        },
+        "dial": {
+          "type": "number|nil",
+          "desc": "Target time (s); default time_1_4 of the vehicle, otherwise 10."
+        },
+        "vehiclePermissionRules": {
+          "type": "table[]",
+          "desc": "Rules {path = {keys...}, allowedValues = {...}} or {path, value} tested on the model."
+        },
+        "amount": {
+          "type": "integer|nil",
+          "desc": "Number of opponents (default 1)."
+        },
+        "offset": {
+          "type": "number|nil",
+          "desc": "Lower time margin (default 0.1 s)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "List {model, config, paint}, nil if invalid input or no time data."
+        }
+      ]
+    },
+    "getActiveRacerId": {
+      "desc": "Vehicle ID of the first playable racer.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "ID or nil."
+        }
+      ]
+    },
+    "getData": {
+      "desc": "Delegates to core.getData.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "dragData."
+        }
+      ]
+    },
+    "getDialTimes": {
+      "desc": "Book of the saved dial times (saveSystem.getDialTimes), keyed by vehicle hash.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Times per vehicle."
+        }
+      ]
+    },
+    "getDragDialData": {
+      "desc": "Dial data of the local playable racer: vehicleId, dialValue (10 by default), isSet, importantTimerId, importantTimerLabel, isBracketRace.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data, nil if unavailable."
+        }
+      ]
+    },
+    "getDragInfoData": {
+      "desc": "All the data of the drag info HUD widget: dragType, stripName, treeType and label, important timer, dial, isStarted/isCompleted, current phase, list of racers (name, lane, phase, dial, finished, DQ), and in MP the current round, the number of rounds and the waiting list.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data, nil if no track is loaded."
+        }
+      ]
+    },
+    "getDragIsStarted": {
+      "desc": "True if the race is started.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "isStarted."
+        }
+      ]
+    },
+    "getDragRaceData": {
+      "desc": "Data of the playable racer: vehicleId, lane, timers, isFinished, isDisqualified, disqualificationReason, currentPhase, damage, phases.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data or nil."
+        }
+      ]
+    },
+    "getDragRaceRuntimeData": {
+      "desc": "Runtime data of the playable racer: phase, isStarted, isCompleted, timers, phases, DQ, damage, vehiclePosition (vehPos), vehicleSpeed (vehSpeed).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data or nil."
+        }
+      ]
+    },
+    "getDragStripInfo": {
+      "desc": "Info of a track: stripName, dragType, context, lanes, phases, prefabs, canBeTeleported, canBeReseted. Loads the track by id (saveSystem.loadCompleteDragRaceData) or uses the current data.",
+      "params": {
+        "dragStripId": {
+          "type": "string|nil",
+          "desc": "Track identifier; nil = current track."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Info or nil."
+        }
+      ]
+    },
+    "getHistory": {
+      "desc": "Race history of a facility (saveSystem.getHistory).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Facility/track identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "History."
+        }
+      ]
+    },
+    "getPlayerRaceResult": {
+      "desc": "Player's result from generateWinData: playerWin, playerPos, winners, dialDiff (player's time minus their dial) and threshold (time of the best non-disqualified opponent minus the player's).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{playerWin, playerPos, winners, dialDiff, threshold}."
+        }
+      ]
+    },
+    "getRacerData": {
+      "desc": "Full racer table of a vehicle.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle ID."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Racer, {} if unknown."
+        }
+      ]
+    },
+    "getRulesScreenData": {
+      "desc": "Data of the Vue rules screen (delegates to rulesMenu.getRulesScreenData).",
+      "params": {
+        "facilityIdOrStripId": {
+          "type": "string",
+          "desc": "Facility or track identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data, nil if rulesMenu is absent."
+        }
+      ]
+    },
+    "getStripLaneInfo": {
+      "desc": "Lane info of the first track of the current level: lanes list (index, longName, shortName, color), timers (or DEFAULT_TIMERS) and importantTimerId.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Info or nil."
+        }
+      ]
+    },
+    "getTimers": {
+      "desc": "Timers of a racer.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle ID."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Timers, {} if unknown."
+        }
+      ]
+    },
+    "getTreeLightUIState": {
+      "desc": "Tree state for the UI, on the lane side of the playable racer: isStaging, stageLights (prestageLight, stageLight), countDownLights (amberLight1..3, greenLight, redLight), globalLights.blueLight.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "State or nil."
+        }
+      ]
+    },
+    "getWinnersData": {
+      "desc": "Ranking data (phaseHandlers.generateWinData).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Sorted list of results."
+        }
+      ]
+    },
+    "isDragRaceActive": {
+      "desc": "True if a race is started (countdown or in progress).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "isStarted."
+        }
+      ]
+    },
+    "loadDragDataForMission": {
+      "desc": "Loads the track data from a file via core.loadDragDataForMission; logs an error on failure.",
+      "params": {
+        "filepath": {
+          "type": "string",
+          "desc": "File path."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Loaded data."
+        }
+      ]
+    },
+    "loadDragStrip": {
+      "desc": "Loads a track by id: tries saveSystem.loadCompleteDragRaceData then loadDragStripData.",
+      "params": {
+        "dragStripId": {
+          "type": "string",
+          "desc": "Track identifier/path."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Track data or nil."
+        }
+      ]
+    },
+    "onDragClear": {
+      "desc": "Hook: when drag is cleared, sends nil to the guihooks dragRaceInfoChanged/dragDialDataChanged and hides the topLeft apps dragInfo and dragDialControl.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragDataSet": {
+      "desc": "Hook: track armed; pushes info and dial to the UI and shows the topLeft app dragInfo.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Track data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDragRaceListChanged": {
+      "desc": "MP hook: the race list changes; pushes dragRaceInfoChanged.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragRacePlayersUpdated": {
+      "desc": "MP hook: players updated; pushes dragRaceInfoChanged.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragRaceStarted": {
+      "desc": "MP hook: round started; empties the live times cache and pushes dragRaceInfoChanged.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragRaceStateChanged": {
+      "desc": "MP hook: the race state changes; pushes dragRaceInfoChanged.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragRacersSetup": {
+      "desc": "Hook emitted by core.startDragRaceActivity: empties the times cache and pushes info and dial to the UI.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "dragData."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDragReset": {
+      "desc": "Reset hook: empties the times cache, pushes info and dial to the UI and triggers the guihook onDragReset.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "Reset options."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMenuClosed": {
+      "desc": "Hook: a menu is closed; removes the facility's proximity tether.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onRacerPhaseTransition": {
+      "desc": "Hook emitted by phaseHandlers on a racer's phase change; refreshes the HUD info.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle."
+        },
+        "oldPhase": {
+          "type": "integer",
+          "desc": "Old phase."
+        },
+        "newPhase": {
+          "type": "integer",
+          "desc": "New phase."
+        },
+        "newPhaseName": {
+          "type": "string",
+          "desc": "Name of the new phase."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: sends to the UI (onDragRaceLiveTimesData) the new or modified timer values of each lane, local or received from the network.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "openHistoryScreen": {
+      "desc": "Opens the drag history screen (route mission.dragHistory); in career, places a 4 m spherical tether near the facility's door.",
+      "params": {
+        "facility": {
+          "type": "table",
+          "desc": "Facility (id, name, level)."
+        }
+      },
+      "returns": []
+    },
+    "openRulesScreen": {
+      "desc": "Opens the Vue screen of drag rules and settings (route mission.dragRules) for a facility; 4 m tether in career.",
+      "params": {
+        "facility": {
+          "type": "table",
+          "desc": "Facility (id, level)."
+        }
+      },
+      "returns": []
+    },
+    "openRulesScreenForStrip": {
+      "desc": "Opens the rules screen for a given track (e.g. from the MP gamemode UI).",
+      "params": {
+        "levelId": {
+          "type": "string",
+          "desc": "Level."
+        },
+        "stripId": {
+          "type": "string",
+          "desc": "Track."
+        }
+      },
+      "returns": []
+    },
+    "reset": {
+      "desc": "Resets the race. Without argument: full reset (raceState, racers, timeslip, transitionLock, treeLightStaging, hooks); otherwise passes opts to core.reset.",
+      "params": {
+        "opts": {
+          "type": "table|nil",
+          "desc": "Options of core.reset."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no drag data, otherwise true."
+        }
+      ]
+    },
+    "screenshotTimeslip": {
+      "desc": "Takes a screenshot of the slip (gameplay_drag_timeslip.screenshotTimeslip).",
+      "params": {},
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Value returned by timeslip."
+        }
+      ]
+    },
+    "sendTimeslipDataToUi": {
+      "desc": "Delegates to core.sendTimeslipDataToUi.",
+      "params": {},
+      "returns": []
+    },
+    "setLocalPlayerDial": {
+      "desc": "Sets the dial of the local playable racer then refreshes the HUD info.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Dial in seconds (>= 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        }
+      ]
+    },
+    "setRacerDial": {
+      "desc": "Delegates to core.setRacerDial.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle ID."
+        },
+        "dialValue": {
+          "type": "number",
+          "desc": "Dial (s)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        }
+      ]
+    },
+    "setRacersDial": {
+      "desc": "Delegates to core.setRacersDial.",
+      "params": {
+        "dials": {
+          "type": "table[]",
+          "desc": "List {racerId, value}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one applied."
+        }
+      ]
+    },
+    "setVehicles": {
+      "desc": "Creates several racers at once and sets isPlayable and the dial (if > 0).",
+      "params": {
+        "vehicleIds": {
+          "type": "table[]",
+          "desc": "List of {id, lane, isPlayable, dial}."
+        }
+      },
+      "returns": []
+    },
+    "setupRacer": {
+      "desc": "Delegates to core.setupRacer.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle ID."
+        },
+        "lane": {
+          "type": "integer",
+          "desc": "Lane."
+        }
+      },
+      "returns": []
+    },
+    "showDialControl": {
+      "desc": "Shows the dial setting app (dragDialControl) in the topLeft container.",
+      "params": {},
+      "returns": []
+    },
+    "startDragRace": {
+      "desc": "Starts a race (core.startDragRaceActivity(lane or 1)) after checking that a valid vehicle exists.",
+      "params": {
+        "vehicleId": {
+          "type": "integer|nil",
+          "desc": "Vehicle to check (default: player 0's vehicle)."
+        },
+        "lane": {
+          "type": "integer|nil",
+          "desc": "Lane (default 1)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no vehicle, otherwise always true (see notes)."
+        }
+      ]
+    },
+    "startDragRaceActivity": {
+      "desc": "Delegates to core.startDragRaceActivity(lane).",
+      "params": {
+        "lane": {
+          "type": "integer|nil",
+          "desc": "Lane."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if started."
+        }
+      ]
+    },
+    "stopDragRace": {
+      "desc": "Stops the race: full clear (hooks, transitionLock, localRace, extensions, data, context, ui, treeLightStaging).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always true."
+        }
+      ]
+    },
+    "unloadRace": {
+      "desc": "Same full clear as stopDragRace, with no return value.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

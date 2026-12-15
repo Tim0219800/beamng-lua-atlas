@@ -1,0 +1,69 @@
+{
+  "path": "lua/vehicle/controller/gauges/customModules/accelerationData.lua",
+  "module": "Data module for genericGauges (type \"auxiliary\"): provides the vehicle sensor's accelerations. To be referenced in displayData.customModules with the module name accelerationData.",
+  "notes": [
+    "The units are those of sensors.gx/gy/gz (not specified in this file)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the module's internal state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Does nothing (the update is done by updateGaugeData).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setupGaugeData": {
+      "desc": "Called by genericGauges with the properties requested in displayData.customModules: acceleration (x, y, z = sensors.gx/gy/gz) and accelerationSmooth (xSmooth, ySmooth, zSmooth = sensors.gx2/gy2/gz2).",
+      "params": {
+        "properties": {
+          "type": "table<string, boolean>",
+          "desc": "Set of requested properties (key = name, value = true)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGaugeData": {
+      "desc": "Called by genericGauges before each send: fills moduleData with the requested values.",
+      "params": {
+        "moduleData": {
+          "type": "table",
+          "desc": "Module data table, then sent to the HTML page."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Time elapsed since the last send (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

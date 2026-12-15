@@ -1,0 +1,834 @@
+{
+  "path": "lua/ge/extensions/editor/api/object.lua",
+  "module": "Editor API for manipulating scene objects: selection (by id, reference, type, name mask, screen rectangle), reading/writing fields (static and dynamic, copy/paste), lock/hide, align, translate/rotate/scale the selection, centroid and bounding box, Focus-Lock on a group, prefabs (create, explode, convert to v2, unpack) and SimObject mementos. `initialize` installs everything on `editor` and defines the `editor.SelectMode_*` constants; `initializeFocusLock` adds the Focus-Lock functions. The selection lives in `editor.selection.object` (list of ids). The functions in this file do NOT record undo history: see objectHistoryActions for the `...WithUndo` versions.",
+  "usage": "editor.selectObjectById(objId)\nlocal sel = editor.getObjectSelection()\neditor.setFieldValue(sel[1], \"position\", \"0 0 10\")",
+  "notes": [
+    "Constants: editor.SelectMode_New = 1, _Add = 2, _Remove = 3, _Toggle = 4.",
+    "Field values are strings (e.g. position \"x y z\", rotation \"0 0 0 0\", scale \"1 1 1\").",
+    "Emitted hooks: onEditorObjectSelectionChanged, onEditorFocusLockChanged, onEditorPrefabExploded(groups). The file header lists other hooks (onEditorObjectCreated, ...Delete, ...SelectionLocked/Unlocked/Shown/Hidden/TransformChanged, onEditorPrefabCreated) that are not emitted from this file.",
+    "`initialize` is deliberately split from `initializeFocusLock` to stay under Lua's 60-upvalue limit.",
+    "Bug: in calculateObjectsCenter and calculateBoundingBoxCenter, `table.insert(stack, childId)` uses an undefined variable (the code reads `childObjId`): subgroups are never traversed.",
+    "Probable bug: alignObjectSelectionByBounds starts looking for the reference object at index 2, so the first object is never a candidate.",
+    "debugObjectSelection is defined but not exported."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Remembers the editor, defines editor.SelectMode_* and editor.objectSelectionBBox, and installs the selection, fields, alignment, transform and prefab functions on `editor`.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "`editor` object"
+        }
+      },
+      "internal": true
+    },
+    "initializeFocusLock": {
+      "desc": "Separately installs the Focus-Lock functions (getFocusLockedGroup, isFocusLockActive, setFocusLockedGroup, clearFocusLock, isObjectInFocusLockedGroup, resolveAddGroup) to work around initialize's 60-upvalue limit.",
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to `editor` by initialize and initializeFocusLock.",
+      "functions": {
+        "matrixToTable": {
+          "desc": "Converts a MatrixF into a serializable table {c0, c1, c2, c3} (columns).",
+          "params": {
+            "mtx": {
+              "type": "MatrixF",
+              "desc": "matrix"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{c0, c1, c2, c3}"
+            }
+          ]
+        },
+        "tableToMatrix": {
+          "desc": "Rebuilds a MatrixF from a table {c0, c1, c2, c3}.",
+          "params": {
+            "tbl": {
+              "type": "table",
+              "desc": "table produced by matrixToTable"
+            }
+          },
+          "returns": [
+            {
+              "type": "MatrixF",
+              "desc": "matrix"
+            }
+          ]
+        },
+        "canManipulateObject": {
+          "desc": "True if the object exists, is neither a SimSet nor a SimGroup, and is not locked.",
+          "params": {
+            "object": {
+              "type": "userdata|nil",
+              "desc": "object"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "manipulable"
+            }
+          ]
+        },
+        "getFocusLockedGroup": {
+          "desc": "Returns the group on which Focus-Lock is active (the scene tree shows only it, only its objects are selectable in the view, new objects are created in it). Clears the lock if it points to a deleted group.",
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "locked group"
+            }
+          ]
+        },
+        "isFocusLockActive": {
+          "desc": "True if a valid Focus-Lock is active.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "active"
+            }
+          ]
+        },
+        "setFocusLockedGroup": {
+          "desc": "Enables Focus-Lock on the group with the given id and emits onEditorFocusLockChanged.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "id of the SimGroup"
+            }
+          }
+        },
+        "clearFocusLock": {
+          "desc": "Disables Focus-Lock and emits onEditorFocusLockChanged."
+        },
+        "isObjectInFocusLockedGroup": {
+          "desc": "True if no Focus-Lock is active, or if the object is the locked group or one of its descendants.",
+          "params": {
+            "object": {
+              "type": "userdata|nil",
+              "desc": "object"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "in the locked group"
+            }
+          ]
+        },
+        "resolveAddGroup": {
+          "desc": "Returns the Focus-Lock group if it exists, otherwise defaultGroup (group where new objects are added).",
+          "params": {
+            "defaultGroup": {
+              "type": "userdata|nil",
+              "desc": "default group"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "target group"
+            }
+          ]
+        },
+        "isObjectSelectable": {
+          "desc": "True if the object is in the Focus-Lock group and, for a SceneObject, if its selection is enabled.",
+          "params": {
+            "object": {
+              "type": "userdata",
+              "desc": "object"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selectable"
+            }
+          ]
+        },
+        "isObjectSelectionEmpty": {
+          "desc": "True if the object selection is empty.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "empty"
+            }
+          ]
+        },
+        "isObjectSelected": {
+          "desc": "True if the id is part of the object selection.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selected"
+            }
+          ]
+        },
+        "getSelectionCentroid": {
+          "desc": "Returns the selection center: average of the positions, or the center of the bounding box if the gizmos.general.useObjectBoxCenter preference is true (unless an object has global bounds). vec3(0,0,0) if empty.",
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "center"
+            }
+          ]
+        },
+        "computeSelectionBBox": {
+          "desc": "Recomputes editor.objectSelectionBBox and editor.objectSelectionRadius from the selection's world boxes (infinite bounds ignored, falls back to the object box), updates the centroid and, by default, the gizmo (editor.updateObjectSelectionAxisGizmo).",
+          "params": {
+            "updateGizmo": {
+              "type": "boolean|nil",
+              "desc": "false to not update the gizmo (default true)"
+            }
+          }
+        },
+        "getFieldValue": {
+          "desc": "Reads an object field as a string. Returns \"\" if the object does not exist.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "field name"
+            },
+            "arrayIndex": {
+              "type": "integer|nil",
+              "desc": "index in an array field"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "value"
+            }
+          ]
+        },
+        "setObjectSelectedBool": {
+          "desc": "Marks/unmarks each object as selected on the C++ side (setSelected) then rebuilds the shape instance data.",
+          "params": {
+            "objectIds": {
+              "type": "integer[]|nil",
+              "desc": "ids"
+            },
+            "selected": {
+              "type": "boolean|nil",
+              "desc": "selected (false if nil)"
+            }
+          }
+        },
+        "setObjectSelectedBoolSingle": {
+          "desc": "Same for a single object.",
+          "params": {
+            "objectId": {
+              "type": "integer|nil",
+              "desc": "id"
+            },
+            "selected": {
+              "type": "boolean",
+              "desc": "selected"
+            }
+          }
+        },
+        "enableEditorOnObjects": {
+          "desc": "Calls onEditorEnable or onEditorDisable on all scene objects that have these methods. Used internally when toggling editor mode; does nothing if the level is not loaded.",
+          "params": {
+            "enable": {
+              "type": "boolean",
+              "desc": "true = enable edit mode"
+            }
+          }
+        },
+        "validateObjectName": {
+          "desc": "Validates an object name (isValidObjectName); rejects an empty name when newName is true.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "name"
+            },
+            "newName": {
+              "type": "boolean|nil",
+              "desc": "true if it is a new name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "valid"
+            }
+          ]
+        },
+        "setFieldValue": {
+          "desc": "Sets a static field of an object (preApply, setField, marks editor-dirty, postApply). Does not go through the history: for undo use editor.changeObjectFieldWithUndo.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "field name"
+            },
+            "value": {
+              "type": "string",
+              "desc": "value as text"
+            },
+            "arrayIndex": {
+              "type": "integer|string|nil",
+              "desc": "array index (passed through tostring; nil becomes the string \"nil\")"
+            }
+          }
+        },
+        "setDynamicFieldValue": {
+          "desc": "Sets a dynamic field of an object (index 0 by default). For a static field use setFieldValue.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "name"
+            },
+            "value": {
+              "type": "string",
+              "desc": "value as text"
+            },
+            "arrayIndex": {
+              "type": "integer|nil",
+              "desc": "index (0)"
+            }
+          }
+        },
+        "getFieldInfo": {
+          "desc": "Returns the type and flags of a field; empty table if the object does not exist.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "field name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{type, flags}"
+            }
+          ]
+        },
+        "getFields": {
+          "desc": "Returns the object's fields intended for the editor (getFieldsForEditor), keyed by name (id, groupName, type, elementCount, fields for arrays...).",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "fields"
+            }
+          ]
+        },
+        "getDynamicFields": {
+          "desc": "Returns the list of the object's dynamic field names.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": [
+            {
+              "type": "string[]|nil",
+              "desc": "names"
+            }
+          ]
+        },
+        "copyFields": {
+          "desc": "Copies an object's field values (excluding the Transform group, name, persistentId, parentGroup), including array elements and dynamic fields.",
+          "params": {
+            "objectID": {
+              "type": "integer",
+              "desc": "object id"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{fields, dynamicFields, arrayElements}"
+            }
+          ]
+        },
+        "pasteFields": {
+          "desc": "Applies a copy of copyFields onto an object by id (via setFieldValue/setDynamicFieldValue), reloads the road templates if useTemplate == \"true\" and marks the level as modified.",
+          "params": {
+            "fields": {
+              "type": "table",
+              "desc": "result of copyFields"
+            },
+            "targetObjectID": {
+              "type": "integer",
+              "desc": "target id"
+            }
+          }
+        },
+        "pasteFieldsToObject": {
+          "desc": "Like pasteFields but on an already resolved object (calls setField directly, without preApply/postApply).",
+          "params": {
+            "fields": {
+              "type": "table",
+              "desc": "result of copyFields"
+            },
+            "targetObject": {
+              "type": "userdata",
+              "desc": "target object"
+            }
+          }
+        },
+        "deleteSelectedObjects": {
+          "desc": "Deletes (editor.deleteObject) all the selected objects and clears the selection. No history: for undo use deleteSelectedObjectsWithUndo."
+        },
+        "clearObjectSelection": {
+          "desc": "Deselects everything (on the C++ side too), sets the selection to nil, recomputes the bbox and emits onEditorObjectSelectionChanged."
+        },
+        "selectObjects": {
+          "desc": "Modifies the object selection according to the mode, updates the C++ side state, recomputes the bbox and emits onEditorObjectSelectionChanged if it changed. Does not go through the history.",
+          "params": {
+            "idArray": {
+              "type": "integer[]",
+              "desc": "object ids"
+            },
+            "selectMode": {
+              "type": "integer|nil",
+              "desc": "mode: editor.SelectMode_New (1, default), _Add (2), _Remove (3), _Toggle (4)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the selection changed"
+            }
+          ]
+        },
+        "selectObjectsByRef": {
+          "desc": "Like selectObjects but with objects rather than ids.",
+          "params": {
+            "objects": {
+              "type": "table",
+              "desc": "list of objects"
+            },
+            "selectMode": {
+              "type": "integer|nil",
+              "desc": "mode: editor.SelectMode_New (1, default), _Add (2), _Remove (3), _Toggle (4)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selection changed"
+            }
+          ]
+        },
+        "getObjectsByRectangle": {
+          "desc": "Returns the objects (or forest items if forestData is provided) whose volume intersects a screen rectangle, via a frustum derived from the camera frustum.",
+          "params": {
+            "rect": {
+              "type": "table",
+              "desc": "screen rectangle {topLeft, bottomRight}"
+            },
+            "forestData": {
+              "type": "userdata|nil",
+              "desc": "optional ForestData"
+            },
+            "objectFlags": {
+              "type": "integer|nil",
+              "desc": "type mask (default terrain, water, static shape, player, item, vehicle, light)"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "list of objects/items"
+            },
+            {
+              "type": "Frustum",
+              "desc": "frustum of the rectangle"
+            }
+          ]
+        },
+        "selectObjectsByNameMask": {
+          "desc": "Selects the objects whose name contains the Lua pattern (string.find).",
+          "params": {
+            "nameMask": {
+              "type": "string",
+              "desc": "Lua pattern"
+            },
+            "selectMode": {
+              "type": "integer|nil",
+              "desc": "mode: editor.SelectMode_New (1, default), _Add (2), _Remove (3), _Toggle (4)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selection changed"
+            }
+          ]
+        },
+        "selectObjectsByType": {
+          "desc": "Selects the objects whose `className` equals typeName.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "class name"
+            },
+            "selectMode": {
+              "type": "integer|nil",
+              "desc": "mode: editor.SelectMode_New (1, default), _Add (2), _Remove (3), _Toggle (4)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selection changed"
+            }
+          ]
+        },
+        "selectObjectById": {
+          "desc": "Selects an object by id according to the mode.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "object id"
+            },
+            "selectMode": {
+              "type": "integer|nil",
+              "desc": "mode: editor.SelectMode_New (1, default), _Add (2), _Remove (3), _Toggle (4)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "selection changed"
+            }
+          ]
+        },
+        "deselectObjectSelection": {
+          "desc": "Clears the selection (empty table, on the C++ side too) and emits onEditorObjectSelectionChanged."
+        },
+        "lockObjectSelection": {
+          "desc": "Locks the selected objects (locked = \"true\" field). The original comment (\"Select all the objects\") is wrong. Not undoable (see lockObjectSelectionWithUndo)."
+        },
+        "unlockObjectSelection": {
+          "desc": "Unlocks the selected objects (locked = \"false\")."
+        },
+        "hideObjectSelection": {
+          "desc": "Hides the selected objects (hidden = \"true\")."
+        },
+        "showObjectSelection": {
+          "desc": "Shows the selected objects (hidden = \"false\")."
+        },
+        "alignObjectSelectionByBounds": {
+          "desc": "Aligns the objects to the extreme bounding box along the axis. boundsAxis values: 0-2 (editor.AxisX/Y/Z) = alignment on the max edge of that axis; 3-5 = min edge of the axis (value - 3). Does nothing (returns true) if there are fewer than 2 objects.",
+          "params": {
+            "boundsAxis": {
+              "type": "integer",
+              "desc": "0-5 (see description)"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if boundsAxis is outside 0..5, otherwise true"
+            }
+          ]
+        },
+        "alignObjectSelectionByCenter": {
+          "desc": "Aligns all manipulable objects to the coordinate of the first selected object for the given axis.",
+          "params": {
+            "axis": {
+              "type": "integer",
+              "desc": "editor.AxisX, AxisY or AxisZ"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the axis is invalid or the first object is not found, otherwise true"
+            }
+          ]
+        },
+        "setObjectSelectionTransformFromCamera": {
+          "desc": "Places each selected manipulable object at the editor camera's transform while keeping its scale (no undo, TODO in the code)."
+        },
+        "resetObjectSelectionTransform": {
+          "desc": "Resets rotation to zero and scale to 1,1,1 for the selection."
+        },
+        "resetObjectSelectionRotation": {
+          "desc": "Resets the rotation to \"0 0 0 0\" of the selected manipulable objects."
+        },
+        "resetObjectSelectionScale": {
+          "desc": "Resets the scale to \"1 1 1\" of the selected manipulable objects."
+        },
+        "translateObjectSelection": {
+          "desc": "Translates the selected manipulable objects by a delta (via setFieldValue \"position\").",
+          "params": {
+            "deltaTranslate": {
+              "type": "vec3",
+              "desc": "position delta (meters)"
+            }
+          }
+        },
+        "rotateObjectSelection": {
+          "desc": "Applies the gizmo rotation to the selected objects from the initial state, around centerPoint (positions and orientations). Does nothing without initialTransformations.",
+          "params": {
+            "gizmoTransform": {
+              "type": "MatrixF",
+              "desc": "current gizmo transform"
+            },
+            "centerPoint": {
+              "type": "vec3",
+              "desc": "rotation center"
+            },
+            "initialTransformations": {
+              "type": "MatrixF[]",
+              "desc": "object transforms at the start of the drag"
+            },
+            "initialGizmoTransform": {
+              "type": "MatrixF",
+              "desc": "gizmo transform at the start of the drag"
+            }
+          }
+        },
+        "scaleObjectSelection": {
+          "desc": "Scales the selected objects by a delta, around centerPoint (bbox center by default), with bounds 0.01 to 1000 and excluding axes with a zero delta; positions are scaled in the gizmo's frame.",
+          "params": {
+            "deltaScale": {
+              "type": "vec3",
+              "desc": "scale delta (does nothing if zero length)"
+            },
+            "centerPoint": {
+              "type": "vec3|nil",
+              "desc": "scale center"
+            }
+          }
+        },
+        "getHighestObject": {
+          "desc": "Returns, among the given ids, the object that is shallowest in the group hierarchy.",
+          "params": {
+            "objects": {
+              "type": "integer[]",
+              "desc": "ids"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "topmost object"
+            }
+          ]
+        },
+        "calculateObjectsCenter": {
+          "desc": "Computes the center (average of positions) of the children of the given SimGroups. Non-group objects in the list are ignored; subgroups are not traversed (bug: `childId` is an undefined variable, so nothing is pushed). Divides by zero (NaN) if there are no children.",
+          "params": {
+            "objects": {
+              "type": "integer[]",
+              "desc": "group ids"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "center"
+            }
+          ]
+        },
+        "calculateBoundingBoxCenter": {
+          "desc": "Computes the center of the bounding box of the non-group children of the given SimGroups (same limits as calculateObjectsCenter for subgroups).",
+          "params": {
+            "objects": {
+              "type": "integer[]",
+              "desc": "group ids"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "box center"
+            }
+          ]
+        },
+        "createPrefabFromObjectSelection": {
+          "desc": "Creates a Prefab from the selection: groups the valid objects into a SimGroup relative to the centroid, registers the Prefab in the group of the topmost object, saves it, deletes the old groups, selects the prefab and marks the level as modified. No undo (TODO).",
+          "params": {
+            "newPrefabFilename": {
+              "type": "string",
+              "desc": "destination .prefab.json file"
+            },
+            "objName": {
+              "type": "string|nil",
+              "desc": "object name (default: file name)"
+            },
+            "loadmode": {
+              "type": "string|nil",
+              "desc": "\"auto\" or \"manual\""
+            },
+            "pathNative": {
+              "type": "boolean|nil",
+              "desc": "true if the path is native (converted to virtual)"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "the Prefab, nil if nothing valid"
+            }
+          ]
+        },
+        "explodeSelectedPrefab": {
+          "desc": "Explodes the selected prefabs into object groups (name <prefab>_unpacked), deletes the prefabs, selects the groups and emits onEditorPrefabExploded(groups).",
+          "returns": [
+            {
+              "type": "userdata[]|nil",
+              "desc": "groups created"
+            }
+          ]
+        },
+        "convertSelectedPrefabsToV2": {
+          "desc": "Converts the selected prefabs to v2 format and replaces them with instances (replaceGroupWithPrefabInstance) at the center of their box.",
+          "returns": [
+            {
+              "type": "userdata[]|nil",
+              "desc": "instances created"
+            }
+          ]
+        },
+        "unpackageSelectedPrefabInstance": {
+          "desc": "Unpackages the selected prefab instances (unpackage) into groups and deletes the instances.",
+          "returns": [
+            {
+              "type": "userdata[]|nil",
+              "desc": "groups created"
+            }
+          ]
+        },
+        "replaceGroupWithPrefabInstance": {
+          "desc": "Spawns an instance of the v2 prefab (spawn, scale 1, zero rotation) at the given position, adds it to the parent group and requests a collision rebuild.",
+          "params": {
+            "prefab": {
+              "type": "userdata|nil",
+              "desc": "v2 prefab"
+            },
+            "parentGroup": {
+              "type": "userdata|nil",
+              "desc": "parent group"
+            },
+            "instanceName": {
+              "type": "string",
+              "desc": "instance name"
+            },
+            "position": {
+              "type": "vec3",
+              "desc": "position"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "instance"
+            }
+          ]
+        },
+        "findFirstSelectedByType": {
+          "desc": "Returns the first selected object whose class name is classname.",
+          "params": {
+            "classname": {
+              "type": "string",
+              "desc": "class name"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "object"
+            }
+          ]
+        },
+        "getObjectSelection": {
+          "desc": "Returns the list of selected ids (empty table if none).",
+          "returns": [
+            {
+              "type": "integer[]",
+              "desc": "ids"
+            }
+          ]
+        },
+        "removeInvalidObjects": {
+          "desc": "Returns a copy of the list without the ids that no longer match an existing object.",
+          "params": {
+            "objectIds": {
+              "type": "integer[]",
+              "desc": "ids"
+            }
+          },
+          "returns": [
+            {
+              "type": "integer[]",
+              "desc": "valid ids"
+            }
+          ]
+        },
+        "removeInvalidSelectedObjects": {
+          "desc": "Removes from the selection the ids of objects that no longer exist."
+        },
+        "saveSimObjectMemento": {
+          "desc": "Serializes an object to JSON text (memento), \"\" if nil.",
+          "params": {
+            "obj": {
+              "type": "userdata|nil",
+              "desc": "object"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "JSON"
+            }
+          ]
+        },
+        "restoreSimObjectMemento": {
+          "desc": "Recreates an object from a memento: removes persistentId, deserializes and gives a unique name (Sim.getUniqueName) derived from the original name.",
+          "params": {
+            "jsonString": {
+              "type": "string",
+              "desc": "memento from saveSimObjectMemento"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "new object"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

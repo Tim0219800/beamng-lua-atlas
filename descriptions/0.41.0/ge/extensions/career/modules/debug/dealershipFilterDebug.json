@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/career/modules/debug/dealershipFilterDebug.lua",
+  "module": "\"General > Filter Debug\" debug tool: ImGui window where you paste a dealership filter JSON (filter with whiteList/blackList, subFilters with probability…); the JSON is decoded on every change, the filter is applied (via util/configListGenerator) and the result is shown in a table. Useful for tuning a dealership's vehicle filters.",
+  "usage": "extensions.load(\"career/modules/debug/dealershipFilterDebug\")\ncareer_modules_debug_dealershipFilterDebug.show()",
+  "notes": [
+    "show() lets you open the tool outside career: it hooks drawDebugMenu onto the onUpdate hook.",
+    "The decoding error message is stored in a global variable named 'error' (shadows the Lua function error)."
+  ],
+  "fields": {
+    "debugOrder": {
+      "type": "number",
+      "desc": "Sort order in the debug window (11)."
+    },
+    "debugName": {
+      "type": "string",
+      "desc": "'General > Filter Debug'."
+    }
+  },
+  "functions": {
+    "drawDebugMenu": {
+      "desc": "Draws the 'Filter Debug Input' window (JSON text area, status 'All Good :)' or 'Decoding Error') then the filter results.",
+      "params": {},
+      "returns": []
+    },
+    "show": {
+      "desc": "Shows the tool outside career: M.onUpdate = drawDebugMenu then extensions.hookUpdate('onUpdate').",
+      "params": {},
+      "returns": []
+    }
+  }
+}

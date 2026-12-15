@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/flashMessage.lua",
+  "module": "Flowgraph node \"Flash Message\" (category repeat_instant, duration): displays a message in the center of the screen via scenario/scenariohelper.flashUiMessage. Inputs: flow, \"message\" (any), \"duration\" (3 s), \"instant\" (hidden, clears previous ones), \"biggerText\" (hidden, true). Output: flow. Requires a UI layout that contains the messages app.",
+  "notes": [
+    "Tables are passed as is, everything else is converted with tostring.",
+    "work() returns the message on every frame where the flow is active."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "init": {
+          "desc": "Loads scenario/scenariohelper.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If 'instant', sends 'ScenarioFlashMessageClear', then displays the message and copies the input flow to the output.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

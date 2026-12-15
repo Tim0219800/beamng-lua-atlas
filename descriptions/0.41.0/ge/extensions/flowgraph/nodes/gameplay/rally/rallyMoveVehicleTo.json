@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/rallyMoveVehicleTo.lua",
+  "module": "Flowgraph node \"Rally Move Vehicle To\" (category repeat_instant, tag rally). Moves a vehicle so that the middle of its front bumper, at the level of the bottom of its spawn bounding box (OOBB), is at position pos with rotation rot. It computes the offset between the vehicle position and this front-bottom point in the vehicle frame, reapplies it in the target frame, then calls veh:setPositionRotation. Inputs: vehId, pos (vec3), rot (quat).",
+  "notes": [
+    "The final Z coordinate is pos.z + 0.25 (fixed margin), not the value computed from the offset.",
+    "If the vehicle cannot be found, a warning is logged."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "If vehId, pos and rot are provided, repositions the vehicle according to the target front-bottom position.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

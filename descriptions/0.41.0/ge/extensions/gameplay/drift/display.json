@@ -1,0 +1,281 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/display.lua",
+  "module": "Display (UI) layer of drift. Every frame, publishes on the \"drift\" UI stream the state of each tracked vehicle (permanent score, potential score, cached score, combo, remaining combo time, creep, angle, speed, performance factor, confirmed score presentation phase). Reacts to the score, crash, spinout, cascade zone, spot and tier hooks with flash messages (TopCenterAppsFlashMessage) and guihooks events, and shows/hides the drift UI apps (scoreboard, tasks, driftScores, flashMessage) depending on the gameplay_drift_general context. Loaded by general in the contexts inChallenge, inFreeroamChallenge, inFreeroamCruising and inSplitscreen.",
+  "notes": [
+    "\"drift\" stream: { context, players = { [\"<playerId>\"] = {permanentScore, potentialScore, realtimePerformanceFactor, realtimeCachedScoreFloored, realtimeCombo, realtimeRemainingComboTime, realtimeCreep, realtimeAngle, realtimeAirSpeed, scorePhase, scorePhaseProgress, confirmedScore, confirmedScoreId} } }. The players keys are strings so that the stream is always serialized as an object.",
+    "Confirmed score presentation: phase machine hold (0.9 s) -> dwindle (0.6 s) -> linger (0.5 s) -> idle; total duration 2.0 s (getScorePresentationDuration). Durations are counted in real time (dtReal).",
+    "Flash messages are ignored in the inFreeroam context and if the message is empty; default duration 1.5 s (2 s for a spot failure).",
+    "realtimeAngle is only filled if |angle| < maxAngle, vehicle oversteering, above the min drift speed, not airborne and not in walking mode.",
+    "Emitted guihooks events: ScenarioRealtimeDisplay, ClearTasklist, TopCenterAppsFlashMessage, displayDriftScoreModifier, setDriftPersistentDriftScored, setDriftRealtimeFail (single table {reason, playerId}), stuntZoneScored ({type, score}).",
+    "Contexts -> apps: inChallenge = enableDriftMissionUI (driftMission game state, tasks app); inFreeroamChallenge = scoreboard if multiplayer otherwise driftScores, plus tasks; inFreeroamCruising = driftScores; inFreeroam = hide everything.",
+    "After onExtensionUnloaded, isUnloaded is true and onUpdate no longer publishes anything: the variable is never set back to false (the module is reloaded as a new instance)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_drift_general, gameplay_drift_drift, gameplay_drift_scoring, ui_apps_genericMissionData, ui_appContainers."
+    }
+  },
+  "functions": {
+    "getDriftDebugInfo": {
+      "desc": "Returns {default=false, canBeChanged=true} for the drift debug window.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{default = false, canBeChanged = true}"
+        }
+      ]
+    },
+    "getIsScorePresentationActive": {
+      "desc": "Indicates whether the confirmed score animation is in progress for this vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the phase is not idle."
+        }
+      ]
+    },
+    "getScorePresentationDuration": {
+      "desc": "Returns the total duration of the confirmed score presentation (hold + dwindle + linger). Used by driftSpots to wait for the end of the animation.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Duration in seconds (2.0)."
+        }
+      ]
+    },
+    "reset": {
+      "desc": "Empties the creep smoothers, the score presentations, the player data pool and the gameplay_ui genericMissionData data."
+    },
+    "onUpdate": {
+      "desc": "Called every frame (except after unloading): debug window, drift stream publishing, wrong-way, out-of-bounds and remaining distance messages.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta in seconds, used for the animations."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (unused)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCompletedScored": {
+      "desc": "Hook: starts the confirmed score presentation, displays \"+points\" and notifies the UI (setDriftPersistentDriftScored).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{vehId, addedScore, combo}."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCrash": {
+      "desc": "Hook: shows the \"crashed\" failure in the UI and sets the smoother back to zero.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle concerned."
+        }
+      },
+      "internal": true
+    },
+    "onDriftSpinout": {
+      "desc": "Hook: shows the \"spinout\" failure in the UI.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle concerned."
+        }
+      },
+      "internal": true
+    },
+    "onDonutDriftScored": {
+      "desc": "Hook: flash message and stuntZoneScored event (donut type).",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "Points earned."
+        }
+      },
+      "internal": true
+    },
+    "onNearPoleScored": {
+      "desc": "Hook: flash message and stuntZoneScored event (nearPole type).",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "Points earned."
+        }
+      },
+      "internal": true
+    },
+    "onTightDriftScored": {
+      "desc": "Hook: flash message and stuntZoneScored event (tightDrift type).",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "Points earned."
+        }
+      },
+      "internal": true
+    },
+    "onHitPoleScored": {
+      "desc": "Hook: flash message and stuntZoneScored event (hitPole type).",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "Points earned."
+        }
+      },
+      "internal": true
+    },
+    "onDriftSpotCompleted": {
+      "desc": "Hook: end-of-spot flash message (new record or zone completed) with the score.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{newRecord, score, duration}."
+        }
+      },
+      "internal": true
+    },
+    "onDriftSpotFailed": {
+      "desc": "Hook: 2 s flash message with the failure reason text.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{reason = {msg = translation key}, ...}."
+        }
+      },
+      "internal": true
+    },
+    "onDriftQuickMessageDisplay": {
+      "desc": "Hook: sends a quick message to the UI (displayDriftScoreModifier).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{msg, displayTime, vehId?}."
+        }
+      },
+      "internal": true
+    },
+    "onDriftPlVehReset": {
+      "desc": "Hook: player's vehicle put back in place; resets the smoother, the score presentation and the real-time message.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle concerned."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCachedScoreReset": {
+      "desc": "Hook: the cached score was reset; clears the real-time message.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle concerned."
+        }
+      },
+      "internal": true
+    },
+    "onDriftScoreWrappedUp": {
+      "desc": "Hook: the current score is force-validated (end of spot); starts the presentation and shows the bonus points.",
+      "params": {
+        "score": {
+          "type": "number",
+          "desc": "Validated score."
+        },
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle concerned."
+        }
+      },
+      "internal": true
+    },
+    "onFreeroamDriftZoneNewHighscore": {
+      "desc": "Hook: \"new best score\" flash message.",
+      "internal": true
+    },
+    "onNewDriftTierReached": {
+      "desc": "Hook: shows the name of the new tier as a flash message.",
+      "params": {
+        "tierData": {
+          "type": "table",
+          "desc": "Tier data (name used)."
+        }
+      },
+      "internal": true
+    },
+    "onDriftContextChanged": {
+      "desc": "Hook: shows or hides the drift UI apps according to the new context.",
+      "params": {
+        "context": {
+          "type": "string",
+          "desc": "New context of gameplay_drift_general."
+        }
+      },
+      "internal": true
+    },
+    "onDriftDebugChanged": {
+      "desc": "Hook: when debug is disabled, hides the drift interface.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New debug state."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: removes the smoother and presentation of the destroyed vehicle.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Destroyed vehicle."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook: immediately applies the UI matching the already active drift context.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook: hides the UI, empties the data and publishes an empty stream.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook: saves driftDebugUILayout before Lua reload.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{driftDebugUILayout}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook: restores driftDebugUILayout.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    }
+  }
+}

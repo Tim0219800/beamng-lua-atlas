@@ -1,0 +1,4 @@
+{
+  "path": "lua/ge/client/lighting/shadowMaps/init.lua",
+  "module": "Declares the ShaderData \"BlurDepthShader\" (boxFilterV.hlsl / boxFilterP.hlsl) used to blur shadow maps, if it does not already exist. No exported function."
+}

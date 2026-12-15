@@ -1,0 +1,236 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/properties.lua",
+  "module": "\"Properties\" window (fg_properties) of the Flowgraph editor: inspector of the selected node (or the current graph). It displays a colored header with custom renaming/colors, the node's specific properties (node:drawCustomProperties), its data table, its input pins (hardcoded value, templates, visibility) and output pins (current _value), and the graph properties (name, macro tags...). Each change adds a history entry via fgEditor.addHistory.",
+  "notes": [
+    "_drawInputField handles number (float/int, input or slider depending on pin.numericSetup, min/max bounds applied), string and other types; the ImGui values are cached in item._cdata.",
+    "The local variable `previousNode` (file upvalue) is used to call showProperties/hideProperties on the previously selected node; self.previousNode (init) is not used afterwards.",
+    "Only the \"single selected node\" case displays the node properties.",
+    "The inputs are disabled (BeginDisabled) when mgr.allowEditing is false.",
+    "In _drawDataTable with keysEditable, the key rename callback calls saveCallback with v[k] already set to nil (nil value)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Window class (windowName 'fg_properties', windowDescription 'Properties').",
+      "functions": {
+        "init": {
+          "desc": "Registers the window (visible by default) and loads the header texture art/imgui_node_header.png.",
+          "internal": true
+        },
+        "_drawInputField": {
+          "desc": "Draws an edit field suited to the value type and calls saveCallback when the input is validated.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "Unique field identifier."
+            },
+            "cdata": {
+              "type": "table",
+              "desc": "Cache of ImGui values."
+            },
+            "type": {
+              "type": "string",
+              "desc": "Lua type of the value ('number', 'string', 'boolean'...)."
+            },
+            "v": {
+              "type": "any",
+              "desc": "Current value."
+            },
+            "savePath": {
+              "type": "string",
+              "desc": "Path passed to the callback."
+            },
+            "saveCallback": {
+              "type": "function",
+              "desc": "function(savePath, newValue)."
+            },
+            "enterOnly": {
+              "type": "boolean|nil",
+              "desc": "Validate only with Enter (inferred from the name)."
+            },
+            "padRight": {
+              "type": "number|nil",
+              "desc": "Right margin in pixels."
+            },
+            "pin": {
+              "type": "table|nil",
+              "desc": "Pin concerned (numericSetup)."
+            }
+          }
+        },
+        "_drawDataTable": {
+          "desc": "Draws a data table in two key/value columns (sorted keys), or a single row if the only key is 'value'.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "Identifier prefix."
+            },
+            "cdata": {
+              "type": "table",
+              "desc": "ImGui cache."
+            },
+            "v": {
+              "type": "table",
+              "desc": "Edited table."
+            },
+            "savePath": {
+              "type": "string",
+              "desc": "Base path."
+            },
+            "saveCallback": {
+              "type": "function|nil",
+              "desc": "function(savePath, newValue)."
+            },
+            "keysEditable": {
+              "type": "boolean|nil",
+              "desc": "Allow renaming the keys."
+            }
+          }
+        },
+        "customPropertyColor": {
+          "desc": "Draws an RGBA color picker for a custom property and writes it to item[customName] at the end of the edit.",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node or graph."
+            },
+            "customName": {
+              "type": "string",
+              "desc": "Name of the color field."
+            },
+            "cdata": {
+              "type": "table",
+              "desc": "ImGui array of 4 floats."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "History reason if modified."
+            }
+          ]
+        },
+        "initCustomProperties": {
+          "desc": "Prepares the name and color (customColor/color, iconColor) edit fields of an item.",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node or graph."
+            }
+          }
+        },
+        "drawItemHeader": {
+          "desc": "Draws the item's colored header with its name and the edit button (mode_edit) for the name and colors.",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node or graph."
+            }
+          }
+        },
+        "getFirstAllowedType": {
+          "desc": "Returns the first allowed type (alphabetical order) of a types table; 'number' if types is nil, 'bool' if none.",
+          "params": {
+            "types": {
+              "type": "table<string, boolean>|nil",
+              "desc": "Allowed types."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Type name."
+            }
+          ]
+        },
+        "drawCustomInPins": {
+          "desc": "Draws the editable \"Input Pins\" section for nodes with custom input pins (allowCustomInPins).",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "drawCustomOutPins": {
+          "desc": "Draws the editable output pins section (allowCustomOutPins).",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "drawHardTemplates": {
+          "desc": "Draws the \"...\" combo offering hardcoded value templates for a pin (file selection if pin.allowFiles, path relative to the project folder).",
+          "params": {
+            "pin": {
+              "type": "table",
+              "desc": "Input pin."
+            },
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "drawInPins": {
+          "desc": "Draws the \"Input Pins\" section: visibility, type icon, name, hardcoded value or link.",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "drawOutPins": {
+          "desc": "Draws the \"Output Pins\" section: visibility (can be hidden if not linked), type, name and current value (pin._value).",
+          "params": {
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "drawItemProperties": {
+          "desc": "Draws the item's data table then its input and output pins (editable or not).",
+          "params": {
+            "itemType": {
+              "type": "string",
+              "desc": "Item type (not used directly)."
+            },
+            "item": {
+              "type": "table",
+              "desc": "Node."
+            }
+          }
+        },
+        "draw": {
+          "desc": "Draws the window: highlights the links of the selected nodes, handles selection changes, displays the selected node or the graph properties.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real delta time (s), passed to node:drawCustomProperties."
+            }
+          },
+          "internal": true
+        },
+        "unselect": {
+          "desc": "Calls hideProperties on the previously displayed node and resets the edit states. Called when the window closes.",
+          "internal": true
+        },
+        "showAvailableMacroTags": {
+          "desc": "Lists the project's macro tags (mgr.macroTags) with renaming and deletion."
+        },
+        "drawGraphProperties": {
+          "desc": "Draws the properties of a graph (name, with update of the integrated node for a macro, etc.).",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Current graph."
+            }
+          }
+        }
+      }
+    }
+  }
+}

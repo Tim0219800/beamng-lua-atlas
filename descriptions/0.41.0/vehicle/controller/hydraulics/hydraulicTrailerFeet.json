@@ -1,0 +1,111 @@
+{
+  "path": "lua/vehicle/controller/hydraulics/hydraulicTrailerFeet.lua",
+  "module": "Auxiliary controller for a trailer's hydraulic landing legs (type \"auxiliary\"). It stores the cylinder position when the trailer is attached and detached (by manual adjustment) and automatically brings the legs back to the right position on coupling or uncoupling, by writing the cylinder direction into electrics (the cylinder's directionElectricsName).",
+  "notes": [
+    "jbeam keys (default): powertrainHydroName (cylinder name, required: Lua error if not found), attachedDefaultPosition (0), detachedDefaultPosition (1), startValue (0, initial value of the direction command).",
+    "Internal states: detached, attached, detachedMoveFeet, attachedMoveFeet. Manual movements (|input| > 0.05) store the current position for the current state.",
+    "The onCouplerAttached/onCouplerDetached hooks only react if the other object (obj2id) is different from this vehicle."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Finds the cylinder and initializes the positions and states.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Writes the cylinder direction (manual or automatic toward the stored position).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook called by the engine when a coupler of the vehicle attaches; starts the movement toward the \"attached\" position if the other object is another vehicle.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "This vehicle's node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Partner vehicle id."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Partner's node."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook called when a coupler detaches; starts the movement toward the \"detached\" position.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "This vehicle's node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Partner vehicle id."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Partner's node."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Breaking force (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "moveFeet": {
+      "desc": "Manual command of the legs: -1 to 1 (the direction is written into electrics). Interrupts an ongoing automatic movement.",
+      "params": {
+        "input": {
+          "type": "number",
+          "desc": "Direction input -1..1."
+        }
+      },
+      "returns": []
+    },
+    "getState": {
+      "desc": "Returns the state (stored positions, manual input, coupling state).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table (reused)."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the state returned by getState.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": []
+    }
+  }
+}

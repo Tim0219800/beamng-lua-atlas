@@ -1,0 +1,4 @@
+{
+  "path": "lua/common/libs/luamqtt/mqtt/bitwrap.lua",
+  "module": "Wrapper around the bit module: directly returns require('bit') (BitOp) under Lua 5.1 or LuaJIT, require('bit32') under Lua 5.2, otherwise the bit53 module. Under BeamNG (LuaJIT), it is the 'bit' library. Used by protocol.lua for band, bor, lshift, rshift. No functions of its own."
+}

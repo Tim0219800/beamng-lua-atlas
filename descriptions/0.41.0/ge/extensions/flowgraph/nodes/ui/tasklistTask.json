@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/tasklistTask.lua",
+  "module": "Flowgraph node \"Tasklist Task\" (category once_instant, duration): displays a task in the Tasklist app ('SetTasklistTask' hook, type 'goal'). Inputs: \"label\", \"sub\", \"identifier\", \"done\", \"fail\", \"clear\" (true by default), \"active\", \"attention\" (blinks). Output: propagated flow.",
+  "notes": [
+    "The app does not accept a label that starts with a digit (todo from the code).",
+    "By default 'clear' is true."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "workOnce": {
+          "desc": "Sends the task to the UI and propagates the flow.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

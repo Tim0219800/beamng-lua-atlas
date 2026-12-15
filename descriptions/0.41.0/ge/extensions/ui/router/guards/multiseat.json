@@ -1,0 +1,10 @@
+{
+  "path": "lua/ge/extensions/ui/router/guards/multiseat.lua",
+  "module": "Exit guard \"confirmMultiseatSettingsExit\": when leaving the multi-seat settings screen, delegates the confirmation to ui_multiseat_multiseatSettings.confirmExit(route, params, context). Moves between pause.multiseatSettings and pause.multiseatSettings.vehicleSelector stay in the flow and are allowed; if ui_multiseat_multiseatSettings is not loaded, the exit is allowed.",
+  "fields": {
+    "guards": {
+      "type": "table<string, function>",
+      "desc": "Table of exposed guards: {confirmMultiseatSettingsExit = function(route, params, context)}."
+    }
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "path": "lua/ge/extensions/core/levels.lua",
+  "module": "GE extension `core_levels`: catalog of levels (folders in /levels/), reading of their info.json, and launching a level (startLevel). A modder uses it to list the available maps (including those from mods), find a map's title or preview, or load a map by script. The list is computed once (slow disk read) then cached; the cache is invalidated when a file under /levels/ changes.",
+  "usage": "local lvl = core_levels.getLevelByName('west_coast_usa')\nif lvl then log('I','', lvl.title .. ' ' .. tostring(lvl.supportsTraffic)) end\n-- load a map (the folder or the .level.json file)\ncore_levels.startLevel('/levels/gridmap_v2/')",
+  "notes": [
+    "getList() walks /levels/: the list entries are the info.json tables enriched (levelName, dir, misFilePath, fullfilename, modID, modName, modTitle, official, previews, spawnPoints, minimap, multiseat.maxPlayers, supportsTraffic, supportsTimeOfDay). The info.json keys not listed are kept as is.",
+    "A level without an entry point (main/ folder, old main file, or a .mis) is ignored with an error in the log. If a level exists as .level.json and as .mis, only the json version is kept.",
+    "The /levels/mod_info folder is ignored. The obsolete `hidden` flag of info.json is converted to `isAuxiliary` with a warning.",
+    "The preview paths (`previews`, `spawnPoints[].previews`, `minimap[].file`) are prefixed with the level folder. Levels without `previews` have their `title` overwritten by the folder name (levelName), even if info.json had a title.",
+    "Probable bug in getList: the call `imageExistsDefault(l.dirEntry..'.png', imageExistsDefault(l.dirEntry..'_preview.png'))` nests the 2nd call as the default value of the first instead of passing it two distinct arguments (inferred from code).",
+    "getLevelPreview writes a `print` line on every uncached call, which pollutes the log.",
+    "The title, preview and time-of-day options caches are keyed by lowercase level name; the lookup by name is case-insensitive.",
+    "startLevel does nothing if a 'levels' loading is already in progress. If a level is already loaded (scenetree.MissionCleanup exists), it disconnects first, then loads. The spawnVehicle parameter is stored in a local variable and consumed by maybeSpawnDefaultVehicle.",
+    "onGetRawPoiListForLevel does not check that levelInfo is non-nil: an unknown level would cause an error (levelInfo.spawnPoints)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before this one: { \"freeroam_levelStats\" }."
+    },
+    "levelsDir": {
+      "type": "string",
+      "desc": "Always '/levels/', kept for compatibility with old scripts."
+    }
+  },
+  "functions": {
+    "getList": {
+      "desc": "Returns the array of all valid levels, sorted by name case-insensitively. Built on the first call (slow, disk access) then cached. Returns {} if /levels/ does not exist.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of level infos (enriched info.json, see notes)."
+        }
+      ],
+      "internal": false
+    },
+    "isListLoaded": {
+      "desc": "Indicates whether the levels list cache is already built.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if getList has already been computed and not invalidated since."
+        }
+      ],
+      "internal": false
+    },
+    "getListWithStats": {
+      "desc": "Returns the levels list with the UI statistics provided by freeroam_levelStats.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ levels = getList(), uiStats = freeroam_levelStats.getUiStats() }"
+        }
+      ],
+      "internal": false
+    },
+    "getLevelNames": {
+      "desc": "Returns only the names (levelName) of the levels, in getList order.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Level folder names."
+        }
+      ],
+      "internal": false
+    },
+    "getSimpleList": {
+      "desc": "Alias of getLevelNames, kept for compatibility.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Level folder names."
+        }
+      ],
+      "internal": false
+    },
+    "getLevelPaths": {
+      "desc": "Returns the level folders, each ending with '/'.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Paths like '/levels/gridmap_v2/'."
+        }
+      ],
+      "internal": false
+    },
+    "getLevelByName": {
+      "desc": "Looks up a level by its folder name, case-insensitively.",
+      "params": {
+        "levelName": {
+          "type": "string",
+          "desc": "Level name (e.g. 'west_coast_usa')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The getList entry, or nil if not found."
+        }
+      ],
+      "internal": false
+    },
+    "getLevelTitle": {
+      "desc": "Returns the level's displayable title (title field, otherwise levelName). Result cached.",
+      "params": {
+        "levelName": {
+          "type": "string|nil",
+          "desc": "Level name; nil returns nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Title, or nil if the level is unknown."
+        }
+      ],
+      "internal": false
+    },
+    "getLevelPreview": {
+      "desc": "Returns the first preview image path of the level. Result cached; writes a line to the log on every computation.",
+      "params": {
+        "levelName": {
+          "type": "string|nil",
+          "desc": "Level name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Image path, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getTimeOfDayOptions": {
+      "desc": "Returns the time-of-day choices offered for the level (taken from core_environment.getDefaultTimeOfDayOptions), only if the level has supportsTimeOfDay. Sorted: values > 0.5 first (ascending), then values <= 0.5 (ascending).",
+      "params": {
+        "levelName": {
+          "type": "string|nil",
+          "desc": "Level name; nil returns {}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Elements { key, value, label }. Empty if unsupported or level unknown."
+        }
+      ],
+      "internal": false
+    },
+    "requestData": {
+      "desc": "Alias of notifyUI: sends to the interface the list with statistics via guihooks.trigger('onLevelsChanged', levels, uiStats).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getLevelName": {
+      "desc": "Extracts the level name from a path of the form '/levels/<name>/...'.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Virtual path containing levels/<name>/."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Level name, or nil if the pattern does not match."
+        }
+      ],
+      "internal": false
+    },
+    "expandMissionFileName": {
+      "desc": "Resolves a level file name: returns as is an existing folder, otherwise the expanded file if it exists, otherwise tries the .level.json and .mis variants.",
+      "params": {
+        "missionFileName": {
+          "type": "string",
+          "desc": "Level path (folder, .mis, .level.json or without extension)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Existing path found, or nil (no explicit return)."
+        }
+      ],
+      "internal": false
+    },
+    "startLevel": {
+      "desc": "Loads a level with the 'levels' loading screen. Disconnects first if a level is already loaded. Ignored if a loading is already in progress.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level folder or main.level.json file (converted to a folder if the file does not exist)."
+        },
+        "delayedStart": {
+          "type": "boolean|nil",
+          "desc": "If true, first ends the active game mode (endActiveGameMode) then loads."
+        },
+        "customLoadingFunction": {
+          "type": "function|nil",
+          "desc": "Passed to server.createGame to replace the standard loading (inferred from code)."
+        },
+        "spawnVehicle": {
+          "type": "table|false|nil",
+          "desc": "Vehicle to spawn on load: { model, options }; false = none; nil = default vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the disconnection or loading; false if the path is invalid; nil otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "maybeSpawnDefaultVehicle": {
+      "desc": "Spawns the player vehicle ('thePlayer') chosen via startLevel (or the default vehicle) at the 'player' spawn point, adds it to MissionCleanup and MissionGroup and marks it canSave = false. Called by the level loading flow.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onFilesChanged": {
+      "desc": "Hook called when files change. If a path starts with '/levels/', clears all caches and sends the list back to the interface (onLevelsChanged).",
+      "params": {
+        "files": {
+          "type": "table[]",
+          "desc": "Elements with a filename field."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientPostStartMission": {
+      "desc": "Hook called after a level starts on the client side: regenerates all DecalRoads in the scene.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "Hook to collect a level's points of interest: adds to `elements` a POI of type spawnPoint (big map marker, fast travel) for each spawnPoint that has an objectname found in the scene. In career mode, only discovered points are added.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level name."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list to complete (modified in place)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

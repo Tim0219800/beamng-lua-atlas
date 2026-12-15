@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/idByName.lua",
+  "module": "Flowgraph node \"ID by Name\" (simple category). Finds the id of the first scene object with a given name (scenetree.findObject). Input: name (string, hidden; otherwise the name is in self.data.name). Outputs: objID (number) and exist (bool, hidden). The found id is remembered until the start/end of a mission or the start of the graph.",
+  "notes": [
+    "Once the id is found, it is kept even if the pin's name later changes and the object is no longer found."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Empty name and objID nil.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Uses the name pin if it is connected, looks up the object and writes objID and exist.",
+          "internal": false
+        },
+        "onClientEndMission": {
+          "desc": "End-of-mission hook: forgets the remembered id.",
+          "internal": true
+        },
+        "onClientStartMission": {
+          "desc": "Start-of-mission hook: forgets the remembered id.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Forgets the remembered id when the graph starts.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the current name and id in the middle of the node.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imText.lua",
+  "module": "Flowgraph node \"im Text\" (category repeat_instant, tag imgui): displays text with automatic word wrap in the current imgui window. Input \"text\" (any, converted with tostring).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Effectively empty (no outputs).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Displays the text (TextWrapped).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

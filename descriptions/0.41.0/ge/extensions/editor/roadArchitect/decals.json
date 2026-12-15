@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/decals.lua",
+  "module": "Road Architect decal management. For a given road, creates a \"decal set\": invisible DecalRoads (road_invisible material) per section of road_lane type lanes, used for the navigation graph, plus the visual layers (road, centerline, edges, lane dividers, start/end junction lines) placed as DecalRoads or decal instances via the editor. It keeps the asphalt sections, decals and templates in memory by road name, and can remove everything from the scene.",
+  "notes": [
+    "Editor module: uses the global editor object (editor.addRoadNode, editor.addDecalInstanceWithTan, editor.deleteDecalInstance) and createObject('DecalRoad'), so it is only usable with the world editor loaded.",
+    "DecalRoad nodes are raised by 4.2 m in z (raised) and nodes less than 1 m from the previous one are skipped.",
+    "For sections with positive lanes only, the node order is reversed.",
+    "removeTemplates must be called after all decal instances have been removed (tryRemoveAll respects this order)."
+  ],
+  "functions": {
+    "createDecal": {
+      "desc": "Creates the decal set of a road: computes the road_lane sections, creates a DecalRoad for each (if road.isDrivable) with left/right lanes, one-way and drivability 1, then the visual layers enabled by the user. The created objects are added to the given folder.",
+      "params": {
+        "road": {
+          "type": "table",
+          "desc": "Road Architect road (name, profile, renderData, isDrivable, isOverObject...)."
+        },
+        "folder": {
+          "type": "any",
+          "desc": "Folder object (SimGroup) in the scene receiving the created DecalRoads (inferred from code: calls folder:addObject)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "tryRemove": {
+      "desc": "Tries to remove the decal set with this name from the scene: deletes the main DecalRoads, the DecalRoad layers and the decal instances, then empties the associated tables. No effect if the name is unknown.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Name of the road whose decals are removed."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeTemplates": {
+      "desc": "Deletes all decal templates (the instances must already have been deleted) and empties the template tables.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "tryRemoveAll": {
+      "desc": "Removes all known decal sets from the scene (asphalt, then decals), empties the tables, then deletes the templates.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

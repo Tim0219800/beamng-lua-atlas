@@ -1,0 +1,101 @@
+{
+  "path": "lua/ge/extensions/ui/gridSelectorUtils/buttonModule.lua",
+  "module": "Small grid selector utility: manages a registry of action buttons. Each button gets an incremental numeric identifier and a callback; the UI sends the identifier back to trigger the action. `create()` returns an independent instance.",
+  "usage": "local bm = ui_gridSelectorUtils_buttonModule.create()\nlocal meta = bm.addButton(function(extra) return 'ok' end, {label = 'Go'})\nbm.executeButton(meta.buttonId)",
+  "notes": [
+    "addButton writes `buttonId` into the provided meta table (or a created one) and returns it.",
+    "executeButton logs an error if the identifier is unknown and returns nil."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Creates a button management instance with its own counter and its own table.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Instance with getFreeButtonId, clearButtonFunctions, addButton, executeButton, getButtonInfo, getAllButtonInfos."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "instance": {
+      "desc": "Object returned by create().",
+      "functions": {
+        "getFreeButtonId": {
+          "desc": "Increments the counter and returns a new identifier.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "New identifier."
+            }
+          ]
+        },
+        "clearButtonFunctions": {
+          "desc": "Empties the button table (the counter is not reset)."
+        },
+        "addButton": {
+          "desc": "Registers a callback and returns its meta enriched with `buttonId`.",
+          "params": {
+            "callback": {
+              "type": "function",
+              "desc": "Called with additionalData on execution."
+            },
+            "meta": {
+              "type": "table|nil",
+              "desc": "Button metadata (label, etc.)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "meta with buttonId."
+            }
+          ]
+        },
+        "executeButton": {
+          "desc": "Executes the button's callback and returns its result.",
+          "params": {
+            "buttonId": {
+              "type": "integer",
+              "desc": "Button identifier."
+            },
+            "additionalData": {
+              "type": "any",
+              "desc": "Passed to the callback."
+            }
+          },
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Value returned by the callback, nil if the button is unknown."
+            }
+          ]
+        },
+        "getButtonInfo": {
+          "desc": "Returns { callback, meta } of a button.",
+          "params": {
+            "buttonId": {
+              "type": "integer",
+              "desc": "Button identifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Button info."
+            }
+          ]
+        },
+        "getAllButtonInfos": {
+          "desc": "Returns the full button table keyed by identifier.",
+          "returns": [
+            {
+              "type": "table<integer, table>",
+              "desc": "All buttons."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

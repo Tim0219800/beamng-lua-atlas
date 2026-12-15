@@ -1,0 +1,1108 @@
+{
+  "path": "lua/ge/extensions/util/trackBuilder/splineTrack.lua",
+  "module": "Core of the Track Builder (procedural track editor). The module keeps two levels of data per sub-track: subPieces (abstract description: list of pieces with their bank, height, width, checkpoint, walls, ceiling, materials, obstacles markers) and subTracks (concrete segments with points, mesh, markerInfo). It converts pieces into segments (toSegments), computes Bézier, arc or custom points, measures the track, interpolates the markers, generates the ProceduralMesh objects via segmentToProceduralMesh, places markers and obstacles, handles multi-track intersections, scenario checkpoints, saving and loading in JSON (trackEditor/ folder) and vehicle positioning. It is driven by the Track Builder UI app and by quickraceSetup.",
+  "usage": "extensions.load('util_trackBuilder_splineTrack')\nlocal st = util_trackBuilder_splineTrack\nst.addCurve(4, 0, 1)\nst.addForward(6)\nst.makeTrack(true)\nst.save('monTrack')",
+  "notes": [
+    "Scale: gridScale = 4 m per grid unit in x and y, heightScale = 1 for z. Piece positions are in grid units; segment points are in meters. The angles of setTrackPosition are in degrees, those of pieces in radians.",
+    "Module load: the last line runs M.initTrack(), which creates an initial track ('init' piece + addForward(3)) and positions it in front of the free camera, above the vehicle, or at (0, 0, 15). In the glow_city level it is placed at (50, -50, 250).",
+    "Quality: quality 1 = high, 4 = low (1 point out of 4). After makeTrack(false), the segments are first in low quality then improved one by one by onUpdate (0.25 s timer + 0.1 s per segment); makeTrack(true) generates everything in high quality and reloads the collision.",
+    "Track files are read and written in 'trackEditor/<name>.json' (Documents/BeamNG); the format has the field version = '1.1'.",
+    "Probable bug: load() reads mesher.settings.LUTDetail, but segmentToProceduralMesh exports settings = nil; indexing nil causes an error as soon as a track is actually loaded.",
+    "Bug: in load(), the final 'Could not find file…' branch concatenates the variable filename, which does not exist at that point (nil), and raises an error when the file is not found (a table name is not affected).",
+    "Bug: getLastPieceWithMarker uses #track but 'track' is not defined; without the lastIndex argument the function fails.",
+    "Bug: positionVehicle tests an undefined variable 'closed' (nil, the real variable is trackClosed): in reverse mode, the vehicle is always placed at the last segment.",
+    "Bug: focusMarkerOn moves the camera only if M.camActivated is true; this field is never defined here (the local variable camActivated is not exported), so it is nil unless the app writes it.",
+    "Several exported fields are nil because their functions do not exist in this file: applyStack, clearStack, getStackCount, stack, stackToCursor (stack code commented out), saveHistory, setAllPiecesToAsphalt, interpolateSegment, interpolateField, getHdgVector, initialTrackPiece, forward, curve, offsetCurve, spiral, fresnelSC, loop, emptyOffset. M.deepcopy is also nil (function commented out).",
+    "convertToSpline assigns markerInfo.basePosition twice: the value from the last point is overwritten by segment.position * vectorScale.",
+    "UI message: guihooks.trigger('Message', {ttl, msg, category, icon}) on save, load and rename.",
+    "scenario: addCheckPointPositions and positionVehicle rely on scenario_scenarios.getScenario() (lapConfig, nodes, startingTransforms['scenario_player0'])."
+  ],
+  "fields": {
+    "camDistance": {
+      "type": "number",
+      "desc": "Distance from the camera to the selected segment during focusMarkerOn (80 by default)."
+    },
+    "materialUtil": {
+      "type": "table",
+      "desc": "Reference to the util_trackBuilder_materialUtil module (management of materials A to H)."
+    },
+    "deepcopy": {
+      "type": "nil",
+      "desc": "Always nil: the function is in a commented-out block."
+    },
+    "applyStack": {
+      "type": "nil",
+      "desc": "Always nil (stack code commented out)."
+    },
+    "clearStack": {
+      "type": "nil",
+      "desc": "Always nil (stack code commented out)."
+    },
+    "getStackCount": {
+      "type": "nil",
+      "desc": "Always nil (stack code commented out)."
+    },
+    "stack": {
+      "type": "nil",
+      "desc": "Always nil (stack code commented out)."
+    },
+    "stackToCursor": {
+      "type": "nil",
+      "desc": "Always nil (stack code commented out)."
+    },
+    "saveHistory": {
+      "type": "nil",
+      "desc": "Always nil (history commented out)."
+    },
+    "setAllPiecesToAsphalt": {
+      "type": "nil",
+      "desc": "Always nil: function not defined."
+    },
+    "interpolateSegment": {
+      "type": "nil",
+      "desc": "Always nil: function not defined."
+    },
+    "interpolateField": {
+      "type": "nil",
+      "desc": "Always nil: function not defined."
+    },
+    "getHdgVector": {
+      "type": "nil",
+      "desc": "Always nil: function not defined here (exists in pieces)."
+    },
+    "initialTrackPiece": {
+      "type": "nil",
+      "desc": "Always nil: function not defined here (exists in pieces)."
+    },
+    "forward": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    },
+    "curve": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    },
+    "offsetCurve": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    },
+    "spiral": {
+      "type": "nil",
+      "desc": "Always nil."
+    },
+    "fresnelSC": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    },
+    "loop": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    },
+    "emptyOffset": {
+      "type": "nil",
+      "desc": "Always nil (exists in pieces)."
+    }
+  },
+  "functions": {
+    "createNewSubTrack": {
+      "desc": "Adds a new sub-track at the given position and heading (position divided by gridScale), makes it current and returns its index.",
+      "params": {
+        "position": {
+          "type": "vec3",
+          "desc": "World position in meters."
+        },
+        "hdg": {
+          "type": "number",
+          "desc": "Heading in degrees."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index of the new sub-track."
+        }
+      ],
+      "internal": false
+    },
+    "switchSubTrack": {
+      "desc": "Changes the current sub-track; initializes it if it does not exist.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Sub-track index."
+        }
+      },
+      "internal": false
+    },
+    "removeSubTrack": {
+      "desc": "Deletes a sub-track (meshes included), shifts the following ones and renames their meshes. Does nothing if there is only one sub-track.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Sub-track index."
+        }
+      },
+      "internal": false
+    },
+    "mergeMultiTrack": {
+      "desc": "Creates an intersection (junction of several segment ends) with multiTrackMerger and stores it; the default materials come from the first segment. The intersection name is 'procMerger-…'.",
+      "params": {
+        "segments": {
+          "type": "table[]",
+          "desc": "List of {segment, reverse, index, sub}."
+        },
+        "centerMat": {
+          "type": "string|nil",
+          "desc": "Center material."
+        },
+        "borderMat": {
+          "type": "string|nil",
+          "desc": "Border material."
+        },
+        "borderMesh": {
+          "type": "string|nil",
+          "desc": "Border profile."
+        }
+      },
+      "internal": false
+    },
+    "removeIntersection": {
+      "desc": "Deletes an intersection (scene object included) by its name. Crashes if the name does not exist.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Intersection name."
+        }
+      },
+      "internal": false
+    },
+    "setIntersectionMaterial": {
+      "desc": "Changes the materials of an intersection.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Intersection name."
+        },
+        "center": {
+          "type": "string|nil",
+          "desc": "Center material."
+        },
+        "border": {
+          "type": "string|nil",
+          "desc": "Border material."
+        }
+      },
+      "internal": false
+    },
+    "setIntersectionMesh": {
+      "desc": "Changes the border profile of an intersection by recreating it.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Intersection name."
+        },
+        "mesh": {
+          "type": "string",
+          "desc": "Profile name (see basicBorders)."
+        }
+      },
+      "internal": false
+    },
+    "getIntersection": {
+      "desc": "Returns an intersection's table by its name.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Intersection name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{segments, centerMat, borderMat, borderMesh, name, obj}."
+        }
+      ],
+      "internal": false
+    },
+    "addCheckPointPositions": {
+      "desc": "Creates checkpoints (BeamNGWaypoint 'gym_<n>') evenly distributed along the track (about one every 300 m, at least 3) or at the segments marked hasCheckPoint, and registers them in scenario.lapConfig and scenario.nodes. Resets lapConfig and nodes of the current scenario.",
+      "params": {
+        "reverse": {
+          "type": "boolean|nil",
+          "desc": "Travel in the reverse direction."
+        }
+      },
+      "internal": false
+    },
+    "getAllCheckpoints": {
+      "desc": "Lists the segments carrying a fixed checkpoint.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Items {segmentIndex, checkpointSize, checkpointPosition}."
+        }
+      ],
+      "internal": false
+    },
+    "positionVehicle": {
+      "desc": "Places the player's vehicle ('thePlayer' outside a scenario) 3 m behind the start of a segment (0.25 m above) and reloads the collision if ignoreCollision is false. Updates scenario.startingTransforms['scenario_player0'].",
+      "params": {
+        "reverse": {
+          "type": "boolean|nil",
+          "desc": "Start at the other end, in the reverse direction."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Index of the start segment (1 by default)."
+        }
+      },
+      "internal": false
+    },
+    "positionTrackBeforeCamera": {
+      "desc": "Places the track origin 15 m in front of the camera. Returns false if the camera is not free.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "rotateTrackToCamera": {
+      "desc": "Orients the track in the direction of the free camera. Returns false if the camera is not free.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "positionTrackAboveVehicle": {
+      "desc": "Places the track origin 15 m above the player vehicle. Returns false if there is no vehicle.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "rotateTrackToTrackVehicle": {
+      "desc": "Orients the track according to the player vehicle's direction. Returns false without a vehicle.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "setTrackPosition": {
+      "desc": "Sets the position of the sub-track origin (x and y in grid units, z in meters) and, if hdg is given, its heading in degrees; recomputes the unit vectors and invalidates all pieces.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x in grid units."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y in grid units."
+        },
+        "z": {
+          "type": "number",
+          "desc": "Altitude in meters."
+        },
+        "hdg": {
+          "type": "number|nil",
+          "desc": "Heading in degrees."
+        },
+        "sub": {
+          "type": "integer|nil",
+          "desc": "Sub-track (current by default)."
+        }
+      },
+      "internal": false
+    },
+    "setDefaultLaps": {
+      "desc": "Sets the default number of laps saved with the track.",
+      "params": {
+        "laps": {
+          "type": "integer",
+          "desc": "Number of laps."
+        }
+      },
+      "internal": false
+    },
+    "setReversible": {
+      "desc": "Indicates whether the track can be driven in the reverse direction (saved with the track).",
+      "params": {
+        "rev": {
+          "type": "boolean",
+          "desc": "Reversible track."
+        }
+      },
+      "internal": false
+    },
+    "getTrackPosition": {
+      "desc": "Returns the position and heading of the current sub-track.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{x, y, z, hdg, unitX, unitY}."
+        }
+      ],
+      "internal": false
+    },
+    "getLastPieceWithMarker": {
+      "desc": "Returns the last segment (starting from lastIndex going backward) that has the given marker. See notes: crashes without lastIndex.",
+      "params": {
+        "markerName": {
+          "type": "string",
+          "desc": "Marker name."
+        },
+        "lastIndex": {
+          "type": "integer",
+          "desc": "Starting index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Segment found."
+        }
+      ],
+      "internal": false
+    },
+    "getPieceInfo": {
+      "desc": "With index: returns the abstract piece. Without index: returns the editor's global state (pieces, quality, markers shown, position, selection, closed track, laps, reversible, sub-track index).",
+      "params": {
+        "index": {
+          "type": "integer|nil",
+          "desc": "Piece index."
+        },
+        "sub": {
+          "type": "integer|nil",
+          "desc": "Sub-track (current by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece or global state."
+        }
+      ],
+      "internal": false
+    },
+    "getSegmentInfo": {
+      "desc": "Returns the concrete segment (points, mesh, markerInfo) at the given index.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "sub": {
+          "type": "integer|nil",
+          "desc": "Sub-track."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Segment."
+        }
+      ],
+      "internal": false
+    },
+    "getSelectedTrackInfo": {
+      "desc": "Returns the currently selected segment.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Selected segment."
+        }
+      ],
+      "internal": false
+    },
+    "setHighQuality": {
+      "desc": "Enables or disables high quality; marks all segments whose quality differs for regeneration (quality 1 or 4).",
+      "params": {
+        "hq": {
+          "type": "boolean",
+          "desc": "High quality."
+        }
+      },
+      "internal": false
+    },
+    "setAllPiecesHighQuality": {
+      "desc": "Immediately regenerates in quality 1 all the segments of the current sub-track that were not.",
+      "params": {},
+      "internal": false
+    },
+    "focusCameraOn": {
+      "desc": "Smoothly moves (0.3 s, via cameraTransition) the free camera to look at segment index at the given distance.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "distance": {
+          "type": "number|nil",
+          "desc": "Distance (camDistance by default)."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Redoes the transition even if the segment is the same as last time."
+        }
+      },
+      "internal": false
+    },
+    "unselectAll": {
+      "desc": "Deselects all segments of all sub-tracks and marks their materials for refresh.",
+      "params": {},
+      "internal": false
+    },
+    "focusMarkerOn": {
+      "desc": "Places the track marker on segment index, selects it (material 'track_editor_grid') and, if M.camActivated is true, recenters the camera. Shows the markers if they are hidden.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "dontRefresMaterial": {
+          "type": "boolean|nil",
+          "desc": "Does not change the selection materials."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Force the camera to recenter."
+        }
+      },
+      "internal": false
+    },
+    "showMarkers": {
+      "desc": "Shows (creation + placement) or hides all edit markers and the track marker.",
+      "params": {
+        "show": {
+          "type": "boolean",
+          "desc": "Show the markers."
+        }
+      },
+      "internal": false
+    },
+    "createMarkers": {
+      "desc": "Creates the track marker ('track_marker') if it does not exist and places all edit markers (markers.transformMarkers for each type).",
+      "params": {},
+      "internal": false
+    },
+    "markerChange": {
+      "desc": "Modifies a marker (bank, height, width, checkpoint, walls, ceiling, obstacles…) of a piece and invalidates it; value nil deletes it. Forbids the checkpoint on the first piece. On a closed track, also applies the change to the first piece.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Marker type."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Piece index (last by default)."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Marker value (table {value, interpolation} for bank/height/width)."
+        }
+      },
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame. If high quality and markers are active, counts down (fixed step of 0.01) the timer of the low-quality segments and regenerates them one by one in quality 1.",
+      "params": {},
+      "internal": true
+    },
+    "refreshAllMaterials": {
+      "desc": "Applies the pending material changes (materialChanged) to all segments.",
+      "params": {},
+      "internal": false
+    },
+    "makeTrack": {
+      "desc": "Generates the track meshes: toSegments, convertToSpline, measureTrack, caps, marker interpolation, final rotation of the points, regeneration of the meshes to refresh, markers, obstacles. Reloads the collision if instantHighQuality is true and ignoreCollision false.",
+      "params": {
+        "instantHighQuality": {
+          "type": "boolean|nil",
+          "desc": "Generate immediately in quality 1."
+        },
+        "ignoreCollision": {
+          "type": "boolean|nil",
+          "desc": "Do not reload the collision (parameter, shadows the module variable)."
+        }
+      },
+      "internal": false
+    },
+    "setMaterial": {
+      "desc": "Changes the material of a field (centerMesh, leftMesh, rightMesh, leftWall, rightWall, ceilingMesh) of a segment; with fill, extends the change to the neighboring segments that had the same material.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "sub": {
+          "type": "integer|nil",
+          "desc": "Sub-track."
+        },
+        "field": {
+          "type": "string",
+          "desc": "Material field name."
+        },
+        "material": {
+          "type": "string",
+          "desc": "Material name."
+        },
+        "fill": {
+          "type": "boolean|nil",
+          "desc": "Extend to the neighbors."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something changed."
+        }
+      ],
+      "internal": false
+    },
+    "setMesh": {
+      "desc": "Changes the profile (centerMesh, leftMesh, rightMesh) of a segment; with fill, extends it to identical neighboring segments.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Segment index."
+        },
+        "field": {
+          "type": "string",
+          "desc": "Profile field."
+        },
+        "mesh": {
+          "type": "string",
+          "desc": "Profile name."
+        },
+        "fill": {
+          "type": "boolean|nil",
+          "desc": "Extend to the neighbors."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something changed."
+        }
+      ],
+      "internal": false
+    },
+    "setSegmentMaterial": {
+      "desc": "Applies to each sub-mesh of the segment its material (or 'track_editor_grid' if selected).",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Segment with points, mesh and submeshIndexes."
+        }
+      },
+      "internal": false
+    },
+    "snapToGrid": {
+      "desc": "Snaps a point to the track's triangular grid (steps of sqrt(3)/2 and 0.5), keeping z.",
+      "params": {
+        "point": {
+          "type": "vec3",
+          "desc": "Point to snap."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Snapped point."
+        }
+      ],
+      "internal": false
+    },
+    "addClosingPiece": {
+      "desc": "Closes the track: adds an absolute freeBezier piece toward the start point and copies bank, width and height from the first piece. Does nothing if the track is already closed.",
+      "params": {},
+      "internal": false
+    },
+    "convertToSpline": {
+      "desc": "For each invalid segment, computes rotation and points (Bézier, arc or custom), marks the first and last points as always present, sets markerInfo.basePosition; then determines whether the track is closed (start and end less than 0.1 unit apart).",
+      "params": {},
+      "internal": false
+    },
+    "getArcPoints": {
+      "desc": "Computes the points of a circular arc (polyMult * pointsMultiplier points, 300 at most).",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Segment of type 'arc' (position, hdg, direction, angle, radius)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Points {position, rot, quality}."
+        }
+      ],
+      "internal": false
+    },
+    "getBezierPoints": {
+      "desc": "Computes the points of a cubic Bézier curve between origin and position (grid scale applied) with the segment's control points.",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Segment of type 'bezier'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Points {position, rot, quality, …}."
+        }
+      ],
+      "internal": false
+    },
+    "calculateCustomPoints": {
+      "desc": "Scales and rotates the custom points of a piece (loops). Returns nil without customPoints.",
+      "params": {
+        "piece": {
+          "type": "table",
+          "desc": "Piece with customPoints, position and hdg."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Points {position, rot, quality}."
+        }
+      ],
+      "internal": false
+    },
+    "measureTrack": {
+      "desc": "Computes startLength, endLength and the cumulative length of each point, from the last valid segment, for the invalid segments.",
+      "params": {},
+      "internal": false
+    },
+    "invalidatePiece": {
+      "desc": "Records that a piece must be recomputed for a given marker type, or for all if types is nil (markers.addMarkerChange).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Piece index."
+        },
+        "types": {
+          "type": "string|nil",
+          "desc": "Marker type."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Not used in the code."
+        }
+      },
+      "internal": false
+    },
+    "toSegments": {
+      "desc": "Transforms the invalid pieces of subPieces into segments of subTracks (deletes the old meshes and obstacles) using pieces.toSegment, and initializes meshInfo, markerInfo and the inherited marker fields.",
+      "params": {},
+      "internal": false
+    },
+    "initTrack": {
+      "desc": "(Re)initializes the current sub-track: unloads everything (except noUnload), creates the 'init' piece with the 'track_editor_A_*' materials (G on glow_city), positions the track then adds an addForward(3).",
+      "params": {
+        "noUnload": {
+          "type": "boolean|nil",
+          "desc": "Do not call unloadAll."
+        }
+      },
+      "internal": false
+    },
+    "unloadAll": {
+      "desc": "Resets all the module's fields (tracks, pieces, intersections, markers, obstacles) without deleting the scene objects, forces highQuality to true, markersShown to false and reloads the collision.",
+      "params": {},
+      "internal": false
+    },
+    "removeTrack": {
+      "desc": "Deletes the entire track: hides the markers, deletes meshes, procedural obstacles, markers and intersections, resets the state to an empty sub-track.",
+      "params": {},
+      "internal": false
+    },
+    "getEndOfTrack": {
+      "desc": "Returns the last segment of the current sub-track.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Segment."
+        }
+      ],
+      "internal": false
+    },
+    "revert": {
+      "desc": "Deletes the last piece (at least two remain).",
+      "params": {},
+      "internal": false
+    },
+    "removeAt": {
+      "desc": "Deletes the piece at the given index and shifts the following ones. Ignored if the track has only two pieces or if index <= 2.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Piece index."
+        }
+      },
+      "internal": false
+    },
+    "addForward": {
+      "desc": "Adds a straight line ('freeForward').",
+      "params": {
+        "len": {
+          "type": "number",
+          "desc": "Length."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position (end by default)."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace the piece at this index."
+        }
+      },
+      "internal": false
+    },
+    "addCurve": {
+      "desc": "Adds a hexagonal curve ('hexCurve').",
+      "params": {
+        "len": {
+          "type": "number",
+          "desc": "Curve size."
+        },
+        "hardness": {
+          "type": "number",
+          "desc": "Hardness."
+        },
+        "dir": {
+          "type": "number",
+          "desc": "Direction: 1 or -1."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace."
+        }
+      },
+      "internal": false
+    },
+    "addOffsetCurve": {
+      "desc": "Adds a hexagonal S-curve ('hexOffsetCurve').",
+      "params": {
+        "len": {
+          "type": "number",
+          "desc": "Length."
+        },
+        "off": {
+          "type": "number",
+          "desc": "Lateral offset."
+        },
+        "hardness": {
+          "type": "number",
+          "desc": "Hardness."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace."
+        }
+      },
+      "internal": false
+    },
+    "addSpiral": {
+      "desc": "Adds a hexagonal spiral ('hexSpiral').",
+      "params": {
+        "size": {
+          "type": "number",
+          "desc": "Size."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Inward."
+        },
+        "dir": {
+          "type": "number",
+          "desc": "Direction: 1 or -1."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace."
+        }
+      },
+      "internal": false
+    },
+    "addLoop": {
+      "desc": "Adds a hexagonal loop ('hexLoop').",
+      "params": {
+        "rad": {
+          "type": "number",
+          "desc": "Radius."
+        },
+        "off": {
+          "type": "number",
+          "desc": "Lateral offset."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace."
+        }
+      },
+      "internal": false
+    },
+    "addEmptyOffset": {
+      "desc": "Adds a move without geometry ('hexEmptyOffset').",
+      "params": {
+        "xOff": {
+          "type": "number",
+          "desc": "Lateral offset."
+        },
+        "yOff": {
+          "type": "number",
+          "desc": "Forward offset."
+        },
+        "zOff": {
+          "type": "number",
+          "desc": "Vertical offset."
+        },
+        "dirOff": {
+          "type": "number",
+          "desc": "Rotation in steps."
+        },
+        "absolute": {
+          "type": "boolean|nil",
+          "desc": "Relative to the track origin."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace."
+        }
+      },
+      "internal": false
+    },
+    "addPiece": {
+      "desc": "Adds (or replaces) a piece in subPieces at the given index, invalidates it and invalidates the affected pieces. With replace, keeps the markers, profiles, materials and obstacles of the replaced piece; otherwise the profiles are copied from the previous piece (default 'regular').",
+      "params": {
+        "params": {
+          "type": "table",
+          "desc": "Piece description (field piece = type name, plus its parameters; see pieces.toSegment)."
+        },
+        "index": {
+          "type": "integer|nil",
+          "desc": "Insertion position (end by default)."
+        },
+        "replace": {
+          "type": "boolean|nil",
+          "desc": "Replace the existing piece."
+        }
+      },
+      "internal": false
+    },
+    "rotateVectorByQuat": {
+      "desc": "Helper function: returns q * v.",
+      "params": {
+        "v": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "q": {
+          "type": "quat",
+          "desc": "Rotation."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Rotated vector."
+        }
+      ],
+      "internal": false
+    },
+    "exportTrackToTable": {
+      "desc": "Exports the track as a simple Lua table (sub-tracks, positions, pieces, materials, materialUtil field materials, intersections, laps, reversible, closed).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table exportable to JSON."
+        }
+      ],
+      "internal": false
+    },
+    "importTrackFromTable": {
+      "desc": "Replaces the current track with the one from the table (format 1.0 or 1.1): rebuilds the sub-tracks, converts obstacles to vec3/quat, applies the materials, invalidates all pieces, and restores the time of day and fog if the level matches.",
+      "params": {
+        "import": {
+          "type": "table",
+          "desc": "Table in the format exported by exportTrackToTable/save."
+        }
+      },
+      "internal": false
+    },
+    "load": {
+      "desc": "Loads a track from the file trackEditor/<name>.json or from a table, builds it in high quality (makeTrack(true)) for each sub-track, recreates the intersections and displays a UI message unless silent. increasePointMult multiplies the number of points by 1.5 during the build.",
+      "params": {
+        "originalFilename": {
+          "type": "string|table",
+          "desc": "Track name (without extension) or already-read table."
+        },
+        "instantHighQuality": {
+          "type": "boolean|nil",
+          "desc": "Not used in the code (inferred from code)."
+        },
+        "increasePointMult": {
+          "type": "boolean|nil",
+          "desc": "Increases the point density (unless read.keepPointMultiplier)."
+        },
+        "clearShapes": {
+          "type": "boolean|nil",
+          "desc": "Calls mesher.clearShapes at the end."
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "No UI message."
+        },
+        "ignoreCol": {
+          "type": "boolean|nil",
+          "desc": "Stores ignoreCollision: no collision reload."
+        }
+      },
+      "internal": false
+    },
+    "loadJSON": {
+      "desc": "Only reads a track's JSON (to get length, author, etc.) without building it.",
+      "params": {
+        "originalFilename": {
+          "type": "string",
+          "desc": "Track name without extension."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "JSON content or nil."
+        }
+      ],
+      "internal": false
+    },
+    "save": {
+      "desc": "Exports the track, adds version, author (player vehicle's plate), date, length, level (saveForThisMap), environment (saveEnvironment), difficulty (37 by default) and description, then writes it to trackEditor/<name>.json. An empty name produces a dated name YYYY-MM-DD_HH-MM-SS. A nil name does not serialize.",
+      "params": {
+        "filename": {
+          "type": "string|nil",
+          "desc": "File name without extension, '' for a dated name, nil to not write."
+        },
+        "saveOptions": {
+          "type": "table|nil",
+          "desc": "{saveForThisMap, saveEnvironment, difficulty, description}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Exported table."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Name used if a file was written."
+        }
+      ],
+      "internal": false
+    },
+    "rename": {
+      "desc": "Renames a track file in trackEditor/ and displays a UI message.",
+      "params": {
+        "oldName": {
+          "type": "string",
+          "desc": "Old name (without extension)."
+        },
+        "newName": {
+          "type": "string",
+          "desc": "New name."
+        }
+      },
+      "internal": false
+    },
+    "getCustomTracks": {
+      "desc": "Lists the JSON tracks in trackEditor/ using the current format (version field present).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Track names."
+        }
+      ],
+      "internal": false
+    },
+    "getPreviewNames": {
+      "desc": "Lists the names of the .png and .jpg images in trackEditor/ (previews). The two loops write to the same indices: the jpgs overwrite the pngs (bug).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Preview names."
+        }
+      ],
+      "internal": false
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the level: calls unloadAll to forget the track.",
+      "params": {},
+      "internal": true
+    },
+    "onCollectScreenshotMetadata": {
+      "desc": "Hook called when screenshot metadata is collected; body entirely commented out, so no effect.",
+      "params": {
+        "metadata": {
+          "type": "table",
+          "desc": "Screenshot metadata."
+        }
+      },
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Hook called before rendering; relays to cameraTransition.onPreRender(dt).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Elapsed time (s)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

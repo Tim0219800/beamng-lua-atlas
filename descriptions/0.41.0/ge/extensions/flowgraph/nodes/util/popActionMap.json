@@ -1,0 +1,22 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/popActionMap.lua",
+  "module": "Node \"Pop Action Map\" (once_instant). Removes an action map from the input stack (popActionMap). Input: name. The todo field points to odd behavior if several projects use the same action map.",
+  "notes": [
+    "Bug: workOnce uses self.mapName, never defined in this node (it is only defined by Push Action Map); the name pin is not read, so popActionMap receives nil."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Calls _executionStopped.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Calls popActionMap(self.mapName).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

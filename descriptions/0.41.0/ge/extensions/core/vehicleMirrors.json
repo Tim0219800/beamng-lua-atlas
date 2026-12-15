@@ -1,0 +1,61 @@
+{
+  "path": "lua/ge/extensions/core/vehicleMirrors.lua",
+  "module": "GE extension `core_vehicleMirrors`: draft of mirror reflection rendering. Follows player 0's vehicle, requests its mirror data through the onVehicleMirrorsChanged hook, then contains (renderMirrors) the code that computes the reflection direction and calls veh:renderCameraToMaterial to a 128x128 texture (FOV 70). As is, this rendering is disabled: the call to renderMirrors and to the adjustment UI are commented out in onPreRender. The extension is therefore practically inert.",
+  "notes": [
+    "Distinct from core_vehicle_mirror (angle adjustment).",
+    "The module itself calls extensions.hook('onVehicleMirrorsChanged', vehId, vData.mirrors or {}) from onPreRender, then receives this hook (onVehicleMirrorsChanged) like any extension; `vData.mirrors` is read from the vehicle's bundle (the jbeam field is rather vData.vdata.mirrors, hence probably always {}).",
+    "The (unexecuted) rendering code assumes for each mirror the fields id1, id2, id3 (nodes), textureTarget and userCorrection (vec3 added by this module)."
+  ],
+  "fields": {},
+  "functions": {
+    "onVehicleSwitched": {
+      "desc": "Hook: the player changes vehicle (does nothing).",
+      "params": {
+        "oldVehId": {
+          "type": "integer",
+          "desc": "old vehicle"
+        },
+        "newVehId": {
+          "type": "integer",
+          "desc": "new vehicle"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Per-frame hook before rendering: detects a vehicle change of player 0 and triggers a mirror data request (onVehicleMirrorsChanged hook). The mirror rendering itself is commented out.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "real time (s)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "simulation time (s)"
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "raw time (s)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleMirrorsChanged": {
+      "desc": "Hook (emitted by this module): receives the mirror data of the followed vehicle (ignored for another vehicle), stores it and adds to each mirror a userCorrection field (zero vec3).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "data": {
+          "type": "table",
+          "desc": "mirror table"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "path": "lua/ge/extensions/gameplay/drag/poi.lua",
+  "module": "Points of interest (POI) of the drag tracks. For each lane of each track of the level, creates an invisible trigger of 6 m radius placed on the stage line. When a vehicle enters it, the module arms the track (core.setDragRaceData with the saved user rules) and starts the race (core.startDragRaceActivity), or opens the MP menu if multiplayer mode is active. Also handles multiseat entry (several players, one per lane) and prevents rejoining immediately after a race as long as the vehicle stays at the line.",
+  "notes": [
+    "Trigger radius: 6 m (JOIN_RADIUS_SQ = 36). In multiseat, only the lane closest to the vehicle takes it over.",
+    "In the career tutorial (career_modules_tutorial active), the POI's stage point is shifted 10 m behind the line.",
+    "The POIs are only generated if core.isDragEnabled() is true (career active or enableDragRaceInFreeroam setting).",
+    "POI identifier: 'drag##<track file name>-<lane shortName or laneN>'.",
+    "In solo freeroam, if a race is finished and the player returns to the trigger, the race is reset (dragBridge.reset).",
+    "Only one startDragRaceActivity call per lane as long as the request is not cleared (poiJoinRequestSent)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_drag_rulesMenu."
+    }
+  },
+  "functions": {
+    "applyUserRulesToData": {
+      "desc": "Applies to data the rules saved by the user for the track (dragType, importantTimerId, prefabs.christmasTree.treeType).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Track data, modified in place."
+        },
+        "stripId": {
+          "type": "string|nil",
+          "desc": "Track identifier."
+        },
+        "levelId": {
+          "type": "string|nil",
+          "desc": "Level identifier."
+        }
+      },
+      "returns": []
+    },
+    "blockRejoinForStagedRacers": {
+      "desc": "Marks the racers still within 6 m of a stage line: they cannot restart a race until they have left all the stage triggers.",
+      "params": {},
+      "returns": []
+    },
+    "clearRejoinBlocks": {
+      "desc": "Clears the list of vehicles forbidden to restart.",
+      "params": {},
+      "returns": []
+    },
+    "createStagePoi": {
+      "desc": "Creates the definition of a POI (id and multiseat markerInfo.invisibleTrigger with onInside/onExit) for a lane. Returns nil with a warning if the lane has no stage point.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Track data (strip, _fnWithoutExt...)."
+        },
+        "lane": {
+          "type": "table",
+          "desc": "Lane (waypoints.stage, shortName)."
+        },
+        "laneIndex": {
+          "type": "integer",
+          "desc": "Lane index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "POI {id, markerInfo} or nil."
+        }
+      ]
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "Hook (relayed by core): adds to elements one POI per lane of each drag track of the level, if drag is enabled.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level name."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list completed in place."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

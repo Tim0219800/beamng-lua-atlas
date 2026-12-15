@@ -1,0 +1,97 @@
+{
+  "path": "lua/ge/extensions/editor/mapJsonEditor.lua",
+  "module": "Editor for the navgraph file levels/<level>/map.json (menu Window > Roads > Map Json Editor). This file contains manual road segments: ordered, named chains of BeamNGWaypoint with overrides for drivability, direction, lanes, speed limit, etc. The waypoints are scene objects, the file only references them by name. map.lua watches the file and reloads the navgraph when it is written. The tool draws the segments and waypoints in 3D (debugDrawer) and adds an \"Edit Map Json\" edit mode.",
+  "usage": "editor_mapJsonEditor.show()\neditor_mapJsonEditor.saveFile()",
+  "notes": [
+    "Left click: select a segment; Ctrl + left click: add a waypoint to the segment.",
+    "On save, the known keys are written in a fixed order (drivability, oneWay, flipDirection, autoLanes, lanesLeft, lanesRight, autoJunction, hiddenInNavi, gatedRoad, type, speedLimit), the other keys are appended sorted so that nothing is lost; the original compact format is kept.",
+    "A nodes list given as a string in the file is expanded into an array on load.",
+    "onSerialize/onDeserialized keep the unsaved data across a Lua reload; onEditorExitLevel clears them."
+  ],
+  "functions": {
+    "loadFile": {
+      "desc": "Reads a map.json file, resets the selection and rescans the scene's waypoints.",
+      "params": {
+        "fp": {
+          "type": "string|nil",
+          "desc": "File path; the current level's map.json if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the file was read, false otherwise (no level or file unreadable)."
+        }
+      ]
+    },
+    "saveFile": {
+      "desc": "Writes the segments to the file (the navgraph reloads when the file changes). Does nothing if there is no data; logs an error if the write fails.",
+      "params": {
+        "fp": {
+          "type": "string|nil",
+          "desc": "Target path; current path or the level's map.json by default."
+        }
+      }
+    },
+    "show": {
+      "desc": "Shows the window, activates the mapJsonEditMode edit mode, loads the level's map.json if not already open, then rescans the waypoints.",
+      "params": {}
+    },
+    "onEditorGui": {
+      "desc": "Draws the tool window (open/new, SAVE, list of segments and nodes, display options) and the 3D drawing every frame.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Defines the mapJsonEditMode edit mode, registers the window and the menu entry (Roads group).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorToolWindowHide": {
+      "desc": "When the tool window is hidden, goes back to the objectSelect edit mode.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Name of the hidden window."
+        }
+      },
+      "internal": true
+    },
+    "onWindowGotFocus": {
+      "desc": "When the tool window gets focus, activates the mapJsonEditMode edit mode.",
+      "params": {
+        "windowName": {
+          "type": "string",
+          "desc": "Window name."
+        }
+      },
+      "internal": true
+    },
+    "onEditorExitLevel": {
+      "desc": "Called on level exit: clears data, path, selection and caches.",
+      "params": {},
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Called before a Lua reload.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{data, filePath, dirty}."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores the state after a Lua reload.",
+      "params": {
+        "d": {
+          "type": "table|nil",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,270 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/session.lua",
+  "module": "Shared session save and load helper for the editor's custom spline and zone tools. It handles what is identical for all tools: the portable JSON envelope (version, tool, mapName, items or state, globals, records), file reading/writing, the load loop in replace or merge mode, the Save / Save As / Load buttons at the top of the window and the Replace/Merge modal window. Everything tool-specific goes through a spec table. Wiring reference: heroRoadEditor and roadSpline.",
+  "usage": "local session = extensions.editor_toolUtilities_session\nlocal spec = {toolId = 'myTool', displayName = 'My Tool', itemNoun = 'zones', getItems = getItems,\n  serializeItem = function(it) return session.itemToTable(it, nil, {'runtimeHandle'}) end,\n  deserializeItem = deserializeItem, clearAll = clearAll, deepCopyAll = deepCopyAll,\n  transUndo = undoFn, transRedo = redoFn}\n-- in the window rendering:\nsession.renderButtons(spec)\n-- from the rebuild pass:\nsession.markEdited('myTool')",
+  "notes": [
+    "Required spec fields: toolId, getItems, serializeItem + deserializeItem (or getState + loadWhole for a global-state tool), clearAll, deepCopyAll, transUndo, transRedo.",
+    "Optional spec fields: displayName, itemNoun, refreshIdMap, onLoaded, logTag, version (default 1), noMerge (single document: a Load always replaces), altItemsKey (old array key accepted), iconColor, iconSize (default 36x36), saveIcon/saveAsIcon/loadIcon, getGlobals/applyGlobals (the tool's global settings, applied only in Replace), getRecords/applyRecords (large records, never set the modified state), loadJson, loadOptions, noLoadGuard.",
+    "The state (bound path, modified flag, load guard, globals baseline) is kept per toolId; the tables are local to the module and specific to the run.",
+    "A merge gives a new identifier (Engine.generateUUID) to an incoming item whose id already exists.",
+    "After a Load in Replace (except keepUnbound), the tool is bound to the file: subsequent Saves overwrite it without asking. Terrain changes are not saved.",
+    "markEdited: the load guard swallows exactly one call, that of the forced rebuild caused by a Load.",
+    "Load errors are logged with log('E', ...); the file is written by jsonWriteFile and read by jsonReadFile."
+  ],
+  "functions": {
+    "markEdited": {
+      "desc": "Marks a tool's document as modified (unsaved). To be called from the tool's rebuild pass, once per pass. The load guard swallows one call after a Load.",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "unbind": {
+      "desc": "Detaches a tool from its file: the next Save will have to ask where to write instead of silently overwriting the last loaded file.",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "attachment": {
+      "desc": "Returns the file the document is attached to and whether it has unsaved changes.",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ path = string|nil, dirty = true|nil }"
+        }
+      ],
+      "internal": false
+    },
+    "boundPath": {
+      "desc": "Returns only the bound path, for per-frame calls that must not allocate a table.",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Path of the bound file."
+        }
+      ],
+      "internal": false
+    },
+    "windowTitle": {
+      "desc": "Window title naming the bound file (or newName before there is one, \"New Session\" by default). The id follows \"###\" so that ImGui keeps the docking and size. Cached per tool.",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        },
+        "label": {
+          "type": "string",
+          "desc": "Displayed label."
+        },
+        "id": {
+          "type": "string",
+          "desc": "Stable ImGui identifier."
+        },
+        "newName": {
+          "type": "string|nil",
+          "desc": "Name displayed as long as no file is bound."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Title \"label - [name]###id\"."
+        }
+      ],
+      "internal": false
+    },
+    "reattach": {
+      "desc": "Restores the file binding and the modified state from a table returned by attachment (for example after an extension reload).",
+      "params": {
+        "toolId": {
+          "type": "string",
+          "desc": "Tool identifier."
+        },
+        "at": {
+          "type": "table",
+          "desc": "{ path, dirty }; ignored if it is not a table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "itemToTable": {
+      "desc": "Deep copy of an item via the string.buffer codec (encode then decode), optionally with keys replaced by {} or removed. Used to write serializeItem without mutating the live item.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Item to copy."
+        },
+        "emptyKeys": {
+          "type": "string[]|nil",
+          "desc": "Keys to replace with an empty table."
+        },
+        "nilKeys": {
+          "type": "string[]|nil",
+          "desc": "Keys to remove."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Clean copy."
+        }
+      ],
+      "internal": false
+    },
+    "rehydrateVec3Array": {
+      "desc": "Converts in place an array of positions loaded from JSON (plain {x,y,z}) into vec3. Idempotent (existing vec3s, which have a distance method, are left as is); safe on nil or a non-table.",
+      "params": {
+        "arr": {
+          "type": "table|nil",
+          "desc": "Array of positions."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "saveToFile": {
+      "desc": "Writes all items to path as portable session JSON: version, tool, mapName (current level), items or state, globals, records.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "File path."
+        },
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "ok (always true)."
+        },
+        {
+          "type": "integer",
+          "desc": "Number of items from getItems()."
+        }
+      ],
+      "internal": false
+    },
+    "saveIfEdited": {
+      "desc": "Rewrites the modified document to the file it is bound to, for a tool whose work must never wait for a Save press. Returns false if there is no bound file or no modification.",
+      "params": {
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if saved."
+        }
+      ],
+      "internal": false
+    },
+    "loadJson": {
+      "desc": "Applies an already decoded session JSON. replace first clears the current items (and applies globals/records); otherwise the loaded items are merged, an id already in use receiving a new UUID. For a global-state tool, passes state to spec.loadWhole.",
+      "params": {
+        "j": {
+          "type": "table",
+          "desc": "Decoded JSON."
+        },
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        },
+        "replace": {
+          "type": "boolean",
+          "desc": "true to replace, false to merge."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "ok."
+        },
+        {
+          "type": "integer|string",
+          "desc": "Number of items loaded, or error message (\"not a valid <toolId> session file\")."
+        }
+      ],
+      "internal": false
+    },
+    "loadFromFile": {
+      "desc": "Reads the JSON file then applies spec.loadJson if it exists, otherwise the module's loadJson.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "File path."
+        },
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        },
+        "replace": {
+          "type": "boolean",
+          "desc": "true to replace, false to merge."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "ok."
+        },
+        {
+          "type": "integer|string",
+          "desc": "Number of items or error."
+        },
+        {
+          "type": "boolean|nil",
+          "desc": "keepUnbound (partial file) when spec.loadJson returns it."
+        }
+      ],
+      "internal": false
+    },
+    "renderButtons": {
+      "desc": "Inline variant: draws Save (once a file is known), Save As (if the tool is not empty) and Load side by side, then the Replace/Merge modal window.",
+      "params": {
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "renderButtonsColumns": {
+      "desc": "Column variant: draws Save, Save As and Load as three grid cells.",
+      "params": {
+        "spec": {
+          "type": "table",
+          "desc": "Tool specification."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

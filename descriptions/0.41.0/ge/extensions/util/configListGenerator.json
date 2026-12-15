@@ -1,0 +1,80 @@
+{
+  "path": "lua/ge/extensions/util/configListGenerator.lua",
+  "module": "Generates random lists of vehicles (configs) from filters, used by gameplay systems that need vehicles for sale or traffic (career dealers, for example). It starts from the core_vehicles config list, excludes props, utility vehicles and configs without a value, then draws configs at random weighted by a popularity attribute.",
+  "usage": "local eligible = util_configListGenerator.getEligibleVehicles()\nlocal infos = util_configListGenerator.getRandomVehicleInfos({filter = {whiteList = {Type = {'Car'}}}}, 5, eligible)",
+  "notes": [
+    "A filter is a table {whiteList = {...}, blackList = {...}}: a vehicle must pass the whitelist and not pass the blacklist. The entries are attributes: lists of values (e.g. Type = {'Car'}), or {min=, max=} for numbers; 'Years' compares ranges; 'Mileage' is ignored; dictionary-type attributes (core_vehicles.getAttributesConvertToDict) read vehicleInfo.aggregates.",
+    "A seller's filter can have subFilters: each is recursively merged into a copy of seller.filter, and a filter is chosen at random according to its probability key (1 by default).",
+    "A config's weight is its popularity attribute (popAttribute, 'Population' by default; 1 if absent).",
+    "Probable bug: in chooseRandomModel, both branches set the model's popularity to 1 (no increment), so all models have the same weight regardless of the number of configs.",
+    "Return values are deep copies: modifying them does not affect the game data.",
+    "If no vehicle passes a filter, it is removed; when no filter remains, generation stops with fewer vehicles than requested."
+  ],
+  "functions": {
+    "doesVehiclePassFilter": {
+      "desc": "Returns whether a vehicle (config) satisfies a {whiteList, blackList} filter.",
+      "params": {
+        "vehicleInfo": {
+          "type": "table",
+          "desc": "Vehicle config (with aggregates)."
+        },
+        "filter": {
+          "type": "table",
+          "desc": "Filter {whiteList = table|nil, blackList = table|nil}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle passes."
+        }
+      ]
+    },
+    "getEligibleVehicles": {
+      "desc": "Returns the sorted list (model then config) of eligible configs: having a Type and a Value, excluding Prop, Utility, PropParked and PropTraffic; the translated brand is written to Brand.",
+      "params": {
+        "allowAuxiliaryVehicles": {
+          "type": "boolean|nil",
+          "desc": "true to include auxiliary configs."
+        },
+        "allowLoadedTrailers": {
+          "type": "boolean|nil",
+          "desc": "true to include loaded trailers (hasLoad)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Copies of the config infos."
+        }
+      ]
+    },
+    "getRandomVehicleInfos": {
+      "desc": "Draws up to numberOfVehicles different configs according to a seller's filters (filterSet.filter, with any subFilters): choice of a filter, a model then a weighted config. Each result gets a filter field (the filter used).",
+      "params": {
+        "filterSet": {
+          "type": "table",
+          "desc": "Seller {filter = {...}, subFilters = {...}|nil}."
+        },
+        "numberOfVehicles": {
+          "type": "integer|nil",
+          "desc": "Number of vehicles wanted, 10 by default."
+        },
+        "eligibleVehicles": {
+          "type": "table[]|nil",
+          "desc": "List from getEligibleVehicles; computed if nil."
+        },
+        "popAttribute": {
+          "type": "string|nil",
+          "desc": "Popularity attribute, 'Population' by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Infos of the drawn vehicles (may be shorter than requested)."
+        }
+      ]
+    }
+  }
+}

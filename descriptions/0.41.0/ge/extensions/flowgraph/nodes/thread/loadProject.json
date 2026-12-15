@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/thread/loadProject.lua",
+  "module": "Node \"Load Project\" (once_p_duration). Loads a flowgraph (.flow.json) by path and starts it as a child project via self.mgr.modules.thread:startProjectFromFilepath. Input: path (string); output: id (number) of the started project, usable with Send/Receive Message.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes targetId.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Restricts path to \"Flowgraph Files\" (.flow.json).",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets targetId to nil.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Resets targetId to nil.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Resolves the path (with or without the .flow.json extension), starts the project and writes its id.",
+          "internal": false
+        }
+      }
+    }
+  }
+}

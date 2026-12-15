@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/editor/iconOverview.lua",
+  "module": "Editor window \"Available Icons\" (Window > Debug menu) that lists all the icons of editor.icons in a filterable grid, with a tooltip of the name. Clicking an icon copies its name to the clipboard. The window menu allows recreating the icon atlas (editor.createIconAtlas). drawContent is reusable by other tools to offer an icon picker.",
+  "usage": "extensions.load('editor_iconOverview')\neditor_iconOverview.drawContent(function(iconName) print(iconName) end) -- in an editor ImGui window",
+  "notes": [
+    "The icon list (tableKeys(editor.icons), sorted) is computed only once in onEditorInitialized, or again after \"Re-create icon atlas\".",
+    "drawContent uses the local variables icons and style initialized by onEditorInitialized: calling it before the editor is initialized would cause an error.",
+    "The icons are drawn at 32x32 multiplied by imgui.uiscale; the grid uses an ImGuiListClipper to only draw the visible rows.",
+    "The editEnded parameter passed to uiInputSearchTextFilter is an undefined global (so nil) in this file."
+  ],
+  "functions": {
+    "drawContent": {
+      "desc": "Draws the search field and the filtered icon grid in the current ImGui window. Calls selectedFun(iconName) when the user clicks an icon.",
+      "params": {
+        "selectedFun": {
+          "type": "function|nil",
+          "desc": "Callback receiving the name of the clicked icon (string). Default nop."
+        }
+      },
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Called every frame by the editor; displays the \"Available Icons\" window (menu + drawContent with copy to clipboard).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Hook called when the editor is activated; empty in this file.",
+      "params": {},
+      "internal": true
+    },
+    "open": {
+      "desc": "Shows the \"iconOverview\" window (editor.showWindow). Same function as the menu entry.",
+      "params": {},
+      "internal": false
+    },
+    "onEditorInitialized": {
+      "desc": "Called at editor initialization; builds the sorted icon list, registers the window (600x600) and adds the \"Available Icons\" menu in the Debug group.",
+      "params": {},
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads; empty in this file.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

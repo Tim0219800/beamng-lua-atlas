@@ -1,0 +1,122 @@
+{
+  "path": "lua/ge/extensions/ui/router/models/PendingTransition.lua",
+  "module": "\"PendingTransition\" data model: represents a navigation transition in progress {transitionId, action, toRoute, fromRoute, options}. Provides a constructor, validation and predicates on the action (back, forward, history update, forward stack clearing).",
+  "notes": [
+    "In the current router.lua, transitions are handled by transitionManager: this model seems little or not used by the router (inferred from code; not verified elsewhere).",
+    "Valid actions: push, replace, back, forward (Constants.NavigationAction); an invalid action becomes push with a warning. The identifier is \"transition_<counter>_<UUID>\"."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Creates a PendingTransition. Returns nil (error logged) if toRoute is missing.",
+      "params": {
+        "action": {
+          "type": "string",
+          "desc": "push, replace, back or forward."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination ResolvedRoute."
+        },
+        "fromRoute": {
+          "type": "table|nil",
+          "desc": "Origin history entry."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "Navigation options ({} by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{transitionId, action, toRoute, fromRoute, options}."
+        }
+      ],
+      "internal": false
+    },
+    "validate": {
+      "desc": "Checks the presence of transitionId, action and toRoute.",
+      "params": {
+        "transition": {
+          "type": "table|nil",
+          "desc": "Transition to validate."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        },
+        {
+          "type": "string[]",
+          "desc": "List of errors."
+        }
+      ],
+      "internal": false
+    },
+    "isBackward": {
+      "desc": "Indicates whether the action is \"back\".",
+      "params": {
+        "transition": {
+          "type": "table|nil",
+          "desc": "Transition."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if action == back (nil/false if transition is nil)."
+        }
+      ],
+      "internal": false
+    },
+    "isForward": {
+      "desc": "Indicates whether the action is \"forward\".",
+      "params": {
+        "transition": {
+          "type": "table|nil",
+          "desc": "Transition."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if action == forward."
+        }
+      ],
+      "internal": false
+    },
+    "shouldUpdateHistory": {
+      "desc": "Indicates whether the navigation adds an entry to the history (push only).",
+      "params": {
+        "transition": {
+          "type": "table|nil",
+          "desc": "Transition."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true for push."
+        }
+      ],
+      "internal": false
+    },
+    "shouldClearForward": {
+      "desc": "Indicates whether the navigation clears the \"forward\" stack (push and replace).",
+      "params": {
+        "transition": {
+          "type": "table|nil",
+          "desc": "Transition."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true for push and replace."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "path": "lua/ge/extensions/ui/uiNavi.lua",
+  "module": "Lua back-end of the interface navigation map (minimap, GPS). It sends the UI the positions of tracked vehicles, points of interest, missions and road nodes of the map, and handles a simple route (ground markers via core_groundMarkers). It also feeds the JS texture of a vehicle dashboard with the map.",
+  "notes": [
+    "onGuiUpdate sends 'NavigationMapUpdate' every GUI frame (the code notes \"TODO: convert into stream\"). When no tracked vehicle is controlled (or in free camera), the camera position is used instead.",
+    "The map object tables are reused from one frame to the next (pool): do not keep the received data.",
+    "Bug: getSpawnpoints assigns the global variable `info` (no `local`).",
+    "Bug: getPointsOfInterest returns nothing (nil) when the PointOfInterestSet set does not exist; requestPoi will then send nil to the UI, and requestUIDashboardMap ignores the result in that case.",
+    "Bug: requestVehicleDashboardMap reads a global variable `minimapImage` (nil in this file), so the field is always absent from the table sent.",
+    "Non-exported local functions: route_update (exported under the name route_requestStatus), getNodesMinified (unused)."
+  ],
+  "functions": {
+    "findClosestRoad": {
+      "desc": "Returns the result of map.findClosestRoad for the point (x, y, z): information about the closest road segment.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "World X coordinate."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y coordinate."
+        },
+        "z": {
+          "type": "number",
+          "desc": "World Z coordinate."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of map.findClosestRoad (inferred from code)."
+        }
+      ]
+    },
+    "getSpawnpoints": {
+      "desc": "Lists the SpawnSphere objects of the scene with their position ({x,y,z} as a table). If the level's mission file exists and contains `spawnPoints`, the additional information (keyed by objectname) is merged into each entry.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of entries containing at least `pos`."
+        }
+      ]
+    },
+    "getPointsOfInterest": {
+      "desc": "Returns the objects of the scene's PointOfInterestSet as a list of {name, pos, desc, title, type}.",
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "nil if the PointOfInterestSet set does not exist."
+        }
+      ]
+    },
+    "requestPoi": {
+      "desc": "Sends the points of interest to the UI via the 'MapPointsOfInterest' event."
+    },
+    "getMissions": {
+      "desc": "Returns the currently stored missions table (empty at start; the examples are commented out in the code).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of missions (pos, desc, title, state, new, objectives, type)."
+        }
+      ]
+    },
+    "setMissions": {
+      "desc": "Replaces the mission list and immediately sends it to the UI via 'MapMissions'.",
+      "params": {
+        "m": {
+          "type": "table",
+          "desc": "New mission list."
+        }
+      }
+    },
+    "requestMissions": {
+      "desc": "Sends the current mission list to the UI via the 'MapMissions' event."
+    },
+    "route_start": {
+      "desc": "Starts a route: calls core_groundMarkers.setPath(wp) and stores the destination and its position. The code notes that multiseat renders the path only for the last player.",
+      "params": {
+        "wp": {
+          "type": "any",
+          "desc": "Destination (map waypoint name), passed to core_groundMarkers.setPath and map.getPath."
+        },
+        "pos": {
+          "type": "number[]",
+          "desc": "{x, y, z} position of the destination."
+        }
+      }
+    },
+    "route_end": {
+      "desc": "Ends the route: clears the destination, removes the ground path and sends 'RouteUpdate' (empty table) then 'RouteEnded' to the UI."
+    },
+    "route_requestStatus": {
+      "desc": "Updates the current route (local function route_update). With no route, does nothing. If the position moved by more than 0.1 m, recomputes the path, sends 'RouteUpdate'; within 50 m of the destination, sends 'RouteReachedDestination' and ends the route.",
+      "params": {
+        "oldPos": {
+          "type": "vec3",
+          "desc": "Previous player position."
+        },
+        "newPos": {
+          "type": "vec3",
+          "desc": "Current player position."
+        }
+      }
+    },
+    "planRoute": {
+      "desc": "Development tool: computes the path between two positions via map.getPath and sends it to the UI via 'RoutePlanned'.",
+      "params": {
+        "posX": {
+          "type": "number[]",
+          "desc": "Start point {x, y, z}."
+        },
+        "posY": {
+          "type": "number[]",
+          "desc": "End point {x, y, z}."
+        }
+      }
+    },
+    "getBusStops": {
+      "desc": "Lists the bus stops (BeamNGTrigger of type 'busstop'). Stops less than 70 m apart (on either side of the road) are merged into one point in the middle.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of {pos = {x,y,z}}."
+        }
+      ]
+    },
+    "requestUIDashboardMap": {
+      "desc": "Builds the map data (terrain tiles of the current level, points of interest, road nodes) and sends it to the UI via 'NavigationMap'. If the level has no minimap, it is generated from the TerrainBlock. Also fills the legacy fields (terrainSize, minimapImage, squareSize, terrainOffset) for old-format mods.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The data sent (terrainTiles, poi, nodes, ...)."
+        }
+      ]
+    },
+    "requestVehicleDashboardMap": {
+      "desc": "Sends the map to the JS texture of a vehicle dashboard (queueJSUITexture) by calling the JS function `initmap` with the data as JSON (nodes, time HH:MM, terrain tiles). Does nothing in headless mode, with no level loaded or without `dashboard`.",
+      "params": {
+        "dashboard": {
+          "type": "string",
+          "desc": "Name of the target JS texture."
+        },
+        "initmap": {
+          "type": "string|nil",
+          "desc": "JS function to call, default 'map.setData'."
+        },
+        "vehId": {
+          "type": "integer|nil",
+          "desc": "Target vehicle id, otherwise the player 0 vehicle."
+        }
+      }
+    },
+    "onGuiUpdate": {
+      "desc": "Hook called every GUI frame. Gathers the objects tracked by the map (uiState ~= 0) with position, heading in degrees, speed and state, then sends 'NavigationMapUpdate' ({controlID, objects}) to the UI.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real frame time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated frame time (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw frame time (s)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when the controlled vehicle changes. The body is entirely commented out: does nothing.",
+      "params": {
+        "oid": {
+          "type": "integer",
+          "desc": "Old vehicle id."
+        },
+        "nid": {
+          "type": "integer",
+          "desc": "New vehicle id."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads: sends an empty 'RouteUpdate' to the UI.",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "path": "lua/ge/extensions/gameplay/missions/startTrigger.lua",
+  "module": "Transforms a mission's `startTrigger` field into a list of \"locations\" (start zones) and groups nearby zones into clusters for the map. Only the \"coordinates\" type (level + position + radius) actually produces a location; \"league\" and \"none\" produce none (nop). Used by gameplay_missions_missions (getLocations) and by the mission markers.",
+  "usage": "local clusters = gameplay_missions_startTrigger.getMissionClusters(30)\nfor _, c in ipairs(clusters) do print(c.clusterId, c.level, c.pos, c.radius, dumps(c.missionIds)) end",
+  "notes": [
+    "Required fields per type: level -> {level}; coordinates -> {level,pos,radius}; league -> {level}; none -> {}.",
+    "A location is a table {type='coordinates', level, pos=vec3, rot=quat, radius, check=defaultLocationCheck, displayMarker=defaultLocationDisplayMarker}. rot defaults to quat(0,0,0,1).",
+    "getMissionClusters caches the result per merge radius (key -1 if mergeRadius is nil); the cache is cleared by onAnyMissionChanged.",
+    "For a single-mission cluster, clusterId = the mission id and missionIds is a list {id}. For a multi-mission cluster, clusterId is the concatenation of the ids and missionIds = tableKeys(...) (order not guaranteed).",
+    "The radius of a merged cluster is max(radius + distance to center) - 1.",
+    "In defaultLocationDisplayMarker, `canBeStarted` is hardcoded to true (the call to gameplay_missions_missionManager.canBeStarted is commented out): the marker is therefore green as soon as the player is in the zone.",
+    "getMissionClusters modifies the location tables returned by gameplay_missions_missions.getLocations by adding id, missionId and _qtId (inferred from code)."
+  ],
+  "functions": {
+    "defaultLocationCheck": {
+      "desc": "Tests whether the player is in the start zone: same level, position and radius defined, and distance to the center <= radius.",
+      "params": {
+        "location": {
+          "type": "table",
+          "desc": "Location {level, pos, radius}."
+        },
+        "level": {
+          "type": "string",
+          "desc": "Current level identifier (lowercase)."
+        },
+        "playerPosition": {
+          "type": "vec3",
+          "desc": "Player position."
+        },
+        "mission": {
+          "type": "table",
+          "desc": "Mission concerned (not used)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the player is in the zone."
+        }
+      ]
+    },
+    "defaultLocationDisplayMarker": {
+      "desc": "Draws a start zone marker with debugDrawer: a ground cylinder of radius `radius` and a 5 m pole. Red outside the zone, green inside.",
+      "params": {
+        "location": {
+          "type": "table",
+          "desc": "Location {pos, radius}."
+        },
+        "playerPosition": {
+          "type": "vec3",
+          "desc": "Player position."
+        }
+      },
+      "returns": []
+    },
+    "parseMission": {
+      "desc": "Creates a mission's list of locations from mission.startTrigger. Checks the type and the required fields.",
+      "params": {
+        "mission": {
+          "type": "table",
+          "desc": "Mission whose startTrigger field exists (assumed checked by the caller)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of locations (empty on error or for league/none types)."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message (invalid type or missing fields), nil if all is well."
+        }
+      ]
+    },
+    "getMissionClusters": {
+      "desc": "Groups all \"coordinates\" locations of all missions into clusters, level by level, using a quadtree. Two zones are grouped if their disks overlap (fixed merge radius if mergeRadius is given).",
+      "params": {
+        "mergeRadius": {
+          "type": "number|nil",
+          "desc": "Radius (m) used in place of each location's own radius; nil = the missions' radii."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of clusters {type, level, pos, rot, radius, check, displayMarker, missionIds, clusterId}."
+        }
+      ]
+    },
+    "onAnyMissionChanged": {
+      "desc": "Hook emitted by missionManager when a mission changes state: clears the clusters cache.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

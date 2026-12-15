@@ -1,0 +1,232 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/roadsideProps.lua",
+  "module": "Shared placer of lines of objects at the roadside (guardrails, barriers, fences, lampposts, bollards, bins, bus shelters...). A presets table describes each piece (.dae shape, rotation, gap between pieces, normal mode, alternating pieces, end caps); runLine places a line of pieces along a rail, placePoints one piece at each given point, placeScatter random scattered elements. The pieces go into \"pools\" identified by poolId (scene via kitPlacer), which the tool can delete, count or burn (commitPool) into persistent objects. Lampposts also create their light (siteLights).",
+  "usage": "local rp = extensions.editor_toolUtilities_roadsideProps\nlocal n = rp.runLine({poolId = 'edgeL', presetKey = 'guardrail', folder = scenetree.findObject('MissionGroup'),\n  railPts = pts, railUps = ups})\nprint(rp.poolCount('edgeL'))\nrp.removePool('edgeL')",
+  "notes": [
+    "Provided presets (key): jersey, plastic, fence, chainlink, scrap, guardrail, lampMast, lampVictorian, lampSingle, lampTwin, lampStreet, lampHighway, lampSidewalk, bollard, bollardStone, bollardTall, bin, binMetal, binSmall, busShelter. A preset with reach is a lamppost (light created). normalMode 'surface' follows the ground/rail normal, 'global' stands the piece upright (spot props, no chaining).",
+    "The street furniture pieces baked by the props kit are not part of the shipped version: they register via addPresets.",
+    "The pieces of a pool are created transient; commitPool makes them persistent (canSave=true) and detaches them from the pool.",
+    "Object names are \"HeroProp_\" + poolId (+ _ownerTag) + index: several sections in the same pool (keepPool) must have different ownerTags, otherwise they overwrite the names of the previous ones.",
+    "For spot props, the default step is preset.pointStepM or 25 m; for chained pieces, piece length + gapM + extraGapM. The minimum step is 0.05 m.",
+    "placeScatter is deterministic for a given opts.seed (linear congruential 1103515245/12345 modulo 2^31)."
+  ],
+  "fields": {
+    "presets": {
+      "type": "table<string, table>",
+      "desc": "Table of piece presets, by key. Usual fields: name, shapePath, preRot (0 to 3, quarter turns around Z), gapM (gap between pieces, negative = overlap), nativeLenM, normalMode ('surface' or 'global'), altPaths (alternating shapes), capMode/capPath/capPreRot (end caps), reach/bright (lampposts)."
+    }
+  },
+  "functions": {
+    "addPresets": {
+      "desc": "Merges additional presets into the presets table (by key). Used by the props kit, outside the shipped version, to register street furniture and civic pieces.",
+      "params": {
+        "t": {
+          "type": "table<string, table>",
+          "desc": "Presets to add or replace."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "orientation": {
+      "desc": "Rotation given to a placed piece (see orient) for a tool that stands up its own pieces. Shared quaternion: use or copy it before the next call.",
+      "params": {
+        "along": {
+          "type": "vec3",
+          "desc": "Direction along the rail."
+        },
+        "up": {
+          "type": "vec3",
+          "desc": "Upward direction."
+        },
+        "preIdx": {
+          "type": "integer",
+          "desc": "Pre-rotation of the piece, 0 to 3 (0, 90, 180, 270 degrees around Z)."
+        },
+        "sideSign": {
+          "type": "number|nil",
+          "desc": "Side: a negative value flips the piece by 180 degrees (default 1)."
+        }
+      },
+      "returns": [
+        {
+          "type": "quat",
+          "desc": "Rotation (shared instance of the module)."
+        }
+      ],
+      "internal": false
+    },
+    "lampLight": {
+      "desc": "Builds the light record (see siteLights) of a lamppost placed at (px, py, pz) and rotated by q; the head is placed under the top of the mesh's box, at the end of the arm if there is one. Returns nil if the preset is not a lamppost.",
+      "params": {
+        "presetKey": {
+          "type": "string",
+          "desc": "Preset key."
+        },
+        "px": {
+          "type": "number",
+          "desc": "x of the foot."
+        },
+        "py": {
+          "type": "number",
+          "desc": "y of the foot."
+        },
+        "pz": {
+          "type": "number",
+          "desc": "z of the foot."
+        },
+        "q": {
+          "type": "quat",
+          "desc": "Rotation of the piece."
+        },
+        "scale": {
+          "type": "number|nil",
+          "desc": "Scale (default 1)."
+        },
+        "col": {
+          "type": "any|nil",
+          "desc": "Glow color (default siteLights.TONES.warm)."
+        },
+        "bright": {
+          "type": "number|nil",
+          "desc": "Brightness (default that of the preset)."
+        },
+        "reach": {
+          "type": "number|nil",
+          "desc": "Light radius (default that of the preset)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ px, py, pz, glow, radius, brightness }."
+        }
+      ],
+      "internal": false
+    },
+    "beginPointBatch": {
+      "desc": "Starts a batch of spot props with spatial deduplication: any point within minGap of a point already placed in this batch is rejected (breaks up places where lines meet). Without a positive minGap, disables deduplication.",
+      "params": {
+        "minGap": {
+          "type": "number|nil",
+          "desc": "Minimum distance between points, in meters."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "endPointBatch": {
+      "desc": "Ends the batch of spot props.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "removePool": {
+      "desc": "Deletes the pool of pieces placed by the caller (pieces and lights).",
+      "params": {
+        "poolId": {
+          "type": "string",
+          "desc": "Pool identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "poolCount": {
+      "desc": "Number of pieces currently in a pool (0 if empty, not built or burned). O(1) read, usable every frame.",
+      "params": {
+        "poolId": {
+          "type": "string",
+          "desc": "Pool identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of pieces."
+        }
+      ],
+      "internal": false
+    },
+    "poolList": {
+      "desc": "Returns the placed pieces of a pool, for a bake that rereads them from the scene. Read-only.",
+      "params": {
+        "poolId": {
+          "type": "string",
+          "desc": "Pool identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "List of scene objects, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "commitPool": {
+      "desc": "Burns a pool: makes the transient pieces and the lights of its lampposts persistent (canSave=true), then detaches them from the pool without deleting them.",
+      "params": {
+        "poolId": {
+          "type": "string",
+          "desc": "Pool identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of identifiers/names of the objects made persistent."
+        }
+      ],
+      "internal": false
+    },
+    "placePoints": {
+      "desc": "Places a preset at each world point provided. Replaces the pool unless keepPool. Each point can carry ax, ay (horizontal direction along) and scl (number, or {x,y,z} in the piece's frame) to adjust that instance. For a lamppost, also creates the light.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "poolId, presetKey, folder (parent scene group), points ({x,y,z,ax,ay,scl}), sideSign (default 1), keepPool, ownerTag, outPositions (receives the placed positions), outLights (receives the lights)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of pieces placed (0 if preset or points are missing)."
+        }
+      ],
+      "internal": false
+    },
+    "placeScatter": {
+      "desc": "Scatters free meshes at the given points (random shape, yaw, tilt, size and burial) into a pool. Deterministic for opts.seed. Always replaces the pool.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "poolId, folder, shapePaths (shapes to choose from), points ({x,y,z}), seed, base (base scale, default 1), var (relative variation, default 0), tiltMax (max tilt in radians, default 0.2), buryBase (default 0.03 m), buryVar (default 0.12), collidable (boolean), outPositions."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of pieces placed."
+        }
+      ],
+      "internal": false
+    },
+    "runLine": {
+      "desc": "Builds (or rebuilds) a line of props along a rail. keepPool adds to the pool instead of replacing it, which allows building a line made of several rails (a parapet interrupted by flights of stairs comes as a few open sections). Spot props (global mode) are placed at regular intervals, with lockEnds to lock both ends and distribute the interior.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "poolId, presetKey ('none' = nothing), folder, railPts (at least 2 points), railUps (normals), sideSign, stepM, extraGapM, lockEnds, isLoop, keepPool, ownerTag, outPositions, outLights, rejectFn (returns true to reject a sample)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of pieces placed."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/staticMeshMgr.lua",
+  "module": "Manages the \"audition\" of static meshes in Road Architect: it lists the available .dae files (art/shapes/objects and art/shapes/garage_and_dealership/Clutter folders), displays a chosen mesh in the scene at 1000 m altitude and moves/rotates the free camera around it to preview it. It also fills in, in the relevant profile layer, the dimensions of the mesh (box). Used by the profile editing UI.",
+  "notes": [
+    "The audition object is called \"Mesh Under Audition [temporary]\" and is placed at (0, 0, 1000) in MissionGroup.",
+    "The camera rotates in steps of pi/500 per call of manageRotateCam; the distance depends on the mesh size (1.2 x box length).",
+    "availStaticMeshes is emptied and refilled in place (table.clear): the exported reference remains valid after fetchAvailableStaticMeshes.",
+    "In addMeshToAudition, the table scenetree.MissionGroup:addObject receives the object directly (and not .obj as elsewhere): possible inconsistency with the other modules."
+  ],
+  "fields": {
+    "availStaticMeshes": {
+      "type": "table<integer, {path: string, filename: string}>",
+      "desc": ".dae meshes found, sorted by file name. Filled by fetchAvailableStaticMeshes."
+    }
+  },
+  "functions": {
+    "fetchAvailableStaticMeshes": {
+      "desc": "Recursively searches for *.dae in the predefined folders and fills availStaticMeshes (sorted by filename).",
+      "params": {},
+      "returns": []
+    },
+    "removeAuditionMesh": {
+      "desc": "Deletes the scene object of the mesh under audition if it exists.",
+      "params": {},
+      "returns": []
+    },
+    "updateCameraPose": {
+      "desc": "Switches to free camera and places the camera at the audition pose (behind and above the mesh, looking at it).",
+      "params": {},
+      "returns": []
+    },
+    "addMeshToAudition": {
+      "desc": "Replaces the mesh under audition with the one at the given index, adjusts the camera distance to its size, then writes into the profile layer the distances from the box to the center (boxXLeft/Right, boxYLeft/Right, boxZLeft/Right) and its extents (extentsL, extentsW, extentsH).",
+      "params": {
+        "selectedMeshIdx": {
+          "type": "integer",
+          "desc": "Index in availStaticMeshes."
+        },
+        "road": {
+          "type": "table",
+          "desc": "Road whose profile contains the layer."
+        },
+        "customIdx": {
+          "type": "integer",
+          "desc": "Index of the layer in road.profile.layers."
+        }
+      },
+      "returns": []
+    },
+    "goToMeshView": {
+      "desc": "If the camera is not already in audition view: stores its pose, stops and resets the timer, and applies the audition pose.",
+      "params": {
+        "timer": {
+          "type": "table",
+          "desc": "Timer with stopAndReset()."
+        },
+        "time": {
+          "type": "number",
+          "desc": "Current time."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "0.0 on entering the view; otherwise the time value received."
+        }
+      ]
+    },
+    "manageRotateCam": {
+      "desc": "Advances the camera rotation angle around the mesh by one step and applies the pose (to be called every frame).",
+      "params": {},
+      "returns": []
+    },
+    "goToOldView": {
+      "desc": "Restores the camera pose stored before the audition and leaves the audition view.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

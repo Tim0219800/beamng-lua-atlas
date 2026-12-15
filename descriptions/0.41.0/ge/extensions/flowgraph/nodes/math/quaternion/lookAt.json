@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/math/quaternion/lookAt.lua",
+  "module": "Flowgraph node 'Look At' (simple category). Computes the quaternion that orients a direction going from point 'from' to 'to', with the 'up' vector (hidden, default (0,0,1)). Uses quat:setFromDir.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If from and to exist: direction = to - from, up = pin up or (0,0,1), writes the quaternion table to 'value'. Otherwise does nothing.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

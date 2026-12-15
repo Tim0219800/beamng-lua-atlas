@@ -1,0 +1,124 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/variables.lua",
+  "module": "\"Variables\" window (fg_variables) of the Flowgraph editor. It shows the variables of the current graph (mgr.graph.variables) and those of the project (mgr.variables) as expandable cards, with the short value, a variable editor, creation of a getter (types/getVariable) or setter (types/setVariable) node by click or drag and drop, and reordering by dragging.",
+  "notes": [
+    "The node creation buttons are only active if mgr.allowEditing is true.",
+    "The new variable order is applied with changeCustomVariableOrder then a \"Changed Variable Order\" history entry.",
+    "drawGraph, drawRecursive and drawSortedGraphs are not called from draw() in this file (code available to display the variables of all graphs)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Window class (windowName 'fg_variables', windowDescription 'Variables').",
+      "functions": {
+        "init": {
+          "desc": "Initializes the input fields, the drag and drop payload and registers the window.",
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the \"Current Graph Variables\" header, the add button (addVariablePopup popup), the graph's variables then the project's.",
+          "internal": true
+        },
+        "getAutoTypeFromName": {
+          "desc": "Infers a variable type from a name via ui_flowgraph_editor.getAutoTypeFromName.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Variable name."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Guessed type (inferred from code)."
+            }
+          ]
+        },
+        "drawVariableCard": {
+          "desc": "Draws a variable's card: type icon, name, value, getter/setter buttons, drag handle and expanded editor.",
+          "params": {
+            "target": {
+              "type": "table",
+              "desc": "Variable container (graph or project)."
+            },
+            "varName": {
+              "type": "string",
+              "desc": "Variable name."
+            },
+            "global": {
+              "type": "boolean|nil",
+              "desc": "true for a project variable."
+            }
+          }
+        },
+        "drawTarget": {
+          "desc": "Draws all the variables of a container in customVariableOrder order and handles the drop to change the order.",
+          "params": {
+            "target": {
+              "type": "table",
+              "desc": "Variable container."
+            },
+            "name": {
+              "type": "string",
+              "desc": "Displayed name."
+            },
+            "id": {
+              "type": "string|nil",
+              "desc": "Identifier (default target.id)."
+            },
+            "global": {
+              "type": "boolean|nil",
+              "desc": "true for project variables."
+            }
+          }
+        },
+        "drawGraph": {
+          "desc": "Draws the variables of a graph, with \"(current)\" if it is the current graph.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph."
+            }
+          }
+        },
+        "drawRecursive": {
+          "desc": "Draws a graph in a TreeNode then its children sorted by id.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Root graph."
+            }
+          }
+        },
+        "drawSortedGraphs": {
+          "desc": "Recursively draws the root graphs (without parentId) of a table, sorted by id.",
+          "params": {
+            "source": {
+              "type": "table<integer, table>",
+              "desc": "Table of graphs."
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Serialization hook: empty.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Save table."
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Deserialization hook: empty.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Restored data."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

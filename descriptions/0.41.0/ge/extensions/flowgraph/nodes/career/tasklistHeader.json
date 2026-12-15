@@ -1,0 +1,16 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/tasklistHeader.lua",
+  "module": "Flowgraph node \"Tasklist Header\" (category once_instant, tags goal/goals, ui color/icon). Sets the header and subtext of the task list (Tasklist app) of the career tutorial, via the SetTasklistHeader guihook. Inputs: label and sub (any, text or translation object). Copies the input flow to the output.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Sends guihooks.trigger('SetTasklistHeader', {label, subtext}) then copies flow to the output."
+        }
+      }
+    }
+  }
+}

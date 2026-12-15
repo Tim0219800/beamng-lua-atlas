@@ -1,0 +1,97 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/cylinderMarker.lua",
+  "module": "\"Cylinder\" checkpoint marker: a flat base on the ground (checkpoint_marker_base.dae) and a 50-unit-tall cylinder (checkpoint_marker.dae) colored according to the mode, with a transparency that increases with distance from the camera. The module returns a constructor: require('scenario/raceMarkers/cylinderMarker')(id) gives an object of class C.",
+  "notes": [
+    "Colors per mode: default red (1, 0.07, 0), next gray (0.3), start and lap green (0.4, 1, 0.2), recovery yellow (1, 0.85, 0), final blue (0.1, 0.3, 1), branch orange (1, 0.6, 0). 'hidden' hides the marker.",
+    "setToCheckpoint(wp) reads wp.pos, wp.radius, and optionally wp.fadeNear and wp.fadeFar (appearance distances, 0 and 70 by default). The base is scaled 2*radius, the cylinder radius x radius x 50.",
+    "Alpha is clamp((distance - radius/2 - fadeNear) / (fadeFar - fadeNear), 0, 1): the marker is transparent up close and opaque from afar. Base alpha *0.75, cylinder *0.95.",
+    "Initial mode 'current' (not defined in modeInfos); setMode must be called with a known mode before any colored display, otherwise the color is {0,0,0,0}.",
+    "update(dt, dtSim) is called by scenario_race_marker.render; its parameters are unused."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Cylinder checkpoint marker.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes the state (invisible, per-mode color tables copied).",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "update": {
+          "desc": "Per-frame call: recomputes the transparency from the distance to the camera (core_camera.getPosition) and updates the instance colors.",
+          "params": {},
+          "internal": true
+        },
+        "setToCheckpoint": {
+          "desc": "Places base and cylinder on a checkpoint.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos, radius, fadeNear?, fadeFar?}."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "Chooses the color according to the mode ('hidden' hides, otherwise shows).",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "default, next, start, lap, recovery, final, branch or hidden."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Shows or hides the base and the cylinder.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "createObject": {
+          "desc": "Creates a hidden TSStatic registered under objectName and added to ScenarioObjectsGroup.",
+          "params": {
+            "shapeName": {
+              "type": "string",
+              "desc": "Model path."
+            },
+            "objectName": {
+              "type": "string",
+              "desc": "Registration name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The created object."
+            }
+          ]
+        },
+        "createMarkers": {
+          "desc": "Removes the old objects then creates the base and the cylinder.",
+          "params": {}
+        },
+        "clearMarkers": {
+          "desc": "Removes the created objects.",
+          "params": {}
+        }
+      }
+    }
+  }
+}

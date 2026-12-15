@@ -1,0 +1,398 @@
+{
+  "path": "lua/ge/extensions/util/trackBuilder/pieces.lua",
+  "module": "Geometric catalog of the Track Builder \"pieces\" (hex, square, free). Each function receives a piece's parameters and returns, from the previous piece (the 'tipPiece' stored by toSegment), a table describing the new end: position, origin, hdg (heading in radians), polyMult (point density) and pointsType ('bezier', 'arc' or 'custom'), with control points (controlPointA/B), radius/angle or custom points. toSegment is the entry point: it chooses the function according to piece.piece (init, hexForward, hexCurve, freeBezier, hexLoop, etc.).",
+  "usage": "local seg = util_trackBuilder_pieces.toSegment({piece = 'hexCurve', length = 4, direction = 1, hardness = 0}, tip)",
+  "notes": [
+    "The heading hdg is in radians; getHdgVector(hdg) = (sin hdg, cos hdg, 0): heading 0 points toward +Y.",
+    "Hex scale: lateral offset multiplied by sqrt(3)/2; hex curves use radiusMult = sqrt(3), square 1. Hex angles are steps of pi/3, square pi/2, free in degrees (converted).",
+    "toSegment stores tip in a local variable (tipPiece) used by all the other functions: they are usable only after a call to toSegment (unless tipPiece was set by a previous call).",
+    "Probable bug: customBezier always calls M.splineTrack.getTrackPosition(), even without absolute, but M.splineTrack is nil in this file (the field must be set from outside by splineTrack); emptyOffset with absolute uses it too.",
+    "Bug: freeSpiral leaves forwardCPLength and backwardCPLength as nil if angle > 75° (pi*75/180), which causes an arithmetic error.",
+    "fresnelSC references an undefined global variable 'subs' (nil, no effect).",
+    "emptyOffset with absolute modifies tipPiece.position and tipPiece.hdg (side effect)."
+  ],
+  "fields": {
+    "splineTrack": {
+      "type": "table|nil",
+      "desc": "Reference to the splineTrack module, nil in this file; must provide getTrackPosition() for absolute-positioned pieces."
+    }
+  },
+  "functions": {
+    "toSegment": {
+      "desc": "Converts the piece description into a segment table. Stores tip as the previous piece then delegates to initialTrackPiece, forward, curve, offsetCurve, customBezier, hexSpiral, squareSpiral, freeSpiral, loop or emptyOffset according to piece.piece. Returns nil if the type is unknown.",
+      "params": {
+        "piece": {
+          "type": "table",
+          "desc": "Piece description (field piece = type name, plus length, direction, hardness, radius, xOffset, xOff, yOff, zOff, dirOff, size, inside, angle, absolute, empty… depending on the type)."
+        },
+        "tip": {
+          "type": "table",
+          "desc": "Previous piece (position, hdg)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Segment table."
+        }
+      ],
+      "internal": false
+    },
+    "initialTrackPiece": {
+      "desc": "Initial piece: position (0,0,0) and heading 0 by default, with no points.",
+      "params": {
+        "p": {
+          "type": "table|nil",
+          "desc": "Optional table with position (vec3) and hdg (rad)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece with noPoints = true."
+        }
+      ],
+      "internal": false
+    },
+    "getHdgVector": {
+      "desc": "Returns the horizontal unit vector of the heading: (sin hdg, cos hdg, 0).",
+      "params": {
+        "hdg": {
+          "type": "number",
+          "desc": "Heading in radians."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Direction."
+        }
+      ],
+      "internal": false
+    },
+    "forward": {
+      "desc": "Straight line of the given length in the direction of the tipPiece (control points at 25% of the length).",
+      "params": {
+        "length": {
+          "type": "number",
+          "desc": "Length in meters."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "bezierCurve": {
+      "desc": "Bézier curve approximating an arc (constant 0.5523); hardness changes the length of the tangents (negative: reduces, positive: increases).",
+      "params": {
+        "radius": {
+          "type": "number",
+          "desc": "Base radius."
+        },
+        "angle": {
+          "type": "number",
+          "desc": "Turn angle (rad)."
+        },
+        "direction": {
+          "type": "number",
+          "desc": "Turn direction: 1 or -1."
+        },
+        "hardness": {
+          "type": "number",
+          "desc": "Curve hardness."
+        },
+        "radiusMult": {
+          "type": "number",
+          "desc": "Radius multiplier (sqrt(3) in hex, 1 otherwise)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "curve": {
+      "desc": "Turn of given radius and angle. If hardness is non-zero, goes through bezierCurve; otherwise returns an arc ('arc') with radius, angle and direction.",
+      "params": {
+        "radius": {
+          "type": "number",
+          "desc": "Radius."
+        },
+        "angle": {
+          "type": "number",
+          "desc": "Angle (rad)."
+        },
+        "direction": {
+          "type": "number",
+          "desc": "1 or -1 (left/right)."
+        },
+        "hardness": {
+          "type": "number|nil",
+          "desc": "Hardness; 0 or nil for a pure arc."
+        },
+        "radiusMult": {
+          "type": "number",
+          "desc": "Radius multiplier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'arc' or 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "offsetCurve": {
+      "desc": "S-curve of given length offset laterally by xOffset; in hex, adds 0.5 to the length if xOffset is odd to stay on the triangular grid.",
+      "params": {
+        "length": {
+          "type": "number",
+          "desc": "Forward length."
+        },
+        "xOffset": {
+          "type": "number",
+          "desc": "Lateral offset (positive toward the right of the heading)."
+        },
+        "hardness": {
+          "type": "number|nil",
+          "desc": "Hardness (0 by default)."
+        },
+        "isHex": {
+          "type": "boolean",
+          "desc": "Hexagonal grid."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "customBezier": {
+      "desc": "Free Bézier: offset (xOff, yOff), heading change dirOff and forward/backward tangent lengths. In absolute mode, the offset is computed from the current position of the track cursor (splineTrack.getTrackPosition()). Also returns local and global positions/headings.",
+      "params": {
+        "xOff": {
+          "type": "number",
+          "desc": "Lateral offset."
+        },
+        "yOff": {
+          "type": "number",
+          "desc": "Forward offset."
+        },
+        "dirOff": {
+          "type": "number",
+          "desc": "Heading change (rad)."
+        },
+        "forwardLen": {
+          "type": "number",
+          "desc": "Length of the start tangent."
+        },
+        "backwardLen": {
+          "type": "number",
+          "desc": "Length of the end tangent."
+        },
+        "isHex": {
+          "type": "boolean",
+          "desc": "Hexagonal grid."
+        },
+        "absolute": {
+          "type": "boolean|nil",
+          "desc": "Position relative to the track cursor rather than to the last piece."
+        },
+        "empty": {
+          "type": "boolean|nil",
+          "desc": "If true, no geometry is generated (noPoints)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier' (with globalPosition, localPosition, globalHdg, localHdg)."
+        }
+      ],
+      "internal": false
+    },
+    "emptyOffset": {
+      "desc": "Moves the track cursor without generating geometry (noPoints). Can also change the heading (dirOff in steps of pi/3 in hex, pi/2 otherwise) and the height (zOff).",
+      "params": {
+        "xOff": {
+          "type": "number",
+          "desc": "Lateral offset."
+        },
+        "yOff": {
+          "type": "number",
+          "desc": "Forward offset."
+        },
+        "zOff": {
+          "type": "number",
+          "desc": "Vertical offset."
+        },
+        "dirOff": {
+          "type": "number",
+          "desc": "Number of rotation steps."
+        },
+        "absolute": {
+          "type": "boolean|nil",
+          "desc": "Starts from the position of the track cursor."
+        },
+        "isHex": {
+          "type": "boolean",
+          "desc": "Hexagonal grid."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Empty piece."
+        }
+      ],
+      "internal": false
+    },
+    "hexSpiral": {
+      "desc": "Hexagonal spiral (60° turn) inward or outward, described by a Bézier.",
+      "params": {
+        "size": {
+          "type": "number",
+          "desc": "Spiral size."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Inward spiral."
+        },
+        "dir": {
+          "type": "number",
+          "desc": "Direction: 1 or -1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "squareSpiral": {
+      "desc": "Square spiral (90° turn), same principle as hexSpiral.",
+      "params": {
+        "size": {
+          "type": "number",
+          "desc": "Size."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Inward spiral."
+        },
+        "dir": {
+          "type": "number",
+          "desc": "Direction: 1 or -1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "freeSpiral": {
+      "desc": "Free-angle spiral; the tangent lengths are chosen in 15° increments up to 75°.",
+      "params": {
+        "size": {
+          "type": "number",
+          "desc": "Size."
+        },
+        "inside": {
+          "type": "boolean",
+          "desc": "Inward spiral."
+        },
+        "dir": {
+          "type": "number",
+          "desc": "Direction: 1 or -1."
+        },
+        "angle": {
+          "type": "number",
+          "desc": "Angle in radians (at most 75° = 1.309 rad, otherwise error)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'bezier'."
+        }
+      ],
+      "internal": false
+    },
+    "fresnelSC": {
+      "desc": "Helper function for loops: numerically integrates the Euler spiral (clothoid, Fresnel integrals cos/sin(t²·pi/2)) from 0 to d.",
+      "params": {
+        "d": {
+          "type": "number",
+          "desc": "Upper integration bound."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{x, y} of the clothoid point."
+        }
+      ],
+      "internal": false
+    },
+    "loop": {
+      "desc": "Vertical loop built with a clothoid, with lateral offset xOffset spread out as a gentle slope; returns up to 300 custom points (position, rot).",
+      "params": {
+        "xOffset": {
+          "type": "number",
+          "desc": "Lateral offset between entry and exit."
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Radius (minimum 1)."
+        },
+        "isHex": {
+          "type": "boolean",
+          "desc": "Hexagonal grid (offset × sqrt(3))."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Piece of type 'custom' with customPoints."
+        }
+      ],
+      "internal": false
+    },
+    "rotateVectorByQuat": {
+      "desc": "Helper function: returns q * v.",
+      "params": {
+        "v": {
+          "type": "vec3",
+          "desc": "Vector."
+        },
+        "q": {
+          "type": "quat",
+          "desc": "Rotation."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Rotated vector."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

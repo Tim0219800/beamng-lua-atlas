@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/pacenotes/customForm.lua",
+  "module": "Imgui form of the pacenote editor for pacenotes in \"custom\" audio mode (custom audio files). It displays the \"Slow Corner\" checkbox and its release type, the pacenote's text preview (noteOutputCustom), buttons to open or copy the audio files folder, then the list of assigned clips with a play button (Engine.Audio.intercomPlayPacenote). A clip's displayed description comes from the notebook's transcriptions, otherwise from the file name.",
+  "notes": [
+    "The audio folder is created if it does not exist when you click \"open folder\".",
+    "Clips whose file does not exist have a red play button and play nothing.",
+    "The Slow Corner fields modify the same fields as the structured form and mark the validation as needing redoing (markValidationDirty)."
+  ],
+  "functions": {
+    "draw": {
+      "desc": "Draws the form of a pacenote in custom audio mode.",
+      "params": {
+        "pacenote": {
+          "type": "table",
+          "desc": "Edited pacenote (methods toggleSlowCorner, getCustomAudioFiles, noteOutputCustom, customAudioFileDir...)."
+        }
+      },
+      "internal": false
+    },
+    "clear": {
+      "desc": "State reset called by the editor; does nothing in this module.",
+      "internal": true
+    }
+  }
+}

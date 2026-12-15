@@ -1,0 +1,76 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/buttons/setMultipleButtonsProperty.lua",
+  "module": "Flowgraph node \"Set Multiple Buttons Property\" (category repeat_instant): same as Set Button Property for several buttons. For each i: inputs \"buttonId_i\", \"label_i\", \"active_i\", \"order_i\", \"style_i\". Only non-nil properties are applied.",
+  "notes": [
+    "The default value of label_i is \"Button\": the label is therefore rewritten every frame as long as the pin keeps this value."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_onDeserialized": {
+          "desc": "Restores the node's state from the saved data.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Writes the node's state to the save table.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the editor's custom properties panel; returns a string describing the change (for the undo history) or nil.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central area of the node in the flowgraph editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle() opens the central area)."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Node display style provided by the editor."
+            }
+          },
+          "internal": true
+        },
+        "init": {
+          "desc": "count = 1.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Adjusts the number of groups of 5 input pins (buttonId, label, active, order, style).",
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "Old number of elements."
+            },
+            "new": {
+              "type": "integer",
+              "desc": "New number of elements."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "For each i whose button exists, applies the non-nil properties.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

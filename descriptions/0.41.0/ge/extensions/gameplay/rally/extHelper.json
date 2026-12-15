@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/extHelper.lua",
+  "module": "Empty extension: only used to force loading of the gameplay_rally_* namespace via extensions.load('gameplay_rally_extHelper'). The load and unload functions do nothing.",
+  "functions": {
+    "load": {
+      "desc": "Does nothing (entry point called on any loading).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "unload": {
+      "desc": "Does nothing (entry point called on unloading).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

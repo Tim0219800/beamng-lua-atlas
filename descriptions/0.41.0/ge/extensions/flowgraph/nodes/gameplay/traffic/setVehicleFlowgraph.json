@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/setVehicleFlowgraph.lua",
+  "module": "Flowgraph node \"Set Vehicle Flowgraph\" (once_instant). Launches a custom flowgraph (fgFile) for a traffic vehicle via veh.role:setupFlowgraph(fgFile, varData). Custom input pins (types string, number, bool, any, table, vec3, quat, color; not flow) are saved and passed as variables to the flowgraph. Ideal for custom AI roles and actions. On reset, the role's flowgraph is removed (role:clearFlowgraph).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Removes the role flowgraph of the remembered vehicle (clearFlowgraph) and forgets vehId.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Copies the values of all non-fixed input pins into varData and calls veh.role:setupFlowgraph(fgFile, varData) for vehicle vehId.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

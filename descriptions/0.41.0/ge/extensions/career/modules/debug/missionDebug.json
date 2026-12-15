@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/career/modules/debug/missionDebug.lua",
+  "module": "\"Missions\" career debug tab. Two entries: '> Reload Missions' (gameplay_missions_missions.reloadCompleteMissionSystem) and '> Make All Missions Startable' (forces startable and visible on all missions via gameplay_missions_unlocks.overrideStartable/overrideVisible then clears gameplay_rawPois).",
+  "notes": [
+    "Development tool; debugOrder = 3 (same value as organizationsDebug)."
+  ],
+  "fields": {
+    "debugOrder": {
+      "type": "number",
+      "desc": "Sort order (3)."
+    },
+    "debugName": {
+      "type": "string",
+      "desc": "'Missions'."
+    }
+  },
+  "functions": {
+    "drawDebugFunctions": {
+      "desc": "Draws the two mission debug menu entries (reload, unlock all missions).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

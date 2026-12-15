@@ -1,0 +1,113 @@
+{
+  "path": "lua/ge/extensions/core/hardwareinfo.lua",
+  "module": "GE extension `core_hardwareinfo`: collects hardware and system information (OS, memory, CPU, GPU, battery, disk, mods) via Engine.Platform, computes performance warnings (insufficient memory, integrated Intel GPU, too many mods, nearly full disk, modified game files, OneDrive folder, pirated version) and sends them to the UI. Also handles the \"bananabench\" physics benchmark and the disk space analysis. Useful to a modder to read the machine's characteristics.",
+  "usage": "local info = core_hardwareinfo.getInfo()\nprint(info.gpu.name, info.mem.osPhysAvailable, info.globalState)   -- 'ok' | 'warn' | 'error'",
+  "notes": [
+    "Structure of the getInfo result: os, pwr, mem, cpu, gpu, disk, mods (or {state='load'} until core_modmanager is ready), hs (pirated version), plus globalState ('ok'/'warn'/'error') and sailingTheHighSeas. Each sub-table has warnings = [{type 'warn'|'error', msg, context?, ack?}] and state (the worst level).",
+    "Memory in bytes. For an x64 build: processPhysUsedPercent, osPhysUsedPercent, processVirtUsedPercent, osVirtUsedPercent are fractions 0..1 (division by osPhysAvailable / osVirtAvailable, which seem to be the totals despite their name, inferred from code).",
+    "Warning thresholds: physical memory < 60 % of 16 GB (9.6 GB) -> 'minmem'; otherwise less than 1 GB free -> 'freememlow'; GPU whose name contains 'intel' (excluding 'arc(tm)' and 'bmg') -> error 'intelgpu'; mods: >10 unpacked folders or >100 zips = warning, >20 or >150 = error ('toomanymods'); free space on root or user < 1 GB -> 'lowfreespace'; root size outside [integrity size - 10 MB; + 256 MB] -> 'rootmodified'; user path containing OneDrive -> 'onedrive'.",
+    "A warning already acknowledged (setting PerformanceWarnings.<msg> set to true) receives ack = true. For each warning, the extensions hook onPerformanceHardwareWarning(section key, warning) is emitted on every getInfo call.",
+    "The integrity test computes originalSize from integrity.json starting at -1 (not 0): one-byte offset with no practical consequence.",
+    "Inconsistencies: the exported name M.latestBananbench (typo, 'Bananbench') points to readBananabenchFile; disableHwWarnings and sailingTheHighSeas are globals not defined here; getInfo calls M.runDiskUsage() inside the computation, which sends the already known disk data back to the UI."
+  ],
+  "functions": {
+    "getInfo": {
+      "desc": "Builds and returns the complete hardware report with warnings and states (see notes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Report {os, pwr, mem, cpu, gpu, disk, mods, hs?, globalState, sailingTheHighSeas}."
+        }
+      ]
+    },
+    "requestInfo": {
+      "desc": "Computes the report (getInfo) and sends it to the UI via guihooks 'HardwareInfo'.",
+      "params": {},
+      "returns": []
+    },
+    "logInfo": {
+      "desc": "Writes the raw memory, CPU, GPU, OS and power information to a JSON file (without warnings).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Path of the output JSON file."
+        }
+      },
+      "returns": []
+    },
+    "runPhysicsBenchmark": {
+      "desc": "Deletes the old 'bananabench.json' and launches the C++ physics benchmark (Engine.Platform.runBananaBench). The result arrives via onBananaBenchReady.",
+      "params": {},
+      "returns": []
+    },
+    "onBananaBenchReady": {
+      "desc": "Hook called by the engine when the benchmark is finished: reads the result file and sends it to the UI (guihooks BananaBenchReady, nil if the file is absent).",
+      "params": {
+        "outFilename": {
+          "type": "string",
+          "desc": "Path of the result file."
+        }
+      },
+      "returns": [
+        {
+          "type": "nil",
+          "desc": "nil if the file does not exist, otherwise nothing."
+        }
+      ],
+      "internal": true
+    },
+    "latestBananbench": {
+      "desc": "Reads 'bananabench.json' (last benchmark). Name exported with a typo.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Benchmark result or nil."
+        }
+      ]
+    },
+    "latestBenchmarkExists": {
+      "desc": "Indicates whether 'bananabench.json' exists.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the file exists."
+        }
+      ]
+    },
+    "acknowledgeWarning": {
+      "desc": "Records in the settings that the user has acknowledged a warning (PerformanceWarnings.<warning> = true) and sends the state back to the UI.",
+      "params": {
+        "warning": {
+          "type": "string",
+          "desc": "msg code of the warning (e.g. 'toomanymods')."
+        }
+      },
+      "returns": []
+    },
+    "runDiskUsage": {
+      "desc": "Launches the C++ disk space analysis if it has not already been done; otherwise sends the known results back to the UI (guihooks diskInfoCallback).",
+      "params": {},
+      "returns": []
+    },
+    "diskInfoCallback": {
+      "desc": "Callback called by the engine during/after the disk analysis: relays to the UI; at the end (data.running false) stores the result and refreshes the report.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Analysis data: running, name, size…"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onModManagerReady": {
+      "desc": "Hook called when the mod manager is ready: sends the up-to-date report to the UI.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

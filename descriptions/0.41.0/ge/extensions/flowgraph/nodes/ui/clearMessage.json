@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/clearMessage.lua",
+  "module": "Flowgraph node \"Clear Messages\" (category once_instant, author BeamNG): clears all messages displayed in the UI. No pins. Triggers the UI hook 'ClearAllMessages' (guihooks.trigger).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls guihooks.trigger('ClearAllMessages').",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "path": "lua/ge/extensions/ui/apps/genericMissionData.lua",
+  "module": "Stores mission information lines (title, text, timer) sorted by category and sends them to the \"genericMissionData\" interface app via guihooks.trigger('SetGenericMissionData'). Used by missions and flowgraph to display arbitrary data sorted by order. The extension stays loaded permanently (setExtensionUnloadMode manual).",
+  "usage": "ui_apps_genericMissionData.setData({category='time', title='Time', txt='', minutes=1, seconds=23, milliseconds=450, order=1})\nui_apps_genericMissionData.setData({category='time', clear=true})",
+  "notes": [
+    "The given category is first compared as a Lua pattern (string.match) against the existing categories: a pattern such as 'time.*' updates or clears several categories at once. If nothing matches, the category is used as is.",
+    "If order is absent, it equals -(1 + number of items): new items therefore come after the previous ones in ascending order.",
+    "Inconsistency: the test \"args.msg ~= \"\"\" uses a msg field that is read nowhere else; it is therefore almost always true.",
+    "The category field stored in the item is the one from args (may be the pattern), not the actual matched category.",
+    "If the display order changes, all items are resent; otherwise only the modified items."
+  ],
+  "functions": {
+    "setData": {
+      "desc": "Adds, updates or clears (clear=true) a mission item, then sends the affected items to the interface with their index.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{category=string|nil ('default'), order=number|nil, clear=boolean|nil, title, txt, style, minutes, seconds, milliseconds}."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearData": {
+      "desc": "Clears all data and sends 'SetGenericMissionDataResetAll' to the interface.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "sendAllData": {
+      "desc": "Sends all items back to the interface, in display order (useful when the app is mounted afterwards).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onInit": {
+      "desc": "Initialization hook: sets the extension to manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

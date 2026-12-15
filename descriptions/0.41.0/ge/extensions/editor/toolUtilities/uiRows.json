@@ -1,0 +1,130 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/uiRows.lua",
+  "module": "ImGui row shapes that the editor tool panels are made of: a slider preceded by its reset button, a label in front of a row of option buttons, and a sub-tab that closes with a separator line. Shared so the windows look alike (30 px column for the reset, labels 118 px wide). Uses the 'crystal' palette and util.beginSubTab/endSubTab.",
+  "usage": "local rows = require('editor/toolUtilities/uiRows')\nrows.beginSliderRow('w', width == 4, function() width = 4 end)\nim.SliderFloat('##w', widthPtr, 1, 10)\nrows.endSliderRow()",
+  "notes": [
+    "beginSliderRow pushes a style (GrabMinSize 20), opens 2 columns and a PushItemWidth(-1); endSliderRow must always follow to close everything.",
+    "optIcon falls back to the crop_square icon for an unknown name, because uiIconImageButton crashes on a nil icon.",
+    "mixRow accepts rows { id, tip, icon } or positional arrays { id, tip, icon }."
+  ],
+  "fields": {
+    "LABEL_COL_W": {
+      "type": "number",
+      "desc": "Width of the label column (118), to align stacked button rows."
+    }
+  },
+  "functions": {
+    "beginSliderRow": {
+      "desc": "Reset icon to the left of the slider (empty space if already at the default value). The caller draws the slider between beginSliderRow and endSliderRow.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Base ImGui identifier."
+        },
+        "atDefault": {
+          "type": "boolean",
+          "desc": "True: default value, no button."
+        },
+        "onReset": {
+          "type": "function",
+          "desc": "Called when the reset button is clicked."
+        }
+      },
+      "returns": []
+    },
+    "endSliderRow": {
+      "desc": "Closes the slider row (width, columns, style).",
+      "params": {},
+      "returns": []
+    },
+    "rowLabel": {
+      "desc": "Label to the left of a button row, followed by a SameLine at a fixed X (at least the label width).",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Text."
+        },
+        "tip": {
+          "type": "string|nil",
+          "desc": "Tooltip."
+        },
+        "col": {
+          "type": "ImVec4|nil",
+          "desc": "Color (greenB by default)."
+        }
+      },
+      "returns": []
+    },
+    "optIcon": {
+      "desc": "Returns the editor icon of that name, or a plain square if it is unknown.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Name in editor.icons."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Icon."
+        }
+      ]
+    },
+    "mixRow": {
+      "desc": "Button row where several can be lit at the same time, for a choice that is a mix. `has(id)` tells which ones are lit. The tooltip says \"In the mix\" or not.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "List of options { id, tip, icon } or positional triplets."
+        },
+        "id": {
+          "type": "string",
+          "desc": "ImGui identifier prefix."
+        },
+        "has": {
+          "type": "function",
+          "desc": "has(optId) returns true if the option is lit."
+        },
+        "offCol": {
+          "type": "ImVec4",
+          "desc": "Color of the unlit button."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Identifier of the clicked option, nil otherwise."
+        }
+      ]
+    },
+    "markSep": {
+      "desc": "Draws the closing line of a list and remembers its position, so that the sub-tab containing it does not draw a second one just below.",
+      "params": {},
+      "returns": []
+    },
+    "beginSubTab": {
+      "desc": "Opens a sub-tab via util.beginSubTab and resets the separator memory.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Title."
+        },
+        "flags": {
+          "type": "integer|nil",
+          "desc": "ImGui flags passed to util.beginSubTab."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the tab is open (inferred from code)."
+        }
+      ]
+    },
+    "endSubTab": {
+      "desc": "Closes a sub-tab with a separator line, unless the last thing drawn was already one or there is no vertical space left.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

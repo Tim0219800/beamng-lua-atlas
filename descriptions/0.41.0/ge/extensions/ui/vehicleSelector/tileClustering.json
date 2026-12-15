@@ -1,0 +1,155 @@
+{
+  "path": "lua/ge/extensions/ui/vehicleSelector/tileClustering.lua",
+  "module": "Groups vehicle configurations into \"clusters\" (one tile per model or per brand + sub-model) for the vehicle selector grid, and builds each cluster's tile: name, preview, navigation path, favorites and recents, statistics of the representative config, source icons. It is called by ui_vehicleSelector_tiles; a modder rarely uses it directly.",
+  "notes": [
+    "Two cluster modes: 'brandSubModelOrModel' (key = \"Brand SubModel\", the sub-model defaulting to the model key) and 'model' (key = model_key, followed by the vehicleSelectorSubCluster if useSubCluster is true).",
+    "A cluster's preview is /vehicles/<model>/default.png if it exists, otherwise model.preview, otherwise default.jpg. The representative config is the model's default_pc (Automatic or Name sort); otherwise the last of the list sorted according to sortMode.",
+    "getClusteredItemsStats sorts clusteredItems.list in place when sortMode is neither 'Automatic' nor 'Name'.",
+    "clusterItems: an unknown cluster mode causes an error (clusterModeFunctions[clusterMode] is called without checking).",
+    "Cluster tiles carry doubleClickMode = 'capture' and a gotoPath field {'configsForBrandSubModelOrModel', model, sub-model, brand} followed by group.gotoParams."
+  ],
+  "functions": {
+    "clusterItems": {
+      "desc": "Groups configs according to the cluster mode. Each cluster contains configsByKey, count, list, as well as years and value (minimums of the configs, for sorting).",
+      "params": {
+        "configs": {
+          "type": "table",
+          "desc": "Configs to group (each with key and model_key)."
+        },
+        "clusterMode": {
+          "type": "string",
+          "desc": "'brandSubModelOrModel' or 'model'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Clusters keyed by group name."
+        }
+      ]
+    },
+    "createTileFromClusteredItems": {
+      "desc": "Creates a cluster's tile according to the requested mode.",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "A cluster from clusterItems."
+        },
+        "group": {
+          "type": "table",
+          "desc": "Parent group (key, gotoParams)."
+        },
+        "clusterMode": {
+          "type": "string",
+          "desc": "'brandSubModelOrModel' or 'model'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tile (key, name, preview, subElementCount, favouriteIdx, recentIdx, gotoPath, doubleClickDetails, sourceIcons, Value, Weight, Top Speed, Power, Power/Weight, 0-60 mph, 0-100 km/h, isAuxiliary...), or nil if the mode is unknown."
+        }
+      ]
+    },
+    "getClusterModeFunction": {
+      "desc": "Returns the function that computes a config's cluster name for a given mode.",
+      "params": {
+        "clusterMode": {
+          "type": "string",
+          "desc": "Cluster mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "Function (config) -> string, or nil."
+        }
+      ]
+    },
+    "getClusteredItemsFavouriteIconPercent": {
+      "desc": "Walks a cluster to determine the favorites and recents it contains.",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "Cluster (configsByKey, count)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Highest favorite index (0 if none)."
+        },
+        {
+          "type": "number",
+          "desc": "Lowest recent index (math.huge if none)."
+        },
+        {
+          "type": "number",
+          "desc": "Share of favorite configs, between 0 and 1."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Favorite config with the highest index."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Most recent config."
+        }
+      ]
+    },
+    "getClusteredItemsStats": {
+      "desc": "Chooses a cluster's preview, model, config and representative config according to sortMode.",
+      "params": {
+        "clusteredItems": {
+          "type": "table",
+          "desc": "Cluster."
+        },
+        "sortMode": {
+          "type": "string",
+          "desc": "Sort mode (Automatic, Name, Value, Weight, ...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path of the preview image."
+        },
+        {
+          "type": "string",
+          "desc": "Model key."
+        },
+        {
+          "type": "string",
+          "desc": "Key of the representative config."
+        },
+        {
+          "type": "table",
+          "desc": "Representative config."
+        }
+      ]
+    },
+    "getSources": {
+      "desc": "Returns the provenance labels and icons of a config: official BeamNG ('beamNG'), custom ('wrench'), Automation (SVG logo), mod ('puzzleModule'), missing jbeam files ('danger').",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Vehicle config."
+        },
+        "model": {
+          "type": "table",
+          "desc": "Model data."
+        },
+        "onlyIcons": {
+          "type": "boolean",
+          "desc": "true to return only the icons, without the translated text."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "List of icons (and texts if onlyIcons is false)."
+        }
+      ]
+    }
+  }
+}

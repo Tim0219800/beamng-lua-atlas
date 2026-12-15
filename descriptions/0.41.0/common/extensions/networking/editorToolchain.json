@@ -1,0 +1,82 @@
+{
+  "path": "lua/common/extensions/networking/editorToolchain.lua",
+  "module": "TCP server (port 7000, all interfaces) that lets an external tool (JBeam editor, etc.) talk to the game. Clients send JSON commands (ping, init, getPlayerVehicleInfo, selectNodes, subscribe) and receive responses (pong, siminfo, playerVehicleInfo, data). It can also highlight nodes of the player vehicle in the 3D world and continuously stream node positions and velocity. Not loaded by default (commented-out line extensions.load('networking_editorToolchain')); once loaded, it stays in memory (unload mode 'manual').",
+  "usage": "extensions.load('networking_editorToolchain')\n-- the client connects to port 7000 and sends {\"cmd\":\"ping\"}",
+  "notes": [
+    "Listens on '*' port 7000: reachable from the network as long as the extension is loaded.",
+    "Recognized commands: ping (-> pong), init (-> siminfo: versions, buildtype, game and user paths), getPlayerVehicleInfo (-> playerVehicleInfo or noPlayerVehicle), selectNodes (list of node names to highlight), subscribe. Any other command returns {cmd='error'}.",
+    "Supported subscription types: 'nodePositions' (only with what == '*') and 'velocity'; sent on every onPreRender.",
+    "The highlight draws a red sphere of radius 0.1 m and the node name via debugDrawer.",
+    "A 'disconnect' message removes the client's subscriptions and sets selectedNodes back to nil (clears the highlight for all clients).",
+    "The server is destroyed in onExtensionUnloaded; onInit sets the extension to setExtensionUnloadMode(M, 'manual')."
+  ],
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension is loaded: creates the TCPServer on '*':7000.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: destroys the server if it exists.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onInit": {
+      "desc": "Initialization hook: sets the extension's unload mode to 'manual'.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Called every frame before rendering: reads and handles received messages, sends the vehicle context back to clients if the player vehicle changed, draws the selected nodes, then sends the subscription data (node positions, velocity).",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real delta time (s), unused."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation delta time (s), unused."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta time (s), unused."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Hook called when a vehicle spawns: if it is player vehicle 0, flags the vehicle context to be resent to clients.",
+      "params": {
+        "vehID": {
+          "type": "integer",
+          "desc": "Id of the created vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when the player switches vehicle: if the player is nil or 0, flags the vehicle context to be resent to clients.",
+      "params": {
+        "_": {
+          "type": "any",
+          "desc": "First argument ignored."
+        },
+        "__": {
+          "type": "any",
+          "desc": "Second argument ignored."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Index of the player concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

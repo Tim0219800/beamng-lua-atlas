@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/core/input/vehicleSwitching.lua",
+  "module": "GE extension `core_input_vehicleSwitching`: implements switching to the next/previous vehicle (vehicle switch keys). It can follow a custom order (list of ids defined by setVehicleOrder) or iterate over all usable active vehicles, ignoring the 'unicycle', vehicles with playerUsable == false and those that gameplay_seatOccupants refuses. In multiplayer, the request is delegated to multiplayer_vehicleSync.",
+  "usage": "-- switch to the next vehicle for player 0\ncore_input_vehicleSwitching.switchCycleVehicle(0, 1)\n-- force an order\ncore_input_vehicleSwitching.setVehicleOrder({idA, idB, idC})",
+  "notes": [
+    "dir: +1 = next, -1 = previous (the computation uses dir * step with modulo).",
+    "If a custom order is defined but the player is not in the list (and no lastIndex), or no valid target exists, the order is deleted (vehicleOrder = nil) and the default behavior applies. The order is therefore only valid once.",
+    "Hooks emitted on a switch: trackNewVeh, onVehicleSwitchPerformendByUser (typo 'Performend' in the hook name, to be used as is), onVehicleCycleSwitchPerformedByUser(dir, player, vehId).",
+    "Inconsistencies: lastIndex is always -1 and is never modified; in applySwitchCycleVehicle, be is used (be:getPlayerVehicleID) before the `if be` test."
+  ],
+  "functions": {
+    "switchCycleVehicle": {
+      "desc": "Entry point: switches vehicle for the player. In multiplayer (multiplayer_vehicleSync present), sends requestSwitchCycleVehicle; otherwise calls applySwitchCycleVehicle.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index, default 0; -1 = ignored."
+        },
+        "dir": {
+          "type": "integer",
+          "desc": "+1 next, -1 previous."
+        }
+      },
+      "returns": []
+    },
+    "applySwitchCycleVehicle": {
+      "desc": "Actually performs the switch: looks for the target (custom order then default order), calls be:enterVehicle and emits the hooks.",
+      "params": {
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index, default 0; -1 = ignored."
+        },
+        "dir": {
+          "type": "integer",
+          "desc": "+1 next, -1 previous."
+        }
+      },
+      "returns": []
+    },
+    "setVehicleOrder": {
+      "desc": "Defines the custom vehicle traversal order (list of ids). nil to go back to the default order.",
+      "params": {
+        "order": {
+          "type": "integer[]|nil",
+          "desc": "Vehicle ids."
+        }
+      },
+      "returns": []
+    }
+  }
+}

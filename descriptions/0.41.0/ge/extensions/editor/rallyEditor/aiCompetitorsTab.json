@@ -1,0 +1,118 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/aiCompetitorsTab.lua",
+  "module": "\"AI Competitors Configuration\" tab of the rally editor. It lets you set the global parameters of the AI competitors' outcome model (26 grouped sliders), the stage reference time and the traits of one competitor at a time (Pace = skill, Consistency, Risk), with a live preview: share of each outcome in % and finish time distribution curve. Reload / Save buttons: reads or writes gameplay/rally/aiCompetitorsConfig.json via aiCompetitorsEditorModel. The module returns a function with no arguments that creates the tab: require('/lua/ge/extensions/editor/rallyEditor/aiCompetitorsTab')().",
+  "notes": [
+    "Changes are only written to disk with the Save button; the entered reference time is stored in ui.default_player_time_sec (minimum 1 s, default 100 s).",
+    "Loaded values are clamped to their slider's range (clampParamToSliderRange).",
+    "Bug: drawTraitSliders reads aiCompetitorsTexts.driverPreviewSection.emptycompetitors (lowercase) while the defined key is emptyCompetitors; if the competitors list were empty, im.Text would receive nil. Unlikely in practice because configWithDefaults always provides at least one competitor.",
+    "Only one competitor is previewed at a time; Prev / Next first copy the sliders into the current competitor."
+  ],
+  "classes": {
+    "Panel": {
+      "desc": "AI competitors configuration tab (windowDescription = \"AI Competitors Configuration\"). Main fields: competitors (list copied for editing), ui, selectedCompetitorIndex, generalFloatPtrs (one FloatPtr per general parameter), referenceTimePtr and traitSkillPtr / traitConsistencyPtr / traitRiskPtr. Called by the rally editor window (draw).",
+      "functions": {
+        "init": {
+          "desc": "Creates the ImGui pointers (default general parameters, reference time, traits at 0.5) then loads the configuration file.",
+          "internal": true
+        },
+        "gatherGeneralTable": {
+          "desc": "Reads the slider values back into a general parameters table.",
+          "returns": [
+            {
+              "type": "table<string, number>",
+              "desc": "Current general parameters."
+            }
+          ]
+        },
+        "applyGeneralTable": {
+          "desc": "Applies a general parameters table to the sliders, each value being clamped to its range.",
+          "params": {
+            "general": {
+              "type": "table<string, number>",
+              "desc": "General parameters."
+            }
+          }
+        },
+        "syncTraitsIntoSelectedCompetitor": {
+          "desc": "Copies the three trait sliders into the selected competitor (no effect if no competitor or invalid index)."
+        },
+        "applySelectedCompetitorToTraitSliders": {
+          "desc": "Sets the trait sliders to the selected competitor's values (index clamped to the list; default value ui.default_slider_value or 0.5 if the trait is missing)."
+        },
+        "competitorDisplayName": {
+          "desc": "Returns a competitor's displayable name, or \"?\" if it is missing or empty.",
+          "params": {
+            "competitor": {
+              "type": "table|nil",
+              "desc": "Competitor {name, skill, consistency, risk}."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Name or \"?\"."
+            }
+          ]
+        },
+        "loadFromDisk": {
+          "desc": "Re-reads the configuration (loadRawConfig then configWithDefaults), updates sliders, competitors, ui and reference time, and reselects the first competitor."
+        },
+        "parseReferenceTimeSeconds": {
+          "desc": "Validates the entered reference time: replaces an invalid value (NaN) with the default and enforces a minimum of 1 s.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Reference time in seconds."
+            }
+          ]
+        },
+        "buildVisualization": {
+          "desc": "Syncs the traits then computes the preview data (aiCompetitorsEditorPreview.computeVisualization) with the traits brought back to [0,1] according to slider_min/slider_max.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{weights, density, weightedComponents, yMax, timeLo, timeHi}."
+            }
+          ]
+        },
+        "drawGeneralParameterGroups": {
+          "desc": "Draws the general parameter slider groups with titles, descriptions, tooltips and formatted value.",
+          "internal": true
+        },
+        "drawTraitSliders": {
+          "desc": "Draws the Prev / Next navigation between competitors and the Pace, Consistency and Risk sliders.",
+          "internal": true
+        },
+        "drawReferenceAndDriversColumn": {
+          "desc": "Draws the right column: reference time field then the trait sliders.",
+          "internal": true
+        },
+        "trySaveToDisk": {
+          "desc": "Syncs the traits, updates ui.default_player_time_sec and writes the file via saveConfig; logs \"Wrote ...\" (I) or \"Failed to save ...\" (E)."
+        },
+        "draw": {
+          "desc": "Called every frame by the rally editor window: toolbar (Reload / Save), outcome shares, chart, then two columns (general parameters, reference and competitors). Arguments are ignored.",
+          "params": {
+            "_mouseInfo": {
+              "type": "table|nil",
+              "desc": "Not used."
+            },
+            "_dtReal": {
+              "type": "number|nil",
+              "desc": "Not used."
+            },
+            "_dtSim": {
+              "type": "number|nil",
+              "desc": "Not used."
+            },
+            "_dtRaw": {
+              "type": "number|nil",
+              "desc": "Not used."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

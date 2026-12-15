@@ -1,0 +1,68 @@
+{
+  "path": "lua/ge/extensions/editor/masterSpline/autoRoadGen.lua",
+  "module": "Automatic road generation of the Master Spline tool: between each pair of consecutive nodes, a grid pathfinding (8 directions, minheap priority queue) takes into account the terrain, the maximum slope, the minimum radius and the slope avoidance of the road preset. The path is simplified (RDP), widened in tight turns, adjusted in Z, interpolated (Catmull-Rom) then shown as a preview before being converted to a spline.",
+  "usage": "local gen = extensions.editor_masterSpline_autoRoadGen\ngen.generateAutoPreview(spline, autoParams, presetParams)\n-- every frame: gen.handlePreview(spline)\nif gen.isPreview() then gen.createAutoRoad(spline, 0.5, 0.6) end",
+  "notes": [
+    "The module keeps a single global preview (pathNodes/pathWidths); it is shared, not tied to a specific spline.",
+    "Parameters read: autoParams.baseWidth, slopeAvoidance, widthBlend; presetParams.maxSlope, minRadius, maxWidthGradient.",
+    "Constants: RDP tolerance 9.0 then 2.5 after interpolation, 10 Z relaxation iterations, start offset of 10 m at each intermediate waypoint, maximum widening +80% at maximum curvature.",
+    "createAutoRoad replaces the spline's nodes, widths and nmls (normals (0,0,1)) and clears the preview; auto-banking is only enabled if bankingStrength > 0."
+  ],
+  "functions": {
+    "isPreview": {
+      "desc": "Indicates whether a road preview exists (at least one path node).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a preview exists."
+        }
+      ]
+    },
+    "clearPreview": {
+      "desc": "Clears the current preview (nodes and widths)."
+    },
+    "generateAutoPreview": {
+      "desc": "Generates the preview of an automatic road passing through the spline's nodes (at least 2, otherwise returns without doing anything). Each segment is computed separately, the duplicates at the junctions are removed, then the path is simplified, widened in hairpins, set to the allowed slope and as close to the terrain as possible, interpolated and re-simplified.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Master Spline whose nodes are used as waypoints."
+        },
+        "autoParams": {
+          "type": "table",
+          "desc": "Tool parameters (baseWidth, slopeAvoidance, widthBlend)."
+        },
+        "presetParams": {
+          "type": "table",
+          "desc": "Road preset constraints (maxSlope, minRadius, maxWidthGradient)."
+        }
+      }
+    },
+    "createAutoRoad": {
+      "desc": "Converts the preview into spline geometry (nodes, widths, nmls), marks it isDirty, enables auto-banking if bankingStrength > 0, then clears the preview. If the preview has fewer than 2 nodes, it is cleared without creating anything.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline to fill."
+        },
+        "bankingStrength": {
+          "type": "number",
+          "desc": "Auto-banking strength; 0 or less disables banking."
+        },
+        "autoBankFalloff": {
+          "type": "number",
+          "desc": "Auto-banking falloff (copied into spline.autoBankFalloff)."
+        }
+      }
+    },
+    "handlePreview": {
+      "desc": "Draws the preview ribbon (rSpline.renderPreviewRibbon). Call once per frame; does nothing if the spline is nil or the preview is empty.",
+      "params": {
+        "spline": {
+          "type": "table|nil",
+          "desc": "Current spline."
+        }
+      }
+    }
+  }
+}

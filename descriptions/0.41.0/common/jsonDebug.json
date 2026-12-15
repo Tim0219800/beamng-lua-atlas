@@ -1,0 +1,38 @@
+{
+  "path": "lua/common/jsonDebug.lua",
+  "module": "Variant of ljson (pure-Lua SJSON parser) that, in addition to decoding, returns a list of warnings, notably duplicate keys with line number. Used to validate data files (jbeam, config) during development; an extension can pass a context name to label these warnings.",
+  "usage": "local data, warnings = require('jsonDebug').decode(text, 'myFile.jbeam')\nfor _, w in ipairs(warnings) do log('W', 'x', w) end",
+  "notes": [
+    "Same accepted syntax as ljson (SJSON: comments, optional commas, unquoted keys, ':' or '=', root dictionary without braces, Infinity); see ljson.json.",
+    "Warnings have the form \"<context>: Duplicate key found: 'key' near line N, '<line>'\". The duplicate key overwrites the previous value.",
+    "decode(nil) returns nil and the (empty) warnings list. A syntax error raises error() as in ljson.",
+    "The module replaces table.clear with a function that does not empty the table if the LuaJIT extension is absent (a case that does not occur in normal gameplay)."
+  ],
+  "fields": {},
+  "functions": {
+    "decode": {
+      "desc": "Decodes SJSON and returns the value with the list of warnings (duplicate keys).",
+      "params": {
+        "si": {
+          "type": "string|nil",
+          "desc": "SJSON text"
+        },
+        "context": {
+          "type": "string|nil",
+          "desc": "label (e.g. file name) prefixed to the warnings"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "decoded value"
+        },
+        {
+          "type": "string[]",
+          "desc": "warnings"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

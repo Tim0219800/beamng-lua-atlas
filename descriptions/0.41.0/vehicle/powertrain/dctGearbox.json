@@ -1,0 +1,223 @@
+{
+  "path": "lua/vehicle/powertrain/dctGearbox.lua",
+  "module": "Powertrain component `dctGearbox`: dual-clutch gearbox (DCT). It contains two internal clutches (lane 1 and lane 2) that each receive a preselected gear (setGearIndex1 / setGearIndex2). It is of category `clutchlike` and `gearbox`: the engine takes it directly as a child (the parent must be an engine) and reads its `torqueDiff` value. The clutch ratios come from `electrics.values.clutchRatio1` and `clutchRatio2`, driven by a DCT gearbox controller. Modes: 'neutral', 'park', or other (forward/reverse depending on the gears).",
+  "usage": "local dct = powertrain.getDevice(\"gearbox\")\ndct:setGearIndex1(1)   -- lane 1 on 1st gear\ndct:setGearIndex2(2)   -- lane 2 preselected on 2nd\n-- the controller sets electrics.values.clutchRatio1 / clutchRatio2",
+  "notes": [
+    "Jbeam keys read: name, type, inputName, inputIndex, friction (N·m), dynamicFriction, torqueLossCoef (0..1, read but not used in the calculations of this file), additionalEngineInertia (kg·m², read by the engine), electricsClutchRatio1Name ('clutchRatio1'), electricsClutchRatio2Name ('clutchRatio2'), clutchStiffness (1), lockDampRatio1 / lockDampRatio2 (0.15), lockTorque (N·m, otherwise 1.25 * max engine torque + inertia * max RPM), lockSpring (N·m/rad, otherwise computed), parkLockTorque (1000), parkLockDampRatio (0.4), parkLockSpring, gearRatios (required list, same indexing as manualGearbox), gearWhineCoefs / gearWhineCoefsOutput / gearWhineCoefsInput, gearboxNode_nodes, breakTriggerBeam, and for the sounds: gearWhineOutputEvent, gearWhineInputEvent, forward/reverse Input/Output PitchCoef, gearWhine*Smoothing.",
+    "Gear indexing: identical to manualGearbox. gearRatios[0] is neutral, values >= 0 = forward, values < 0 = reverse (the first negative value in the list takes the lowest index).",
+    "Main fields: inputAV (rad/s, = parent.outputAV1), outputAV1 (rad/s, set by the child), outputTorque1 (N·m), gearRatio1 / gearRatio2 (ratios of the two lanes), gearIndex1 / gearIndex2, clutchAV1 / clutchAV2 (speeds at the output of each clutch, = outputAV1 * gearRatioN * lockCoef), clutchRatio1 / clutchRatio2 (0..1), clutchRatio (max of both), clutchAngle1 / clutchAngle2 (rad), torqueDiff1 / torqueDiff2 (N·m transmitted by each clutch), torqueDiff (sum, seen by the engine as load torque), lockTorque, minGearIndex, maxGearIndex, maxGearRatio, minGearRatio, cumulativeInertia1/2, cumulativeGearRatio (ratio of the most engaged lane), mode, lockCoef.",
+    "If the input speed is below half of the engine idle speed (inputAV < idleAV * 0.5), both clutches are forced open (anti-stall).",
+    "Inconsistencies: the device has no useful gearIndex or gearRatio fields (gearRatio is always 0), whereas updateSounds reads them: the gear whine coefficients then use gearWhineCoefs[nil] = 0 and gearRatio >= 0 is always true (\"forward\" pitch). setPartCondition does not handle isBroken (no onBreak on this device).",
+    "calculateInertia reads device.clutchRatio1/2 (values from the last frame) to choose cumulativeGearRatio; there is no guard against a zero parent inertia."
+  ],
+  "fields": {
+    "outputPorts": {
+      "type": "table<integer, boolean>",
+      "desc": "{[1]=true}."
+    },
+    "deviceCategories": {
+      "type": "table<string, boolean>",
+      "desc": "{clutchlike=true, gearbox=true}: the engine recognizes it as a clutch."
+    },
+    "requiredExternalInertiaOutputs": {
+      "type": "table<integer, integer>",
+      "desc": "{1}."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Builds the DCT gearbox: gear table (forward/reverse), parameters of the two clutches and of the parking lock, gear whine coefficients, then preselects gears 1 and 2.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data of the component (gearRatios required)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The device (class `device`)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "device": {
+      "desc": "Object returned by new(jbeamData). velocityUpdate/torqueUpdate depend on the mode (normal, neutral, park).",
+      "functions": {
+        "updateSounds": {
+          "desc": "Updates the volume and pitch of the gear sound loops (input and output) from smoothed speeds and torques. Called every frame.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Frame duration in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "velocityUpdate": {
+          "desc": "Called at each physics step: inputAV = parent.outputAV1; clutchAV1/2 = outputAV1 * gearRatio1/2 * lockCoef. Does not write a speed into the parent: the engine reads torqueDiff directly.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "torqueUpdate": {
+          "desc": "Called at each physics step: computes the two clutch torques (spring on the clutch angle + damping, clamped by lockTorque), torqueDiff = sum and outputTorque1 = sum of the torques * ratios. In neutral: everything at 0. In park: parking lock torque.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "applyDeformGroupDamage": {
+          "desc": "Reduces the lock torque coefficient (damageLockTorqueCoef, minimum 0.2) according to the damage.",
+          "params": {
+            "damageAmount": {
+              "type": "number",
+              "desc": "Amount of damage of the deformation group."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setPartCondition": {
+          "desc": "Applies wear (lock torque from 1 to 0.7 between 30000 km and 500000 km) and damage (integrity number 0..1 or table {damageLockTorqueCoef}).",
+          "params": {
+            "subSystem": {
+              "type": "any",
+              "desc": "Not used."
+            },
+            "odometer": {
+              "type": "number",
+              "desc": "Distance traveled in meters."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Number 0..1 or table {damageLockTorqueCoef}."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "getPartCondition": {
+          "desc": "Returns the integrity 0..1 (according to damageLockTorqueCoef) and the table {damageLockTorqueCoef}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Integrity 0..1."
+            },
+            {
+              "type": "table",
+              "desc": "{damageLockTorqueCoef}."
+            }
+          ],
+          "internal": true
+        },
+        "validate": {
+          "desc": "Checks that the parent is an engine (otherwise logs an error and returns false). Computes the default lockTorque, and the expected values (torque, speed, power) to normalize the sounds.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the parent is not an engine."
+            }
+          ],
+          "internal": true
+        },
+        "setMode": {
+          "desc": "Changes the mode ('neutral', 'park' or other) without validation, and selects the corresponding update functions. 'park' resets parkEngaged to 0.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'neutral', 'park' or other (normal operation)."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setGearIndex1": {
+          "desc": "Preselects the gear of lane 1 (index clamped to [minGearIndex, maxGearIndex]) and recomputes the powertrain inertia.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "Gear index (0 neutral, >0 forward, <0 reverse)."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setGearIndex2": {
+          "desc": "Preselects the gear of lane 2 (index clamped) and recomputes the powertrain inertia.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "Gear index (0 neutral, >0 forward, <0 reverse)."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setLock": {
+          "desc": "Locks (lockCoef = 0) or unlocks (1) the transmission.",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "true to lock."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "calculateInertia": {
+          "desc": "Computes the cumulative inertias of each lane (capped at half of the engine inertia), the springs and dampings of the two clutches, the maximum clutch angle, the parking lock and the cumulative ratios.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "resetSounds": {
+          "desc": "Resets the gear sound smoothers and values.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "initSounds": {
+          "desc": "Creates the gear sound loops (input and output), the smoothers and the pitch coefficients from the jbeam, and sets the FMOD parameter c_gearboxMaxPower.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the state of the two clutches, the torques and the wear/damage coefficients, then preselects gears 1 and 2.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component (friction)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

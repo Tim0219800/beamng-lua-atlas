@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/dragRace/getRacerStatus.lua",
+  "module": "Flowgraph node \"Get Drag Racer Status\" (category repeat_instant). Gives the state of a driver (vehId pin): isPlayable, lane, isDesqualified, desqualifiedReason, isFinished. When data is missing, the used outputs are false, 0 or empty string.",
+  "notes": [
+    "The spelling \"desqualified\" is the game's."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Clears data and dragData.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Reads dragBridge.getData and getRacerData(vehId) then writes the used pins."
+        }
+      }
+    }
+  }
+}

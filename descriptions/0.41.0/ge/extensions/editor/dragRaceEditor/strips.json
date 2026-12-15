@@ -1,0 +1,222 @@
+{
+  "path": "lua/ge/extensions/editor/dragRaceEditor/strips.lua",
+  "module": "Manages strips (drag tracks) in the drag race editor. A strip is a <id>.strip.json file in the level's dragstrips folder: id, name, description, endCamera, lanes (lanes with stage/endLine waypoints, boundary, zone) and stripZone. The module loads, selects, creates, deletes and saves strips (with file renaming if the id changes), draws the ImGui panels (list, details, lane editor) and the 3D preview (zones, boundaries). It also checks that the expected scene objects (BeamNGWaypoint, lights, displays) exist with names following the convention <stripId>_<type>_<lane number> and can rename those that carry old names (Prestagelight_1, display_time_1_r, BlueLight...).",
+  "notes": [
+    "Indices start at 1; -1 = no selection. The _filePath and _dirty fields of a strip are internal to the editor.",
+    "selectStrip writes to the current drag settings stripId = \"/levels/<level>/dragstrips/<id>.strip.json\" (or the id alone without a level), deselects the settings and exits the Edit Drag Zone mode.",
+    "A new strip (addStrip) contains two lanes, lane_left (blue) and lane_right (red), each with stage and endLine waypoints at the identity transform; the strip is _dirty=true.",
+    "The zone edit target is {type='stripZone', strip} or {type='laneZone', strip, laneIndex, lane}.",
+    "Boundary: oriented box (position, quaternion rotation, scale as half-dimensions); drawBoundariesInWorld draws it with a corner = pos - (x+y+z) and edges of length 2x.",
+    "drawAxisBox is a duplicate of lanes.drawAxisBox; its triangles are drawn with several vertex orders (front/back face)."
+  ],
+  "functions": {
+    "loadAllStrips": {
+      "desc": "Loads all strips of the level via dragSaveSystem.getAllStrips(), resets _dirty to false and fills in _filePath.",
+      "params": {}
+    },
+    "getAllStrips": {
+      "desc": "Returns the list of loaded strips.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array of strips"
+        }
+      ]
+    },
+    "hasSavedStrips": {
+      "desc": "Indicates whether at least one strip has a file on disk and is not modified.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "result"
+        }
+      ]
+    },
+    "getSelectedStripIndex": {
+      "desc": "Index (1-based) of the selected strip, -1 if none.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "index"
+        }
+      ]
+    },
+    "setSelectedStripIndex": {
+      "desc": "Sets the selected index without side effects.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "1-based index or -1"
+        }
+      }
+    },
+    "getSelectedStrip": {
+      "desc": "Returns the selected strip.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "strip or nil"
+        }
+      ]
+    },
+    "selectStrip": {
+      "desc": "Selects a strip (see notes: updates stripId of the current settings, exits zone editing, deselects the settings).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "1-based index"
+        }
+      }
+    },
+    "addStrip": {
+      "desc": "Adds a default \"New Strip\" strip with two lanes, unsaved, and selects it.",
+      "params": {}
+    },
+    "removeSelectedStrip": {
+      "desc": "Removes the selected strip from the list (file not deleted) and adjusts the selection.",
+      "params": {}
+    },
+    "saveStrip": {
+      "desc": "Saves the strip to <level dragstrips folder>/<id>.strip.json via dragSaveSystem.saveStrip. Creates the folder if needed and renames the old file if the id changed (fails if the new name already exists).",
+      "params": {
+        "strip": {
+          "type": "table",
+          "desc": "strip to save"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "success"
+        }
+      ]
+    },
+    "drawStripsList": {
+      "desc": "Draws the ImGui \"Strips\" section (Add, Remove, Save, Refresh, list; modified entries in orange).",
+      "params": {},
+      "internal": true
+    },
+    "drawStripDetails": {
+      "desc": "Draws the editing UI of the selected strip (id, name, description, end camera, zone, lane list, state of the expected scene objects).",
+      "params": {},
+      "internal": true
+    },
+    "editLane": {
+      "desc": "Selects a strip and a lane by index and returns the lane.",
+      "params": {
+        "stripIndex": {
+          "type": "integer",
+          "desc": "strip index (1-based)"
+        },
+        "laneIndex": {
+          "type": "integer",
+          "desc": "lane index (1-based)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "lane, nil if index out of bounds"
+        }
+      ]
+    },
+    "getSelectedLane": {
+      "desc": "Returns the selected lane of the selected strip.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "lane or nil"
+        }
+      ]
+    },
+    "drawLaneEditor": {
+      "desc": "Draws the editor of the selected lane (info, waypoints, boundary, zone; button for zone editing in the scene).",
+      "params": {},
+      "internal": true
+    },
+    "drawZonesInWorld": {
+      "desc": "Draws as 3D debug (\"faded\" mode) the strip zone and the lane zones, excluding the zone being edited, with the lane color.",
+      "params": {},
+      "internal": true
+    },
+    "drawStripsPreview": {
+      "desc": "Draws the name of the selected strip at the origin and its zones.",
+      "params": {},
+      "internal": true
+    },
+    "enableBoundaryGizmo": {
+      "desc": "Places the editor's axis gizmo on a boundary and hooks up the drag callbacks.",
+      "params": {
+        "boundary": {
+          "type": "table|nil",
+          "desc": "boundary with transform {position, rotation, scale}"
+        }
+      }
+    },
+    "beginBoundaryDrag": {
+      "desc": "Stores the boundary's starting transform in M.boundaryDragStart.",
+      "params": {
+        "boundary": {
+          "type": "table",
+          "desc": "boundary"
+        }
+      },
+      "internal": true
+    },
+    "draggingBoundary": {
+      "desc": "During dragging: copies the gizmo's position, rotation or scale into the boundary depending on the mode, and marks the strip as modified.",
+      "params": {
+        "boundary": {
+          "type": "table",
+          "desc": "boundary"
+        }
+      },
+      "internal": true
+    },
+    "endBoundaryDrag": {
+      "desc": "End of dragging: clears M.boundaryDragStart.",
+      "params": {
+        "boundary": {
+          "type": "table",
+          "desc": "boundary"
+        }
+      },
+      "internal": true
+    },
+    "drawAxisBox": {
+      "desc": "Draws a solid box as debug from a corner and three edge vectors.",
+      "params": {
+        "corner": {
+          "type": "vec3",
+          "desc": "corner"
+        },
+        "x": {
+          "type": "vec3",
+          "desc": "X edge"
+        },
+        "y": {
+          "type": "vec3",
+          "desc": "Y edge"
+        },
+        "z": {
+          "type": "vec3",
+          "desc": "Z edge"
+        },
+        "clr": {
+          "type": "ColorF",
+          "desc": "fill color"
+        }
+      }
+    },
+    "drawBoundariesInWorld": {
+      "desc": "Draws all boundaries of the lanes of the selected strip (magenta if selected, otherwise the lane color).",
+      "params": {},
+      "internal": true
+    }
+  }
+}

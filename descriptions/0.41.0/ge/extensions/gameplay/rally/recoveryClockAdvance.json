@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/recoveryClockAdvance.lua",
+  "module": "Table of the timer penalties applied at each vehicle recovery (reset) in rally. A recovery costs a fixed number of seconds, independent of the stage length. On a special stage: 5 s for a recovery, 0 s for a flip. Off a special stage (road section): 60 s and 10 s. Used by rallyManager:addRecoveryRaceTime.",
+  "fields": {
+    "specialStageSeconds": {
+      "type": "table<string, number>",
+      "desc": "Penalties on a special stage: recovery = 5, flip = 0 (the code path is kept but adds nothing)."
+    },
+    "nonSpecialStageSeconds": {
+      "type": "table<string, number>",
+      "desc": "Penalties off a special stage: recovery = 60, flip = 10."
+    }
+  },
+  "functions": {
+    "getSpecialStageSeconds": {
+      "desc": "Returns the penalty in seconds for a recovery type on a special stage; 0 if the type is unknown.",
+      "params": {
+        "recoveryType": {
+          "type": "string",
+          "desc": "\"recovery\" or \"flip\""
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds added to the timer"
+        }
+      ],
+      "internal": false
+    },
+    "getSeconds": {
+      "desc": "Returns the penalty in seconds depending on whether the stage is a special stage or not; 0 if the type is unknown.",
+      "params": {
+        "recoveryType": {
+          "type": "string",
+          "desc": "\"recovery\" or \"flip\""
+        },
+        "isSpecialStage": {
+          "type": "boolean",
+          "desc": "true for a special stage, false for a road section / other stage"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Seconds added to the timer"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

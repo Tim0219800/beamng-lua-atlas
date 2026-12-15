@@ -1,0 +1,116 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/genericTypeData.lua",
+  "module": "Mission editor panel that edits a mission's missionTypeData field. It lists the mission types (gameplay_missions_missions.getMissionTypes), picks the type-specific editor (gameplay_missions_missions.getMissionEditorForType) and, failing that or in \"Raw\" mode, offers a raw JSON editor. It also provides a popup that compares the mission variables with those of the open Flowgraph project (adding and fixing the type in one click). The module returns a constructor (function): require(...)(missionEditor) creates an instance via C:init.",
+  "usage": "local gtd = require('/lua/ge/extensions/editor/missionEditor/genericTypeData')(missionEditor)\ngtd:setMission(mission)\n-- in the editor's imgui loop:\ngtd:draw()",
+  "notes": [
+    "The type change (changeMissionType) remembers the old data per mission and per type in oldMissionTypeData, and restores them if you go back to the previous type.",
+    "The raw JSON editor caps the text at about 8*(2+max(128, 4*size)) / 8 characters (displayed as \"char limit\"). An invalid JSON is not saved and displays a message in red.",
+    "loadEditor is not called in this file; it looks for /gameplay/missionTypes/<type>/editor.lua and creates a default editor (editorHelper) otherwise.",
+    "The mission._dirty field is set to true at each modification to signal that a save is needed."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the \"Mission Type Data\" panel. Main fields: missionEditor, mission, missionTypes (sorted list), missionTypeEditors (editor per type), rawEditPerMission, oldMissionTypeData, mtdIssues.",
+      "functions": {
+        "init": {
+          "desc": "Constructor called by the function returned by the module. Gets the sorted list of mission types and the editor of each type.",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "loadEditor": {
+          "desc": "Looks for /gameplay/missionTypes/<missionType>/editor.lua and instantiates it with missionEditor. If the file does not exist or does not load, creates a generic editor via gameplay_missions_missions.editorHelper.",
+          "params": {
+            "missionType": {
+              "type": "string",
+              "desc": "Mission type name."
+            }
+          }
+        },
+        "setMission": {
+          "desc": "Sets the current mission, passes the container to its type's editor (setContainer) and recomputes the issues (checkContainer) into self.mtdIssues.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Mission data (id, missionType, missionTypeData...)."
+            }
+          },
+          "internal": true
+        },
+        "fillGeneric": {
+          "desc": "Replaces mission.missionTypeData with the fresh data provided by the mission's type editor (getNewData), or {} if there is none.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Mission to fill."
+            }
+          }
+        },
+        "changeMissionType": {
+          "desc": "Changes the mission's type: saves the current type's data, creates (or restores) those of the new type, then calls setMission again.",
+          "params": {
+            "newType": {
+              "type": "string",
+              "desc": "New mission type."
+            },
+            "force": {
+              "type": "boolean|nil",
+              "desc": "If true, clears the history of the old data of this mission before saving."
+            }
+          }
+        },
+        "openPopup": {
+          "desc": "Opens the imgui popup \"missionFGVariables\" (Flowgraph variables helper).",
+          "internal": false
+        },
+        "variablesHelperPopup": {
+          "desc": "Draws the popup that sorts the mission type's fields into missing variables, variables of a different type, correct ones, and variables present only in the Flowgraph. The buttons add the missing variables (default value of the type) or fix their type in the current Flowgraph project (editor_flowgraphEditor.getManager()). Call every frame."
+        },
+        "draw": {
+          "desc": "Draws the panel: mission type combo, \"Raw\" checkbox, \"Auto fix N issues\" button, then the type's editor or the raw JSON editor.",
+          "internal": true
+        },
+        "drawTools": {
+          "desc": "For each type whose editor defines toolsFunctions, creates a submenu and calls that function.",
+          "internal": true
+        },
+        "drawViewsMenu": {
+          "desc": "For each type whose editor defines viewFunctions, creates a submenu and calls that function.",
+          "internal": true
+        },
+        "drawViews": {
+          "desc": "Calls drawViews(list of missions) on each type editor that defines it.",
+          "internal": true
+        },
+        "getCurrentEditorHelper": {
+          "desc": "Returns the editor of the current mission's type.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Editor (editorHelper) of the current type."
+            }
+          ]
+        },
+        "getMissionIssues": {
+          "desc": "Returns a mission's list of issues: result of checkContainer of its type's editor, plus those of the type's calculateMissionIssues if it exists (called in pcall).",
+          "params": {
+            "m": {
+              "type": "table",
+              "desc": "Mission to check."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "List of elements {label, severity}."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/selectionLabelOverlay.lua",
+  "module": "Draws the labels (dark panels with colored border) of the Easy Select tool with the imgui drawList. \"followMouse\" labels are stacked near the cursor (18 px offset, left side if they exit the viewport); the others are anchored above their screen position. Priority labels (label.priority == true) come first.",
+  "functions": {
+    "draw": {
+      "desc": "Draws all labels of the list.",
+      "params": {
+        "drawList": {
+          "type": "ImDrawList*",
+          "desc": "imgui draw list"
+        },
+        "labels": {
+          "type": "table",
+          "desc": "List of labels {text, color (U32), followMouse, priority, position (ImVec2, if not followMouse)}"
+        },
+        "mouse": {
+          "type": "ImVec2",
+          "desc": "Mouse position"
+        },
+        "viewport": {
+          "type": "ImGuiViewport",
+          "desc": "Viewport (Pos and Size) used to keep labels visible"
+        }
+      }
+    }
+  }
+}

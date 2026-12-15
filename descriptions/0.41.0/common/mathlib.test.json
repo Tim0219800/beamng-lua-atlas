@@ -1,0 +1,182 @@
+{
+  "path": "lua/common/mathlib.test.lua",
+  "module": "Unit tests of mathlib (vec3, quat, scalar helpers, curves, geometry, StackVec3/push3), to be run with testFramework/TestManager. Also contains loop performance tests and \"no garbage\" tests that verify that in-place operations allocate no memory. Launch: `require('testFramework/TestManager'):runTestFiles('mathlib')` in the GE console. Useful to a modder as a catalog of usage examples of the mathlib functions.",
+  "usage": "require('testFramework/TestManager'):runTestFiles('mathlib')",
+  "notes": [
+    "Each function takes a context `ctx` provided by TestManager and is not meant to be called directly.",
+    "Constant EPS = 1e-6 for float comparisons; assertVec3 compares x, y, z and assertFinite rejects NaN and ±inf.",
+    "The \"Perf\" tests do 10000 iterations; the \"NoGarbage\" tests impose an allocation budget (allowGarbage 0 to 1024 bytes, checkGarbage(0))."
+  ],
+  "functions": {
+    "testMathlibVec3Core": {
+      "desc": "Tests the vec3 constructors, basic arithmetic, normalization and the helpers.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context (TestManager)."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibVec3Geom": {
+      "desc": "Tests the geometric methods of vec3: distances, barycentric coordinates, projection, orthonormal basis, mutators.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibVec3NoiseAndHelpers": {
+      "desc": "Tests the noise/random generators of vec3 and the axis and line helpers.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibPush3": {
+      "desc": "Tests StackVec3 (push3): parity with the basic vec3 operations.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibQuat": {
+      "desc": "Tests quaternion construction, algebra, interpolation and conversions.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibGeneric": {
+      "desc": "Tests the generic scalar helpers: sign, clamp, interpolation, medians, bounds.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibCurves": {
+      "desc": "Tests the curve interpolation helpers (spline families, Catmull-Rom, Bézier).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibGeom": {
+      "desc": "Tests the families of geometric overlap, containment and intersection helpers.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testMathlibSpecialValuesAndOddities": {
+      "desc": "Tests behavior on NaN, infinity and division by zero in the math helpers.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testPerfVec3Batch": {
+      "desc": "Benchmark: vec3 arithmetic (dot, length, cross, normalized, sum) over 10000 iterations.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testPerfQuatBatch": {
+      "desc": "Benchmark: quaternion operations over 10000 iterations.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testPerfScalarBatch": {
+      "desc": "Benchmark: scalar math helpers in a tight loop.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testPerfGeometryBatch": {
+      "desc": "Benchmark: representative geometric queries in a tight loop.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testNoGarbageScalarMathHelpers": {
+      "desc": "Verifies that the scalar helpers loop (sign, clamp, lerp, smoothstep, biasFun...) allocates nothing (budget 512 bytes, checkGarbage(0)).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testNoGarbageVec3InPlace": {
+      "desc": "Verifies that the in-place vec3 operations (setAdd2, setSub, setScaled, setComponentMul, setLerp, setCross) allocate nothing.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testNoGarbageQuatInPlace": {
+      "desc": "Verifies that the in-place quaternion operations (setMul2, setInvMul2, setMulInv2, normalize) allocate nothing.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    },
+    "testNoGarbageScalarSingleShot": {
+      "desc": "Verifies that clamp, lerp, inverseLerp and smoothstep called once allocate no memory (budget 0).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context."
+        }
+      },
+      "internal": true
+    }
+  }
+}

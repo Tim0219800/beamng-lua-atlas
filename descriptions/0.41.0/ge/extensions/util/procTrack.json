@@ -1,0 +1,437 @@
+{
+  "path": "lua/ge/extensions/util/procTrack.lua",
+  "module": "Procedural generator of gymkhana-style courses, used by track generation scenarios. From starting rectangles (params.startingRects), it splits the area with util/rectangleGen to get a graph of key points, searches for a random path through them (depth-first search with backtracking), turns it into a winding track (turns, loops, straight lines), then creates in the level, under a \"GymkhanaArena\" SimGroup, the road (DecalRoad), cones, gates, concrete rings, barrels and BeamNGWaypoint waypoints for the current scenario. A seed makes the track reproducible; it can also be expressed as words (intToWords/wordsToInt). The objects use models from the driver_training level.",
+  "usage": "local p = extensions.util_procTrack.getDefaultParams()\np.populateFunction = function(params, scenarioParam) --[[ fill params.startingRects ]] end\np.decoration.afterFunction = function(scenarioParam) end\nextensions.util_procTrack.makeGymkhana(p)",
+  "notes": [
+    "The caller must provide params.populateFunction(params, scenarionParam) (which fills params.startingRects, rootX/rootY/rootZ, etc.) and params.decoration.afterFunction(scenarionParam); the field name is spelled \"scenarionParam\" (typo kept from the code).",
+    "Default parameters: root area (rootX, rootY, rootZ, rootAngleRad), attempt limits (nodeCreationCounter 5, pathCounter 15), rectModeParams (minXDist/minYDist 15 m, minNodes 6, maxNodes 27, density 0.85 per 1000 m2, fixNodes), path (minRadius 2.5, pylonRadiusThreshold 6, loop and gate probabilities, closed, lapCount), decoration (gateHeight 3, gateWidth 4.5).",
+    "The number of nodes is (number of noSplit rectangles) + area / (1000 / density) + a random value between randomMin and randomMax, clamped between minNodes and maxNodes. Beyond 27 generation can become extremely long (code comment).",
+    "The path search is a depth-first search with backtracking on a Hamiltonian path problem (NP-complete): the worst case is very costly.",
+    "The seed is an integer: without a seed, it is drawn with os.time then math.random. math.randomseed(params.seed) is called in checkParams.",
+    "Generation modifies the level (creation of SimGroup, DecalRoad, TSStatic, waypoints, be:reloadCollision()) and the current scenario (scenario.nodes, scenario.lapConfig); it deletes the old GymkhanaArena group.",
+    "With debug.neighbours = true (default value) white debug roads connect neighboring nodes; debug.rects is also true by default.",
+    "makeBarrel concatenates skin with no default value: a nil skin would cause a Lua error.",
+    "The local coordinates (x, y, z) passed to getPosition are rotated by rootAngleRad then offset by rootX/rootY/rootZ."
+  ],
+  "functions": {
+    "getDefaultParams": {
+      "desc": "Returns a new table of default parameters for a gymkhana (see notes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Default parameters"
+        }
+      ],
+      "internal": false
+    },
+    "reGenerate": {
+      "desc": "Regenerates the whole track reusing populateFunction, scenarionParam and afterFunction from the current parameters, with the given seed. makeGymkhana must have been called before.",
+      "params": {
+        "seed": {
+          "type": "integer|nil",
+          "desc": "New seed (nil: a random seed is drawn)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "makeGymkhana": {
+      "desc": "Main function: validates the parameters, generates the points, the path, the road, the cones/gates, the scenario waypoints, then calls decoration.afterFunction and displays a message with the seed.",
+      "params": {
+        "inParams": {
+          "type": "table",
+          "desc": "Parameters (see getDefaultParams)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "checkParams": {
+      "desc": "Checks and completes the parameters: sets the seed, calls populateFunction, computes the density and the target number of nodes (clamped by minNodes and maxNodes) and loads util/rectangleGen.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "makeBaseNodePositions": {
+      "desc": "Generates the graph of key points (via rectangleGen.getGraph) and, if debug.neighbours is true, draws debug roads between neighbors.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Graph {nodes, start, finish}"
+        }
+      ],
+      "internal": false
+    },
+    "makePath": {
+      "desc": "Searches for a random path in the graph, by depth-first search with backtracking. Uses the start/finish nodes (rectangle flags, otherwise the nodes closest to params.start/finish). In closed circuit mode, picks a neighbor of the start that does not cut the graph.",
+      "params": {
+        "graph": {
+          "type": "table",
+          "desc": "Graph from makeBaseNodePositions"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "List of path nodes, or nil if no path found"
+        }
+      ],
+      "internal": false
+    },
+    "currentEdgeNotOK": {
+      "desc": "Tests whether adding the next edge from the current node is forbidden.",
+      "params": {
+        "current": {
+          "type": "table",
+          "desc": "Current node"
+        },
+        "path": {
+          "type": "table",
+          "desc": "Path in progress"
+        },
+        "nodes": {
+          "type": "table",
+          "desc": "Graph nodes"
+        },
+        "finishNode": {
+          "type": "table|nil",
+          "desc": "Finish node"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the edge is not allowed"
+        }
+      ],
+      "internal": false
+    },
+    "edgeCreatesSplitGraph": {
+      "desc": "Tests whether adding nextNode to the path would split the remaining graph into unconnected parts.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path in progress"
+        },
+        "nextNode": {
+          "type": "table",
+          "desc": "Candidate node"
+        },
+        "nodes": {
+          "type": "table",
+          "desc": "Graph nodes"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the graph would be split"
+        }
+      ],
+      "internal": false
+    },
+    "isInList": {
+      "desc": "Tests whether an element is present in a list.",
+      "params": {
+        "list": {
+          "type": "table",
+          "desc": "List"
+        },
+        "element": {
+          "type": "any",
+          "desc": "Element searched for"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if present"
+        }
+      ],
+      "internal": false
+    },
+    "createWindingPath": {
+      "desc": "Extracts layout information (angles, distances, normals) from the path, determines the radii and node types (straight, curve, loop, gate) then computes the road points.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path from makePath"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Nodes with their road points (points)"
+        }
+      ],
+      "internal": false
+    },
+    "getBaseInformationFromPath": {
+      "desc": "Extracts basic information from the path: angles, distances, normals, etc.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path from makePath"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Enriched nodes"
+        }
+      ],
+      "internal": false
+    },
+    "determineInOutAngle": {
+      "desc": "Determines the entry and exit angles around the circles (turns).",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Layout nodes"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getPathRoadNodes": {
+      "desc": "Computes all the points needed to create the road around the nodes.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Layout nodes"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "createWindingRoad": {
+      "desc": "Creates the road's DecalRoad objects (materials tread_marks_clean and road_orange_markings) in the GymkhanaArena group.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Nodes with road points"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "decorateStartAndFinish": {
+      "desc": "Decorates the start and finish nodes.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Layout nodes"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "createPylons": {
+      "desc": "Creates the cones, gates and concrete rings at the nodes (circle or central cone depending on the radius, gate for a straight line or a zero radius).",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Layout nodes"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "createWaypointsForScenario": {
+      "desc": "Creates the positions and angles of the waypoints (directional BeamNGWaypoint objects) and fills scenario.nodes / scenario.lapConfig of the current scenario.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "Layout nodes"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "dist": {
+      "desc": "2D Euclidean distance from point (a, b) to point (x, y).",
+      "params": {
+        "a": {
+          "type": "number",
+          "desc": "X of the first point"
+        },
+        "b": {
+          "type": "number",
+          "desc": "Y of the first point"
+        },
+        "x": {
+          "type": "number",
+          "desc": "X of the second point"
+        },
+        "y": {
+          "type": "number",
+          "desc": "Y of the second point"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Distance"
+        }
+      ],
+      "internal": false
+    },
+    "makePylon": {
+      "desc": "Creates a cone (TSStatic barriersegment from the driver_training level) at a local position of the course.",
+      "params": {
+        "pos": {
+          "type": "number[]",
+          "desc": "Local position {x, y, z}"
+        },
+        "size": {
+          "type": "number|number[]|nil",
+          "desc": "Scale: number (height, width 0.33) or {x, y, z} (default {0.33, 0.33, 1})"
+        },
+        "rot": {
+          "type": "number|nil",
+          "desc": "Local rotation in degrees (default 0)"
+        },
+        "skin": {
+          "type": "string|nil",
+          "desc": "Model name suffix (default empty)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "makeGate": {
+      "desc": "Creates a gate (TSStatic gate.dae) at a local position.",
+      "params": {
+        "pos": {
+          "type": "number[]",
+          "desc": "Local position {x, y, z}"
+        },
+        "rot": {
+          "type": "number|nil",
+          "desc": "Local rotation in degrees (default 0)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "makeConcreteRing": {
+      "desc": "Creates a concrete ring (TSStatic ring_2m.dae) of the given radius (minimum 1).",
+      "params": {
+        "pos": {
+          "type": "number[]",
+          "desc": "Local position {x, y, z}"
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Radius (X and Y scale)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "makeBarrel": {
+      "desc": "Creates a signaling barrel (TSStatic barrelmarker_<skin>.dae), rotated by 180 degrees in addition to rot.",
+      "params": {
+        "pos": {
+          "type": "number[]",
+          "desc": "Local position {x, y, z}"
+        },
+        "rot": {
+          "type": "number|nil",
+          "desc": "Local rotation in degrees (default 0)"
+        },
+        "skin": {
+          "type": "string",
+          "desc": "Model suffix (required)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getRotationDeg": {
+      "desc": "Converts a local angle (degrees) to a global angle by removing the course root's rotation.",
+      "params": {
+        "dd": {
+          "type": "number",
+          "desc": "Local angle in degrees"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Global angle in degrees"
+        }
+      ],
+      "internal": false
+    },
+    "getPosition": {
+      "desc": "Transforms a local position of the course into a global position (rotation by rootAngleRad then offset by rootX, rootY, rootZ).",
+      "params": {
+        "xx": {
+          "type": "number",
+          "desc": "Local X"
+        },
+        "yy": {
+          "type": "number",
+          "desc": "Local Y"
+        },
+        "zz": {
+          "type": "number",
+          "desc": "Local Z"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Global {x, y, z}"
+        }
+      ],
+      "internal": false
+    },
+    "getSeed": {
+      "desc": "Returns the seed of the current track.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Seed, or nil if no track generated"
+        }
+      ],
+      "internal": false
+    },
+    "wordsToInt": {
+      "desc": "Converts a sequence of 5-letter words (seed expressed as words) to an integer.",
+      "params": {
+        "word": {
+          "type": "string",
+          "desc": "Concatenated words (5 letters each)"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Integer seed"
+        }
+      ],
+      "internal": false
+    },
+    "intToWords": {
+      "desc": "Converts an integer seed to a sequence of concatenated 5-letter words (base of the word list size).",
+      "params": {
+        "int": {
+          "type": "integer",
+          "desc": "Seed"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Concatenated words"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

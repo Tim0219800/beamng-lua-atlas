@@ -1,0 +1,252 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/modalOperatorCommon.lua",
+  "module": "Functions shared by the modal operators (rotate, scale, translate) of the Easy Select tool: starting a transform session on the selection, handling X/Y/Z axis constraints (world/local, exclusion with Shift), numeric input, confirm/cancel (Enter or left click in the viewport = confirm; Esc or right click = cancel), world-to-screen projection, and drawing the HUD and indicators near the mouse.",
+  "notes": [
+    "The session anchor is the last object of editor.selection.object; the pivot is the center of editor.objectSelectionBBox if valid, otherwise the anchor position.",
+    "Pressing the same axis key twice (same exclusion state) toggles local/world space; another axis recreates the constraint with the default space.",
+    "The \"state\" object returned by begin contains pivot, camera, startRay, startMouse, worldAxes, localAxes, constraint, defaultLocal, numeric; operators add their own fields to it."
+  ],
+  "functions": {
+    "normalized": {
+      "desc": "Normalizes a vector; returns fallback if its length is <= 0.0001.",
+      "params": {
+        "vector": {
+          "type": "vec3",
+          "desc": "Vector to normalize"
+        },
+        "fallback": {
+          "type": "vec3",
+          "desc": "Fallback value"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": ""
+        }
+      ]
+    },
+    "currentRay": {
+      "desc": "Current camera-mouse ray (getCameraMouseRay).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{origin = vec3, direction = normalized vec3} or nil"
+        }
+      ]
+    },
+    "rayPlanePoint": {
+      "desc": "Intersection of a ray with a plane.",
+      "params": {
+        "ray": {
+          "type": "table|nil",
+          "desc": "{origin, direction}"
+        },
+        "planePoint": {
+          "type": "vec3",
+          "desc": "Point of the plane"
+        },
+        "planeNormal": {
+          "type": "vec3",
+          "desc": "Plane normal"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Intersection point, nil if the ray is parallel (|denominator| <= 0.0001) or there is no ray"
+        }
+      ]
+    },
+    "begin": {
+      "desc": "Opens the transform session on the selection and creates the operator state. Returns nil if there is no anchor, no camera/ray, or if transformSession.begin fails.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "{historyName = history transaction name, defaultLocal = boolean}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "operator state"
+        }
+      ]
+    },
+    "updateConstraint": {
+      "desc": "Reads the X/Y/Z keys and updates state.constraint = {axis, exclude, localSpace}.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Operator state"
+        },
+        "allowExclude": {
+          "type": "boolean",
+          "desc": "If true, holding Shift means \"exclude this axis\""
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the constraint changed this frame"
+        }
+      ]
+    },
+    "setLocalSpace": {
+      "desc": "Sets the default local/world space and applies it to the active constraint; then ignores the top row key 4 for numeric input on the next update.",
+      "params": {
+        "state": {
+          "type": "table|nil",
+          "desc": "State"
+        },
+        "localSpace": {
+          "type": "boolean",
+          "desc": "true = local"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if state is nil"
+        }
+      ]
+    },
+    "axes": {
+      "desc": "Current axis set (localAxes if the constraint is in local space, otherwise worldAxes).",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{x, y, z} of vec3"
+        }
+      ]
+    },
+    "activeAxis": {
+      "desc": "Vector of the constrained axis, or nil without constraint.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": ""
+        }
+      ]
+    },
+    "updateNumeric": {
+      "desc": "Updates the numeric input (transformNumericInput) and returns the entered value.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State"
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "entered value or nil"
+        }
+      ]
+    },
+    "finishRequested": {
+      "desc": "Tests the end keys.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "\"cancel\" (Esc/right click), \"confirm\" (Enter, numpad Enter, left click in the viewport) or nil"
+        }
+      ]
+    },
+    "finish": {
+      "desc": "Ends the session: confirm calls transformSession.finish (if nothing is committed, returns \"cancel\"), otherwise transformSession.cancel; restores the cursor.",
+      "params": {
+        "result": {
+          "type": "string",
+          "desc": "\"confirm\" or \"cancel\""
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "effective result"
+        },
+        {
+          "type": "any",
+          "desc": "completion information returned by transformSession.finish"
+        }
+      ]
+    },
+    "projectToScreen": {
+      "desc": "Projects a world point to screen coordinates. nil if the point is behind the camera or nearly in its plane (depth <= 0.0001).",
+      "params": {
+        "camera": {
+          "type": "table",
+          "desc": "Camera context (pos, forward, right, up, halfTan, aspect, viewportX/Y, width, height)"
+        },
+        "point": {
+          "type": "vec3",
+          "desc": "World point"
+        }
+      },
+      "returns": [
+        {
+          "type": "ImVec2|nil",
+          "desc": ""
+        }
+      ]
+    },
+    "drawInteractionHint": {
+      "desc": "Hides the system cursor and draws at the cursor a dot with chevrons (rotate: tangents; scale: radial; translate: 4 directions) and, except for translate, a dotted line from the pivot to the mouse.",
+      "params": {
+        "kind": {
+          "type": "string",
+          "desc": "\"rotate\", \"scale\" or \"translate\""
+        },
+        "pivotScreen": {
+          "type": "ImVec2|nil",
+          "desc": "Pivot in screen coordinates (nothing is drawn if nil)"
+        }
+      }
+    },
+    "setInteractionCursorHidden": {
+      "desc": "Hides or re-shows the cursor via the Canvas object (setCursorVisible).",
+      "params": {
+        "hidden": {
+          "type": "boolean",
+          "desc": "true to hide"
+        }
+      }
+    },
+    "drawHud": {
+      "desc": "Draws a two-line panel near the mouse (line 1: prefix + details; line 2: help), kept within the viewport.",
+      "params": {
+        "prefix": {
+          "type": "string",
+          "desc": "Letter/title (e.g. \"R\", \"S\")"
+        },
+        "details": {
+          "type": "string",
+          "desc": "Constraint, space and value"
+        },
+        "help": {
+          "type": "string",
+          "desc": "Key help text"
+        },
+        "border": {
+          "type": "integer",
+          "desc": "imgui U32 color of the border"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/gameplay/rally/compositors/styles/spanish/numbering/one_to_six.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Shared Spanish corner numbering from 1 to 6: spoken texts (uno, dos, tres, cuatro, cinco, seis), physical diameter ranges (m), visuals with the BeamNG CSS palette (red550, orange, yellow400, peach300, blue500, green500) and arc length brackets (corta, standard without text, media larga, larga, extra larga). Used by spanish/enthusiast.
+--- Access: extension `gameplay_rally_compositors_styles_spanish_numbering_one_to_six`: `extensions.load("gameplay_rally_compositors_styles_spanish_numbering_one_to_six")`, then the global `gameplay_rally_compositors_styles_spanish_numbering_one_to_six`
+---@class gameplay_rally_compositors_styles_spanish_numbering_one_to_six
+---@field id string 'one_to_six'.
+---@field intensity table[] Six entries {id, text, diameter, visual} ordered from one to six.
+---@field lengthsByIntensity table<string, table[]> For each intensity, five brackets {id, text, arcMeters={min,max}} (short, standard, halfLong, long, extraLong).
+gameplay_rally_compositors_styles_spanish_numbering_one_to_six = {}
+

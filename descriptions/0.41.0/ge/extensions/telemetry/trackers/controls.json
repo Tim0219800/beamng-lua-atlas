@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/controls.lua",
+  "module": "Controls telemetry tracker: reports the steering method used (one-off event \"controlsUsed\") and, when the game closes, the number of uses of each bound action (\"inputActionUse\", via ActionMap.getActionUseCounts). Connected devices belong to the hardware survey (hardware tracker), not this one.",
+  "notes": [
+    "controlsUsed is a one-off event, not a duration: the method almost never changes in a session. It is reported per vehicle, so a vehicle change reports it again.",
+    "The extension unloads before telemetry_core flushes its buffer, so the inputActionUse event still reaches the file.",
+    "On a Lua reload (onSerialize with reason == \"reload\"), the action report is skipped to avoid duplicates; it is only reported once per extension lifetime."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onSteeringFilterChanged": {
+      "desc": "Hook called when the vehicle's steering filter changes: records the controlsUsed event with the method.",
+      "params": {
+        "method": {
+          "type": "string",
+          "desc": "Steering method (inferred from code: name of the steering filter/mode)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: sends the count of action uses (except on Lua reload or if already done).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before unload/reload: remembers whether the reason is a Lua reload.",
+      "params": {
+        "reason": {
+          "type": "string",
+          "desc": "Reason for the serialization (\"reload\" on reload)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

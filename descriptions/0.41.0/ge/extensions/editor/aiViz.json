@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/editor/aiViz.lua",
+  "module": "Visualization of the AI navgraph in the editor. When a draw mode is active, draws the navigation map nodes (map.getMap().nodes) as spheres, the links (prisms colored according to the mode), the lanes and direction arrows (lanes or oneWay), and highlights the node or link hovered by the mouse. Four exclusive modes: drivability, type (public/private), speedLimit and hiddenInNavi. Nearby links (less than 100 m in path distance from the hovered node) are also drawn in green. Nodes are indexed in a quadtree.",
+  "usage": "editor_aiViz.enableDrawMode(\"speedLimit\", true)\nprint(editor_aiViz.getDrawMode())",
+  "notes": [
+    "enableDrawMode disables the other modes when one is enabled; with an unknown mode, an error is logged.",
+    "Colors: drivability as a rainbow (value clamped 0-1), speedLimit clamped to 0-36 m/s, link text in g or \"m/s\" (value in m/s).",
+    "Nodes are not drawn as spheres when the current edit mode is \"Edit Road\".",
+    "The node lists are reloaded after the onNavgraphReloaded hook."
+  ],
+  "functions": {
+    "enableDrawMode": {
+      "desc": "Enables or disables a draw mode; enabling a mode disables the others.",
+      "params": {
+        "mode": {
+          "type": "string",
+          "desc": "\"drivability\", \"type\", \"speedLimit\" or \"hiddenInNavi\"."
+        },
+        "enabled": {
+          "type": "boolean",
+          "desc": "Enable or disable."
+        }
+      },
+      "internal": false
+    },
+    "getDrawMode": {
+      "desc": "Returns the active draw mode.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Mode name or nil if nothing is drawn."
+        }
+      ],
+      "internal": false
+    },
+    "onEditorGui": {
+      "desc": "Editor drawing hook: handles hovering (camera/mouse ray against nodes and links) and draws the nodes near the camera according to the mode.",
+      "internal": true
+    },
+    "onNavgraphReloaded": {
+      "desc": "Hook emitted when the navgraph is reloaded: empties the node cache and rebuilds the quadtree.",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "path": "lua/ge/extensions/gameplay/markerInteraction.lua",
+  "module": "Manages every frame (onPreRender) the display and interaction of mission/activity markers in freeroam and career: selects the clusters of nearby markers (radius 100 m) via the gameplay_playmodeMarkers quadtree, displays them, updates their ground decals, and opens the activity acceptance window when the player is stopped (less than 1 km/h, with hysteresis up to 3 km/h) or on foot in a zone. Also handles clearing the guidance on arrival (less than 7 m), single-screen multiplayer mode (multiseat) and mission formatting for the UI. The old mission launch functions are deprecated.",
+  "notes": [
+    "Deprecated: startMissionById, stopMissionById and changeUserSettings only log an error and a stack trace; use gameplay_missions_missionManager.",
+    "Inconsistency: M.restartCurrent, M.abandonCurrent and M.getClusterMarker are assigned to local variables that are never defined: these fields are nil.",
+    "Probable bug: formatMission reads \"mission.missionType\" while the variable is m (the global mission is nil in this file); if m.missionTypeLabel is nil, the evaluation causes an error.",
+    "Probable bug: formatDataForUi calls M.isStateWithPlaymodeMarkers, which is not defined in this module (it exists in gameplay_playmodeMarkers); the call would fail.",
+    "Threshold speeds: stop < 1/3.6 then > 3/3.6 m/s; cruising 20 to 30 km/h (in m/s, 20/3.6 and 30/3.6).",
+    "Markers are only shown if the camera is not in photo mode, the editor is not active and the showMissionMarkers setting (or career, tutorial, first drive) allows it, except for a cluster taken in focus (navigation).",
+    "Emits the hooks onActivityAcceptGatherData(elemData, activityData), onMissionAvailabilityChanged({missionCount}) and onReachedTargetPos."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_missions_missions, gameplay_missions_missionManager, freeroam_bigMapMode, gameplay_playmodeMarkers, freeroam_bigMapPoiProvider, ui_missionInfo."
+    },
+    "restartCurrent": {
+      "type": "nil",
+      "desc": "Always nil: reference to an undefined local variable."
+    },
+    "abandonCurrent": {
+      "type": "nil",
+      "desc": "Always nil: reference to an undefined local variable."
+    },
+    "getClusterMarker": {
+      "type": "nil",
+      "desc": "Always nil: reference to an undefined local variable."
+    },
+    "navigationPoiId": {
+      "type": "string|nil",
+      "desc": "ID of the POI the player is navigating to (set by onNavigateToMission); its cluster stays displayed."
+    },
+    "reachedTargetPos": {
+      "type": "vec3|nil",
+      "desc": "Last target reached; reset to nil when the player moves more than 20 m away from it."
+    }
+  },
+  "functions": {
+    "getCurrentInteractableElements": {
+      "desc": "Returns the list of currently interactive elements (those of the open acceptance window).",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Marker interaction elements."
+        }
+      ],
+      "internal": false
+    },
+    "formatMission": {
+      "desc": "Builds a mission's data table for the UI (name, description, preview, settings, attributes, progress, unlocks, context buttons).",
+      "params": {
+        "m": {
+          "type": "table",
+          "desc": "Mission object."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Mission information formatted for the interface."
+        }
+      ],
+      "internal": false
+    },
+    "formatDataForUi": {
+      "desc": "Formats the missions of the current interactive elements for the UI, sorted by gameplay_missions_unlocks.depthIdSort.",
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "List of formatted missions, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "startMissionById": {
+      "desc": "Deprecated: logs an error and a stack trace, starts nothing.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Mission ID (ignored)."
+        },
+        "userSettings": {
+          "type": "table|nil",
+          "desc": "Ignored."
+        },
+        "startingOptions": {
+          "type": "table|nil",
+          "desc": "Ignored."
+        }
+      },
+      "internal": false
+    },
+    "stopMissionById": {
+      "desc": "Deprecated: logs an error and a stack trace.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Mission ID (ignored)."
+        },
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Ignored."
+        }
+      },
+      "internal": false
+    },
+    "changeUserSettings": {
+      "desc": "Deprecated: logs an error and a stack trace.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Mission ID (ignored)."
+        },
+        "settings": {
+          "type": "table",
+          "desc": "Ignored."
+        }
+      },
+      "internal": false
+    },
+    "setPreselectedMissionId": {
+      "desc": "Stores a preselected mission ID (the variable is not read anywhere in this file).",
+      "params": {
+        "mId": {
+          "type": "string|nil",
+          "desc": "Mission ID."
+        }
+      },
+      "internal": false
+    },
+    "getGameContext": {
+      "desc": "Returns the mission screen data via gameplay_missions_missionScreen.getMissionScreenData().",
+      "params": {
+        "fromMissionMenu": {
+          "type": "boolean|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Mission screen data."
+        }
+      ],
+      "internal": false
+    },
+    "onSelectDetailPromptClicked": {
+      "desc": "Called by the UI when the player chooses an entry of the acceptance window: closes the dialog, clears ActivityAcceptUpdate and executes the chosen entry's buttonFun.",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index of the entry (1-based) in promptData."
+        }
+      },
+      "internal": false
+    },
+    "closeViewDetailPrompt": {
+      "desc": "If force is true, closes the acceptance window, sends onMissionAvailabilityChanged with missionCount = 0 to the UI and the extensions.",
+      "params": {
+        "force": {
+          "type": "boolean|nil",
+          "desc": "Without true, does nothing."
+        }
+      },
+      "internal": false
+    },
+    "onSettingsChanged": {
+      "desc": "Settings change hook: re-reads the resolution (GFXDevice.getVideoMode) and the aspect ratio.",
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Pre-render hook, every frame: if the game state has play mode markers, handles arrival at the target, guidance and calls the display of the current level's mission markers; otherwise clears gameplay_playmodeMarkers.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta in seconds."
+        }
+      },
+      "internal": true
+    },
+    "clearCache": {
+      "desc": "Forces the acceptance window to be re-evaluated on the next pass.",
+      "internal": false
+    },
+    "skipNextIconFading": {
+      "desc": "Enables a local flag skipIconFading reset to false at the end of the next frame (no read in this file).",
+      "internal": false
+    },
+    "showMissionMarkersToggled": {
+      "desc": "To be called when the marker display setting changes: clears the raw POIs (gameplay_rawPois.clear) and forces the big map POIs to be sent again.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "New state (unused)."
+        }
+      },
+      "internal": false
+    },
+    "setMarkersVisibleTemporary": {
+      "desc": "Temporarily shows or hides all markers (except the focused cluster).",
+      "params": {
+        "visible": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      },
+      "internal": false
+    },
+    "setForceReevaluateOpenPrompt": {
+      "desc": "Forces the acceptance window to be re-evaluated on the next frame.",
+      "internal": false
+    },
+    "onAnyMissionChanged": {
+      "desc": "Hook: on any mission state change, forces the POIs to be sent again; at start (state == \"started\"), deselects the big map, removes the focuses and closes the acceptance window if open.",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "Mission state (for example \"started\")."
+        }
+      },
+      "internal": true
+    },
+    "onNavigateToMission": {
+      "desc": "Hook: resets the marker focuses then stores the POI being navigated to.",
+      "params": {
+        "poiId": {
+          "type": "string",
+          "desc": "ID of the target POI."
+        }
+      },
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Level end hook: forgets the navigation POI.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "internal": true
+    },
+    "onUIPlayStateChanged": {
+      "desc": "Hook: on entering play mode (enteredPlay true), forces the acceptance window to be re-evaluated.",
+      "params": {
+        "enteredPlay": {
+          "type": "boolean",
+          "desc": "true if the UI switches to play mode."
+        }
+      },
+      "internal": true
+    }
+  }
+}

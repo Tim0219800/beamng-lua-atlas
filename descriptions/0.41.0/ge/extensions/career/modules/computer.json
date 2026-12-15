@@ -1,0 +1,87 @@
+{
+  "path": "lua/ge/extensions/career/modules/computer.lua",
+  "module": "Garage \"computer\" menu in career mode. openMenu builds the list of vehicles in the nearest garage, lets other modules add their buttons via the onComputerAddFunctions hook, starts a tether (the menu closes if the player moves away), then navigates to the 'career.computer' UI screen. A modder adds a button by implementing onComputerAddFunctions(menuData, computerFunctions) in their extension.",
+  "usage": "-- add a general button to the computer menu\nM.onComputerAddFunctions = function(menuData, computerFunctions)\n  computerFunctions.general.monBouton = {\n    id = 'monBouton', label = 'Mon bouton', callback = function(computerId) print(computerId) end,\n    disabled = false\n  }\nend",
+  "notes": [
+    "Depends on career_career (M.dependencies).",
+    "computerFunctions has two sub-tables: general[buttonId] and vehicleSpecific[inventoryId][buttonId]; each entry has a callback(computerId).",
+    "M.reasons contains ready-made reasons (tutorialActive, hasBoughtStarterVehicle, needsRepair); getComputerUIData translates their label via core_locales.",
+    "Probable bug: in openMenu, the startSphereTether(computerPos, ...) fallback uses the variable computerPos, which is not defined (the line that computes it is commented out); it is nil if the facility has no door.",
+    "Tether distances: 1 m (box, door) and 4 m (sphere)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"career_career\"}: extensions loaded before this module."
+    },
+    "reasons": {
+      "type": "table<string, table>",
+      "desc": "Standard reasons for disabling a button: tutorialActive, hasBoughtStarterVehicle (type 'text') and needsRepair (type 'needsRepair'), each with a translation label."
+    }
+  },
+  "functions": {
+    "openMenu": {
+      "desc": "Opens the computer menu for a facility: lists the vehicles in the nearest garage (name, repair need, dirt date), fires onComputerAddFunctions, starts the tether, navigates to 'career.computer', then fires onComputerMenuOpened.",
+      "params": {
+        "computerFacility": {
+          "type": "table",
+          "desc": "'computer' facility (fields id, name, doors)."
+        },
+        "resetActiveVehicleIndex": {
+          "type": "boolean|nil",
+          "desc": "Passed to the UI in menuData.resetActiveVehicleIndex."
+        },
+        "activityElement": {
+          "type": "any",
+          "desc": "Not used in the function."
+        }
+      },
+      "returns": []
+    },
+    "openComputerMenuById": {
+      "desc": "Gets the 'computer' facility by its id via freeroam_facilities.getFacility, then calls openMenu.",
+      "params": {
+        "computerId": {
+          "type": "string",
+          "desc": "Computer facility identifier."
+        }
+      },
+      "returns": []
+    },
+    "computerButtonCallback": {
+      "desc": "Called by the UI on a click: finds the button (vehicleSpecific[inventoryId] if inventoryId is given, otherwise general) and runs its callback(computerId).",
+      "params": {
+        "buttonId": {
+          "type": "string",
+          "desc": "Button key in computerFunctions."
+        },
+        "inventoryId": {
+          "type": "integer|nil",
+          "desc": "Inventory id of the vehicle for a vehicle-specific button."
+        }
+      },
+      "returns": []
+    },
+    "getComputerUIData": {
+      "desc": "Returns to the UI a copy of the menu data: computerFunctions (reason labels translated, inventoryId keys converted to strings), vehicles (with thumbnail and inventoryId as a string), facilityName, resetActiveVehicleIndex, computerId. Empty table if the menu has not been opened.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data for the career.computer screen."
+        }
+      ]
+    },
+    "onMenuClosed": {
+      "desc": "Hook called when the menu closes; removes the tether (tether.remove = true).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "closeMenu": {
+      "desc": "Closes all career menus (career_career.closeAllMenus). Also serves as the tether callback when the player moves away.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

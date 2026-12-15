@@ -1,0 +1,291 @@
+{
+  "path": "lua/ge/extensions/core/repository.lua",
+  "module": "Client of the online mod repository (BeamNG repository) on the GE side. It queries the API (core_online.apiCall, routes s1/v4 and s2/v4), manages mod subscriptions, keeps a download/update queue (mods installed in /mods/repo/) and pushes the state to the UI through guihooks (ModListReceived, ModReceived, UpdateQueueState, downloadStatesChanged, etc.). It depends on core_modmanager to mount or delete mods.",
+  "usage": "-- from the JS UI: bngApi.engineLua('extensions.core_repository.requestMods(' + bngApi.serializeToLua({query='drift'}) + ')')\ncore_repository.modSubscribe('1234')",
+  "notes": [
+    "Request results are not returned: they are sent to the UI by guihooks.trigger (requestMods -> ModListReceived, requestMod -> ModReceived unless a callback is provided, requestMyMods -> MyModsReceived).",
+    "UI pages start at 1: requestMods and requestMyMods send page - 1 to the server.",
+    "If the onlineFeatures setting is not 'enable', requestMod switches to offline mode (requestModOffline, local mod manager data).",
+    "Update queue: each element has a state (waiting, updating, downloading, downloaded, done). The number of simultaneous downloads comes from the modNumParallelDownload setting (3 by default). When everything is finished, the server is informed (s2/v4/modUpdateSuccess) and UpdateFinished is emitted.",
+    "modSubscribe also records an opt-out in /settings/cloud/mods-optout.json; modUnsubscribe registers the mod there (voluntary unsubscription). If the mod manager is not ready or the user is not authenticated, the subscription is put on hold (subList) then replayed by runSubscription.",
+    "BUG: M.requestSubscriptions = requestSubscriptions references an undefined local variable, so the field is nil.",
+    "Probable BUG: in installMod, 'completeCallback' is a global variable never defined in this file; its test 'if completeCallback' is always false. Also requestMyMods uses v.id for 'pending' where requestMods uses v.tagid.",
+    "In installMod, a file with the same name at the root of /mods/ is deleted before the download."
+  ],
+  "fields": {
+    "requestSubscriptions": {
+      "type": "nil",
+      "desc": "Is nil: reference to a variable not defined in the file."
+    }
+  },
+  "functions": {
+    "onUpdate": {
+      "desc": "Update hook: if the download progress has changed, sends 'downloadStatesChanged' to the UI.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Frame duration (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "uiUpdateQueue": {
+      "desc": "Sends 'UpdateQueueState' to the UI with the lists updatingList, doneList, missingList and the updating flag.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "changeStateUpdateQueue": {
+      "desc": "Changes the state of a queue element (by file name), then notifies the UI (UpdateQueueState and RepoModChangeStatus).",
+      "params": {
+        "fname": {
+          "type": "string",
+          "desc": "File name of the mod."
+        },
+        "nstate": {
+          "type": "string",
+          "desc": "New state (waiting, updating, downloading, downloaded, done)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "installMod": {
+      "desc": "Downloads a mod (s1/v4/download/mods/<uri>) to localPath..filename and handles the end: errors (toastr notification), deletion of an old file of the same mod outside the repo folder, queue update, report to the server and start of the next download.",
+      "params": {
+        "uri": {
+          "type": "string",
+          "desc": "'<id>/<version>/<filename>'."
+        },
+        "filename": {
+          "type": "string",
+          "desc": "Name of the zip file to write."
+        },
+        "localPath": {
+          "type": "string|nil",
+          "desc": "Target folder, '/mods/repo/' by default."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Called with the download response if the HTTP code is 200."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestMods": {
+      "desc": "Requests the mod list from the server (s1/v4/getMods). Each entry is enriched with pending, unpacked and downState. Result sent to the UI via 'ModListReceived'.",
+      "params": {
+        "query": {
+          "type": "string|nil",
+          "desc": "Search text."
+        },
+        "order_by": {
+          "type": "string|nil",
+          "desc": "Sort field."
+        },
+        "order": {
+          "type": "string|nil",
+          "desc": "Sort direction."
+        },
+        "page": {
+          "type": "integer",
+          "desc": "Page number, starting at 1."
+        },
+        "categories": {
+          "type": "any",
+          "desc": "Category filter (passed as is)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestMyMods": {
+      "desc": "Like requestMods but limited to the user's mods (own = 1). Result sent via 'MyModsReceived'.",
+      "params": {
+        "query": {
+          "type": "string|nil",
+          "desc": "Search."
+        },
+        "order_by": {
+          "type": "string|nil",
+          "desc": "Sort field."
+        },
+        "order": {
+          "type": "string|nil",
+          "desc": "Sort direction."
+        },
+        "page": {
+          "type": "integer",
+          "desc": "Page number, starting at 1."
+        },
+        "categories": {
+          "type": "any",
+          "desc": "Category filter."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestMod": {
+      "desc": "Requests a mod's details (s1/v4/getMod/<id>). Result passed to the callback if provided, otherwise sent via 'ModReceived'. Offline or on failure with local data, uses requestModOffline.",
+      "params": {
+        "mod_id": {
+          "type": "string",
+          "desc": "Mod identifier on the repository."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Receives request.responseData."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestModOffline": {
+      "desc": "Sends to the UI ('ModReceived') the local information of an installed mod; ok = 1 if found, 0 otherwise.",
+      "params": {
+        "mod_id": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "modSubscribe": {
+      "desc": "Subscribes the user to a mod: adds it to the queue as a 'subscription' and starts the download. May be ignored if the user voluntarily unsubscribed (useOptOut).",
+      "params": {
+        "mod_id": {
+          "type": "string",
+          "desc": "Mod identifier."
+        },
+        "useOptOut": {
+          "type": "boolean|nil",
+          "desc": "If true, ignores the request if the mod is in the opt-out list."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "modUnsubscribe": {
+      "desc": "Unsubscribes the user: registers the mod in the opt-out list, removes it from the queue (refused if it is downloading), deletes the local mod via core_modmanager.deleteMod and notifies the server (s2/v4/modUnsubscribe) if needed.",
+      "params": {
+        "mod_id": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addUpdateQueue": {
+      "desc": "Adds a mod to the download queue (no duplicates by id). Fills in the fields: dirname '/mods/repo/', outfile, uri '<id>/<ver>/<filename>', icon, initial state (updating for a subscription, waiting otherwise).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Mod data: id, ver, filename, reason (e.g. 'subscription')."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateAllMods": {
+      "desc": "Disables auto-mount, marks all elements with action 'update' for update and restarts the queue.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateOneMod": {
+      "desc": "Updates a single mod of the queue.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateAllMissing": {
+      "desc": "Sets all elements with action 'missing' to update and restarts the queue.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setRepoMsg": {
+      "desc": "Stores the repository message, then included in the lists sent to the UI.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setRepoCmd": {
+      "desc": "Stores the server's orders (forceInstall, forceRemove, forceDisable) applied at onModManagerReady.",
+      "params": {
+        "cmddata": {
+          "type": "table",
+          "desc": "Lists of mod identifiers by key."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setrepoAutomationMsg": {
+      "desc": "Stores an automation message, included in the lists sent to the UI (automationMsg).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Message."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onModManagerReady": {
+      "desc": "Hook called when the mod manager is ready: replays the pending subscriptions, then applies the repoCmd orders (install, delete, disable mods) and clears them.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "uiShowRepo": {
+      "desc": "Displays the mods menu (UI state 'menu.mods.local') after MenuHide.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "uiShowMod": {
+      "desc": "Asks the UI to display a mod's page ('ShowMod' event).",
+      "params": {
+        "modId": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "runSubscription": {
+      "desc": "Replays the pending subscriptions if the mod manager is ready and the user is authenticated.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onOnlineStateChanged": {
+      "desc": "Hook called when the connection state changes: calls runSubscription.",
+      "params": {
+        "connected": {
+          "type": "boolean",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

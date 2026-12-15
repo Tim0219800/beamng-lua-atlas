@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/core/settings/clusteredQuality.lua",
+  "module": "Quality presets for \"clustered\" lighting (grouped local lights) and their shadows. Each level (Lowest, Low, Normal, High, Ultra) sets properties of the global engine object ClusterShading. Used by the graphics settings system (graphic.lua); a modder can call applyLevel directly.",
+  "usage": "core_settings_clusteredQuality.applyLevel(\"High\")",
+  "notes": [
+    "If ClusterShading does not exist or the level is unknown, applyLevel does nothing (silent return).",
+    "Unlike the other quality modules, it does not use VariableRegistry: it writes directly to ClusterShading."
+  ],
+  "fields": {
+    "qualityLevels": {
+      "type": "table<string, table>",
+      "desc": "Presets by level name. Each entry contains minLightScreenSize (minimum screen size of a light, fraction), lightFlares (boolean), shadowMaxCasters (max number of lights casting a shadow), shadowFallbackFrames (number of frames), shadowOversample (oversampling factor), shadowBubble (factor). Levels: Lowest, Low, Normal, High, Ultra."
+    }
+  },
+  "functions": {
+    "applyLevel": {
+      "desc": "Copies the preset of the requested level into the ClusterShading properties (minLightScreenSize, lightFlares, shadowMaxCasters, shadowFallbackFrames, shadowOversample, shadowBubble).",
+      "params": {
+        "level": {
+          "type": "string",
+          "desc": "Level name: Lowest, Low, Normal, High or Ultra."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

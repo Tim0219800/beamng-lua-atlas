@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imColor.lua",
+  "module": "Flowgraph node \"im Color\" (category repeat_instant, tag imgui): imgui color picker (ColorEdit4 without numeric inputs, with alpha bar). Inputs: \"text\", \"colorIn\" (initial color, hidden; white by default). Output \"colorOut\" ({r,g,b,a}).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Initializes the color from colorIn.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Draws the picker and writes colorOut.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

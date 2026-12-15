@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/ui/apps/minimap/route.lua",
+  "module": "Draws the navigation route (core_groundMarkers.routePlanner.path) and the destination pointer on the minimap. The route is a blue stroke on a white outline that gets lighter near the current position (blend over 75 m). Other extensions can replace the route via the hook onMinimapRouteOverride. Utility module of the minimap, loaded by require.",
+  "notes": [
+    "The route is truncated to 3000 points (routeMaxLength).",
+    "onMinimapRouteOverride(routes): each extension can add routes (lists of points with pos and distToTarget) to the supplied table; if it is not empty, it replaces the normal route.",
+    "Segments outside the square camPos ± cullRadius are ignored."
+  ],
+  "functions": {
+    "drawNavigationRoute": {
+      "desc": "Draws the route: the replacement routes if an extension supplies any via onMinimapRouteOverride, otherwise the routePlanner's path.",
+      "params": {
+        "td": {
+          "type": "table",
+          "desc": "Minimap drawing object (lineRoundEndWithBackground)."
+        },
+        "dpi": {
+          "type": "number|nil",
+          "desc": "Screen scale factor, 1 by default."
+        },
+        "camPos": {
+          "type": "vec3|nil",
+          "desc": "Camera position for culling."
+        },
+        "cullRadius": {
+          "type": "number|nil",
+          "desc": "Half-side of the culling square, in meters; without it, no culling."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "drawRoutePointer": {
+      "desc": "Draws a circular pointer on the last point of the route (the destination) via ui_apps_minimap_utils.simpleCircleWithEdgePointer; does nothing if there is no route.",
+      "params": {
+        "td": {
+          "type": "table",
+          "desc": "Drawing object (not used directly)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

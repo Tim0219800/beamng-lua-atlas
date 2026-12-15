@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/legend.lua",
+  "module": "\"Legend Test\" window (fg_legend) of the Flowgraph editor. It is a test skeleton: four reorderable and closable tabs A, B, C, D (ImGui TabBar) with a display of the list of open tabs. Unrelated to the actual graph.",
+  "classes": {
+    "C": {
+      "desc": "Legend window class (windowName = 'fg_legend').",
+      "functions": {
+        "attach": {
+          "desc": "Associates the flowgraph manager.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Manager."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Registers the window and creates the 4 test items.",
+          "params": {},
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the test tab bar if the window is visible.",
+          "params": {},
+          "internal": false
+        },
+        "_onSerialize": {
+          "desc": "Serialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Deserialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

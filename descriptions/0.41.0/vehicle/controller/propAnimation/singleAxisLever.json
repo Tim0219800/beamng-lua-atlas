@@ -1,0 +1,48 @@
+{
+  "path": "lua/vehicle/controller/propAnimation/singleAxisLever.lua",
+  "module": "Auxiliary controller animating a single-axis gear lever (automatic gearbox lever). Converts electrics.values.gearModeIndex into a smoothed lever position (output electric) using a coordinate table keyed by mode index, and plays a lever sound at the start of each movement.",
+  "notes": [
+    "jbeam keys read: gearCoordinates (header table with columns gearIndex, value), electricsNamePosition (\"gearModeIndex\" by default: note that the default overwrites the electric read as input), shiftSoundNode_nodes (first element = sound node; otherwise node 0 and log W), shiftSoundEventSingleAxisLever (\"event:>Vehicle>Interior>Gearshift>automatic_01_in\"), shiftSoundVolumeSingleAxisLever (0.5).",
+    "Reads electrics.values.gearModeIndex (fed by vehicleController from getGearPosition of the gearbox module).",
+    "An index missing from the table uses the coordinate of the largest or smallest existing index.",
+    "Pitfall: with the default electricsNamePosition identical to the input, the controller overwrites gearModeIndex with the lever position, which disturbs its own reading on the next frame. Define another name in the jbeam."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the coordinate table, the sound node/event and the output electric name.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the lever position to 0 and the smoother to zero.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: smooths the position toward the coordinate of the current mode, plays the sound at the start of the movement and publishes the position.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "internal": true
+    }
+  }
+}

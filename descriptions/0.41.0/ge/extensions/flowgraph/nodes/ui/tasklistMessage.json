@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/tasklistMessage.lua",
+  "module": "Flowgraph node \"Tasklist Message\" (category once_instant, duration): displays a message-type objective in the Goal List app ('SetTasklistTask' hook, type 'message'). Inputs: \"label\", \"sub\" (subtext, hidden), \"identifier\" (flowgraph), \"clear\" (hidden, true by default), \"active\" (hidden, true). Output: propagated flow.",
+  "notes": [
+    "The app does not accept a label that starts with a digit (todo from the code).",
+    "By default 'clear' is true: the objective is cleared unless the pin is set to false."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "workOnce": {
+          "desc": "Sends the objective to the UI and propagates the flow.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

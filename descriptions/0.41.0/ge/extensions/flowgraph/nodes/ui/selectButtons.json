@@ -1,0 +1,102 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/selectButtons.lua",
+  "module": "Flowgraph node \"Select Buttons\" (category once_instant, once + singleActive): choice dialogue with several buttons (ui_missionInfo.openDialogue). Inputs: \"title\", \"description\" (string or multiTranslationObject), \"altMode\" (dialogue at the bottom of the screen, hidden), \"hideApps\" (hides the apps, hidden), and for each option (default accept / decline) a string input pin (label; empty = ignored) and a flow output pin set to true on click.",
+  "notes": [
+    "Showing two of these at the same time will break everything (todo from the code).",
+    "_executionStarted is defined twice (same body).",
+    "If the input flow drops to false while the dialogue is open, it is closed."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Closes the dialogue if the input flow is false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the outputs to false.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Closes the dialogue if it is open.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores options.",
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves options.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "buttonPushed": {
+          "desc": "Sets the output of the clicked button to true (the others to false) and closes the dialogue.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "closeDialogue": {
+          "desc": "Closes the dialogue (ui_missionInfo) and shows the apps again if hidden.",
+          "internal": false
+        },
+        "drawCustomProperties": {
+          "desc": "Button list editing.",
+          "internal": true
+        },
+        "getCmd": {
+          "desc": "Returns the Lua command that calls buttonPushed(action) back.",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Options {accept, decline}, count = 1.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Closes the dialogue and resets the outputs to false.",
+          "internal": true
+        },
+        "openDialogue": {
+          "desc": "Builds the buttons and opens the dialogue; hides the apps if hideApps.",
+          "internal": false
+        },
+        "postInit": {
+          "desc": "Creates the option pins.",
+          "internal": true
+        },
+        "updateButtons": {
+          "desc": "Recreates the pins per option, restoring the links.",
+          "internal": false
+        },
+        "workOnce": {
+          "desc": "Opens the dialogue.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

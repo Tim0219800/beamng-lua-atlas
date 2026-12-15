@@ -1,0 +1,211 @@
+{
+  "path": "lua/ge/extensions/mcp/tools/vehicle.lua",
+  "module": "MCP vehicle tools: list, detail, JBeam files and part tree, physics instability log, reset/reload of the player vehicle, reading and writing the pose (position + rotation).",
+  "notes": [
+    "get_instability clears the buffer after reading, unless clear=false; the log keeps 50 events maximum ({time, vid, jbeam}).",
+    "get_position/set_position use the rotation as a quaternion {x,y,z,w} computed with quatFromDir(direction, up); set_position goes through spawn.safeTeleport (teleports and repairs).",
+    "reset_vehicle and reload_vehicle only concern player 0's vehicle (no id argument)."
+  ],
+  "fields": {
+    "schemas": {
+      "type": "table<string, table>",
+      "desc": "Schemas of the vehicle tools."
+    }
+  },
+  "functions": {
+    "onInstabilityDetected": {
+      "desc": "Engine hook (relayed by mcp_tools) called when the physics detects an unstable vehicle: appends {time, vid, jbeam} to shared.instabilityLog (50 max).",
+      "params": {
+        "vid": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "returnData": {
+          "type": "any",
+          "desc": "Provided by the engine, unused."
+        }
+      },
+      "internal": true
+    },
+    "get_vehicles": {
+      "desc": "Lists the spawned vehicles: id, jbeam, display name (brand + name).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": false
+    },
+    "get_player_vehicle_id": {
+      "desc": "Player 0's vehicle id (be:getPlayerVehicleID(0)) as text.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Id."
+        },
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": false
+    },
+    "get_vehicle": {
+      "desc": "Details: id, jbeam, name, configKey, pcFile, position, speed (m/s).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "get_vehicle_files": {
+      "desc": "Files used: vehicleDirectory, directoriesLoaded, pcFile and sorted list of the JBeam files of the active parts (jbeam/io getPart).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if no vehicle data."
+        }
+      ],
+      "internal": false
+    },
+    "get_part_tree": {
+      "desc": "Parts config as a table slot path -> chosen part name (flattened config.partsTree).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if no tree."
+        }
+      ],
+      "internal": false
+    },
+    "get_instability": {
+      "desc": "Returns the logged physics instabilities and clears the buffer by default.",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{clear?: boolean} false to keep."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON {count, events}."
+        },
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": false
+    },
+    "reset_vehicle": {
+      "desc": "Resets/repairs the player vehicle in place (be:resetVehicle(0)).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if there is no player vehicle."
+        }
+      ],
+      "internal": false
+    },
+    "reload_vehicle": {
+      "desc": "Reloads the player vehicle from disk (core_vehicle_manager.reloadVehicle(0)), which re-reads its JBeam.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if there is no player vehicle."
+        }
+      ],
+      "internal": false
+    },
+    "get_position": {
+      "desc": "Pose of a vehicle: pos {x,y,z} and quaternion rot {x,y,z,w}.",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON {id, pos, rot}."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "set_position": {
+      "desc": "Teleports a vehicle to a pose via spawn.safeTeleport; rot optional (keeps the current heading).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{pos: {x,y,z}, rot?: {x,y,z,w}, id?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

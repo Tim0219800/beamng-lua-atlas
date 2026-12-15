@@ -1,0 +1,5 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/smoothFree.lua",
+  "module": "Cinematic free camera: builds a camera of the free mode, sets groupOrder = 20 (after the simple free camera) and enables smoothing via setSmoothedCam(true). Serves as the second member of the unattached cameras group: the camera key alternates free <-> smoothFree. No class of its own: the constructor returns a \"free\" object.",
+  "functions": {}
+}

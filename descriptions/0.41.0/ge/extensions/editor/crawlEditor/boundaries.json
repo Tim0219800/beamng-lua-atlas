@@ -1,0 +1,175 @@
+{
+  "path": "lua/ge/extensions/editor/crawlEditor/boundaries.lua",
+  "module": "\"Boundaries\" subtool of the crawl editor: edits the boundary zones (gameplay/sites/zone objects) of a level or mission. The module returns a constructor: require('editor_crawlEditor_boundaries')(crawlEditor) creates an instance C. The tool lists the boundaries, shows the detail (name, file name, vertices, area, top/bottom height limits, custom fields), lets you add/insert/move/delete vertices with the gizmo or mouse, generate planes (autoPlanes) and a high-resolution fence, and create a DecalRoad following the outline. Vertex and plane modifications go through editor.history (undoable) and mark the boundary as modified (_dirty).",
+  "usage": "local boundaries = require('editor_crawlEditor_boundaries')(crawlEditorInstance)\nboundaries:setBoundary(myZone)\n-- every frame, with the mouseInfo table from crawlEditor/input:\nboundaries:draw(mouseInfo)",
+  "notes": [
+    "Mouse controls in the view: Shift + click = adds a vertex at the end (at the click position); Alt + click on the middle of an edge = inserts a vertex; click = selects the vertex; Ctrl + click = adds to the selection. Vertices are shown as spheres of radius camera_distance/40.",
+    "Moving vertices with the gizmo is snapped to the terrain by default (snapToTerrain = true); endDragging reapplies the snap and records \"Manipulate Boundary Vertices\".",
+    "In dragging(), the gizmo translation offset is divided by 2 (posOffset = delta / 2): code behavior, probably an intentional compensation but not commented.",
+    "dropToTerrain returns (pos, true) if core_terrain exists, even if getTerrainHeight returns nil (the original height is then kept); otherwise (pos, false).",
+    "drawBoundaryDetail displays the vertex count and the area twice (\"Live boundary stats\" block then \"Vertex Count / Area\").",
+    "The file name Rename button calls editor_crawlEditor.renameObjectFile(oldPath, newPath, 'boundary') if this function exists.",
+    "\"Create Decal Road\" requires at least 3 vertices: creates a DecalRoad (material a_asphalt_01_a, looped, node width 0.1) in MissionGroup."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the boundaries tool, created by the constructor returned by the module. Main fields: crawlEditor, boundary (zone being edited), currentVertices (selected vertices), currentPlane (selected height plane), snapToTerrain, fields (imgui buffers of the custom fields).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the instance (called by the constructor).",
+          "params": {
+            "crawlEditorParam": {
+              "type": "table",
+              "desc": "Parent crawlEditor instance/module"
+            }
+          },
+          "internal": true
+        },
+        "setFields": {
+          "desc": "Copies the boundary's name and file name into the imgui input buffers.",
+          "params": {
+            "boundary": {
+              "type": "table",
+              "desc": "Boundary (zone)"
+            }
+          }
+        },
+        "setBoundary": {
+          "desc": "Sets the boundary being edited.",
+          "params": {
+            "boundaryParam": {
+              "type": "table|nil",
+              "desc": "Zone to edit"
+            }
+          }
+        },
+        "clearSelection": {
+          "desc": "Clears the vertex and plane selection."
+        },
+        "drawBoundariesList": {
+          "desc": "Draws the list of boundaries with the \"Add Boundary\" button and a \"Delete\" context menu (right click). Fills selection.index and selection.clicked.",
+          "params": {
+            "allBoundaries": {
+              "type": "table",
+              "desc": "List of boundaries, modified in place"
+            },
+            "selection": {
+              "type": "table",
+              "desc": "Table with index (1 = first) and clicked"
+            }
+          }
+        },
+        "drawBoundaryDetail": {
+          "desc": "Draws the detail panel of a boundary: Goto, statistics, name, file name, vertices, Auto Planes, High Res Fence, Create Decal Road, top/bottom limits, mouse position, custom fields.",
+          "params": {
+            "boundary": {
+              "type": "table",
+              "desc": "Boundary to display"
+            }
+          }
+        },
+        "getNewBoundary": {
+          "desc": "Creates a new empty zone named \"New Boundary\" via gameplay/sites/zone.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "New zone"
+            }
+          ]
+        },
+        "findVert": {
+          "desc": "Draws spheres on the given points (orange if selected) and returns the one closest to the camera whose mouse ray passes through the sphere.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Table from crawlEditor/input (camPos, rayDir...)"
+            },
+            "objects": {
+              "type": "table",
+              "desc": "List of elements {pos, index|orig, radius}"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Hit element, or nil"
+            }
+          ]
+        },
+        "tryInsert": {
+          "desc": "Looks for a click on the middle of an edge (Alt held) and, if found, inserts a vertex via the history (\"Insert Boundary Vertex\").",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse table"
+            }
+          }
+        },
+        "input": {
+          "desc": "Processes mouse input: Shift = vertex add, Alt = insertion, otherwise vertex selection (Ctrl = multiple).",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse table"
+            }
+          }
+        },
+        "updateTransform": {
+          "desc": "Places the axis gizmo at the centroid of the selected vertices, or on the selected height plane (oriented according to local/global alignment)."
+        },
+        "beginDrag": {
+          "desc": "Start of gizmo manipulation: stores the gizmo position, those of the selected vertices and the plane rotation.",
+          "internal": true
+        },
+        "dragging": {
+          "desc": "During manipulation: translates (with terrain snap) or rotates the selected vertices around the centroid, or moves/orients the selected plane, then recomputes the zone (processVertices).",
+          "internal": true
+        },
+        "dropToTerrain": {
+          "desc": "Places a point at the terrain height.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Position"
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Copy of the position with the terrain z"
+            },
+            {
+              "type": "boolean",
+              "desc": "true if core_terrain is available"
+            }
+          ]
+        },
+        "endDragging": {
+          "desc": "End of manipulation: re-snaps to the terrain, records the \"Manipulate Boundary Vertices\" action in the history, marks the boundary as modified.",
+          "internal": true
+        },
+        "draw": {
+          "desc": "Called every frame: updates the axis gizmo (begin/end/dragging), draws it, processes mouse input and updates its transform.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse table"
+            }
+          }
+        },
+        "drawBoundaryEditor": {
+          "desc": "Draws the detail of the current boundary, or \"No boundary selected\"."
+        },
+        "drawCustomFields": {
+          "desc": "Draws the custom fields editor (string, number, vec3 with 3D marker) with X, New String, New Number, Copy Fields and Paste Fields buttons.",
+          "params": {
+            "fields": {
+              "type": "table",
+              "desc": "customFields object of the boundary (names, types, values, add, remove, onSerialize...)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

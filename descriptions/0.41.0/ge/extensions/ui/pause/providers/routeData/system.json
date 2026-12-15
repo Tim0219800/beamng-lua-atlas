@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/ui/pause/providers/routeData/system.lua",
+  "module": "Pause menu data provider for the System page. It builds the button rail in three groups: topSystemButtons (Options, Mods, HUD, Statistics), firstDriveButtons (restart, reset progress, switch to freeroam, only during the First Drive experience) and exitSystemButtons (multiplayer disconnect, quit to main menu, quit the game with confirmation).",
+  "notes": [
+    "The HUD button is omitted in split screen (render_splitScreen.getCurrentConfiguration()).",
+    "Mods and HUD are disabled during the First Drive tutorial (context.isFirstDriveActive).",
+    "The local pushRoute considers any return other than false a success, unlike other modules that read result.result."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"ui_pause_actions\"}"
+    }
+  },
+  "functions": {
+    "getSystemData": {
+      "desc": "Returns {heading = ui.pause.system, sidePanelContents = nil, rail = button groups}. Each button is registered via ui_pause_actions.registerButton (so it can be executed afterwards with executeAction).",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause context (fields read: mode, isMultiplayerActive, isFirstDriveActive, isFirstDriveGuided)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "System page data."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/scriptAI/pathFromFile.lua",
+  "module": "Node \"AI Path from File\" (category provider, color ai). Provides a ScriptAI path loaded from a track file /replays/scriptai/tracks/*.track.json chosen in the inspector (\"Refresh Files\" button to relist). Output: path (type aiPath), this is the \"recording\" field of the file. To be connected to \"AI Follow Path from Data\".",
+  "notes": [
+    "If no file is chosen or if reading fails, loadedFile stays nil and work raises an error (loadedFile.recording).",
+    "jsonReadFile receives the first return value of mgr:getRelativeAbsolutePath (the resolved path)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Lists the track files (FS:findFiles) and initializes the name and loaded file.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the \"Refresh Files\" button and the dropdown list of track files.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Loads the file with jsonReadFile if it is not loaded yet and publishes loadedFile.recording on path.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the short file name and its loading state.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the file name.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores the file name and recomputes the short name.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

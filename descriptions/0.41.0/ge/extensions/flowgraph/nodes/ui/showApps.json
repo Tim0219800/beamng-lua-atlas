@@ -1,0 +1,25 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/showApps.lua",
+  "module": "Flowgraph node \"Show Apps\" (category once_instant, author BeamNG): shows or hides the UI apps ('ShowApps' hook). Input \"value\" (bool).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Sends 'ShowApps' with the stored value.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Clears the pending request.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Stores the value.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

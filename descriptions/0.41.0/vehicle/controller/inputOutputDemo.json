@@ -1,0 +1,72 @@
+{
+  "path": "lua/vehicle/controller/inputOutputDemo.lua",
+  "module": "Demo controller (type \"auxiliary\", defaultOrder 100000) showing how to read vehicle data, generate inputs and communicate over UDP. Every frame it records time, throttle, brake, battery energy and motor power in an in-memory CSV table, sends random inputs (throttle, brake, steering in FILTER_DIRECT) and exchanges a JSON message with 127.0.0.1:54812. Not intended for a playable vehicle.",
+  "notes": [
+    "Warning: GenerateInputEvents sends random values of throttle (0..1), brake (0..1) and steering (-1..1) every frame: the vehicle becomes uncontrollable.",
+    "The UDP communication uses socket.udp() with a receive timeout of 5 ms, sends {\"test\":123} and prints (dump) the response; the network blocks for up to 5 ms per frame.",
+    "saveLogToCSV writes the file testLog.csv with writeFile (path relative to the game's write directory, inferred from code).",
+    "No jbeam key is read. The local function names (SaveLogToDisk, LogInterestingData...) are not exported."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "100000 (executed last)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Prepares the CSV header, resets the timer to 0 and configures the UDP socket toward 127.0.0.1:54812.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Clears the CSV log (header only) and resets the timer to 0.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Logs the data, generates random inputs and communicates over UDP.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFixedStep": {
+      "desc": "Does nothing.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "update": {
+      "desc": "Increments the internal timer.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "saveLogToCSV": {
+      "desc": "Writes the accumulated log to testLog.csv.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

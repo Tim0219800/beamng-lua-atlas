@@ -1,0 +1,97 @@
+{
+  "path": "lua/ge/extensions/career/modules/tuning.lua",
+  "module": "Tuning menu of a career inventory vehicle, from the garage computer. It reads the vehicle's tuning variables, applies changes by respawning the vehicle, builds a shopping cart (categories, subcategories, prices, 7% taxes) sent to the UI, and debits the money on confirmation. A capsule tether cancels the purchases if the player moves away from the garage.",
+  "notes": [
+    "Prices are hardcoded in the local `prices` table (100 by default for suspension/wheels/alignment/chassis, 500 for the transmission, 200 by default); the category, subcategory and each variable can add up.",
+    "Variables excluded from the cart (price 0): $$ffbstrength, $tirepressure_F and $tirepressure_R. Variables hidden in career: $fuel, $fuel_R, $fuel_L and the Cargo category.",
+    "Total = sum of prices + 7% taxes. The purchase calls invalidateCertification, setVehicleDirty, removes the money (tags tuning/buying) and unlocks the VEHICLE_TUNED achievement.",
+    "The vehicle is frozen (setFreeze) during the menu and unfrozen on close.",
+    "In onComputerAddFunctions, the variable `buttonDisabled` is not defined in the file (is nil)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"career_career\", \"gameplay_achievement\"}."
+    }
+  },
+  "functions": {
+    "start": {
+      "desc": "Opens tuning for an inventory vehicle. Remembers the original variables, fills in missing default values, offers a repair if few parts are broken (below the valueCalculator threshold), then navigates to career.computer.tuning, creates the cart and the tether. Does nothing if the vehicle has not appeared on the map.",
+      "params": {
+        "_inventoryId": {
+          "type": "integer|nil",
+          "desc": "Inventory id; by default, the first one of the nearest garage."
+        },
+        "_originComputerId": {
+          "type": "any",
+          "desc": "Id of the originating garage computer (otherwise no UI or tether)."
+        }
+      },
+      "internal": false
+    },
+    "apply": {
+      "desc": "Merges new tuning values into the vehicle config, respawns it at the same position and rotation, freezes it, triggers the onCareerTuningApplied hook, updates the modified variables and recomputes the cart.",
+      "params": {
+        "tuningValues": {
+          "type": "table<string, number>",
+          "desc": "Tuning variables (e.g. \"$gear_1\") and their value."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Passed to career_modules_inventory.spawnVehicle."
+        }
+      },
+      "internal": false
+    },
+    "getTuningData": {
+      "desc": "Returns the current vehicle's tuning data (variables translated by core_vehicle_partmgmt), without the variables hidden in career.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Tuning variables, or nil if the vehicle is not found."
+        }
+      ],
+      "internal": false
+    },
+    "applyShopping": {
+      "desc": "Confirms the purchase: invalidates the certification, marks the vehicle modified, debits the total, unlocks the achievement, plays the sound, then saves (if autosave) before closing, otherwise closes directly.",
+      "internal": false
+    },
+    "cancelShopping": {
+      "desc": "Cancels: reapplies the original variables then closes the menu. Also called by the tether when the player moves away.",
+      "internal": false
+    },
+    "removeVarFromShoppingCart": {
+      "desc": "Resets a variable to its original value, removes it from the cart and sends the UI (updateTuningVariable).",
+      "params": {
+        "varName": {
+          "type": "string",
+          "desc": "Tuning variable name."
+        }
+      },
+      "internal": false
+    },
+    "close": {
+      "desc": "Closes the menu: returns to the computer menu (or closes all career menus), unfreezes the vehicle and removes the tether.",
+      "internal": false
+    },
+    "onComputerAddFunctions": {
+      "desc": "Garage computer hook: adds the \"tuning\" button for each garage vehicle. Disabled if the vehicle needs repair, if the starter vehicle is not bought or if permissions deny the tuning/vehicleModification tags.",
+      "params": {
+        "menuData": {
+          "type": "table",
+          "desc": "Menu data (computerFacility, vehiclesInGarage, hasBoughtStarterVehicle)."
+        },
+        "computerFunctions": {
+          "type": "table",
+          "desc": "Table to fill (vehicleSpecific[inventoryId][id])."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSaveFinished": {
+      "desc": "Hook called at the end of a vehicle save; closes the menu if closing was waiting for the save.",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/util/inputSystemUtils.lua",
+  "module": "Maintenance tools for inputmaps files (controller profiles in /settings/inputmaps/, JSON format). printStats counts the bindings and prints the 20 most used actions; resave re-reads all inputmaps, completes vidpid and vendorName (from vendorNames.json), sorts the bindings by control then action and rewrites them with custom JSON formatting. Intended for game developers and controller profile creators.",
+  "usage": "extensions.util_inputSystemUtils.printStats()\nextensions.util_inputSystemUtils.resave()",
+  "notes": [
+    "resave writes directly to the files found under an inputmaps/ folder; use with caution.",
+    "The vidpid is inferred from the file name if the field is missing; it is removed if it is not made of 8 hexadecimal characters. The vendor id is made of characters 5 to 8.",
+    "If a binding has no control field, the sort falls back to comparing tostring(table), which is not stable."
+  ],
+  "functions": {
+    "printStats": {
+      "desc": "Walks all JSON files whose path contains inputmaps/, prints the total number of bindings and the 20 most frequent actions.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "resave": {
+      "desc": "Rewrites all inputmaps with normalized formatting (control key first, bindings last, small tables folded onto one line); writes the file only if the content changes, and prints the result per file.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

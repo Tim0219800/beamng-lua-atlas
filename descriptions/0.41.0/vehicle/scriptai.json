@@ -1,0 +1,211 @@
+{
+  "path": "lua/vehicle/scriptai.lua",
+  "module": "\"Script\" AI: records the vehicle trajectory (front bumper position + time, optionally speed) then replays it by driving the vehicle with simulated inputs (steering, throttle, brake, parking brake) to follow the path on schedule. Used for scenarios, trajectory replays (crash replays) and scripted stunts. Can also assist the following with an \"external force\" (thrusters.applyAccel) and loop the course.",
+  "usage": "-- record\nscriptai.startRecording(true)\n-- ... drive ...\nlocal rec = scriptai.stopRecording() -- {path = {{x,y,z,t,v?}, ...}}\n-- replay 2 loops\nrec.loopCount = 2\nscriptai.startFollowing(rec)\nprint(scriptai.scriptState().status)",
+  "notes": [
+    "Script format: list of points {x, y, z, t [, v] [, forceSpeed] [, dir, up on the first]} where (x,y,z) is the position of the vehicle's front point (obj:getFrontPosition), t the time in seconds, v the speed in m/s (if recordSpeed). A script can be either the direct list or {path = list, timeOffset, startDelay, loopCount, loopTimeOffset, externalForce}.",
+    "Recording removes redundant points (almost straight movement at constant acceleration, tolerance 0.1 m) and stores the initial direction and up in the first point (dir, up).",
+    "At the start of following, startFollowing: copies the script, applies timeOffset (time offset) and startDelay (delay before departure), computes the start position/orientation (with wheelToGroundDist to place the wheels on the ground), resets the vehicle to that place according to loopType ('alwaysReset' by default, 'startReset' = only on the first lap, other = no reset), sets the gearbox to 'arcade' mode (ai.saveGearboxMode) and the ABS to 'arcade' (wheels.setABSBehavior).",
+    "Limitation: wheels.setABSBehavior('arcade') is not restored on stop (only the gearbox is, via ai.restoreSavedGearboxMode).",
+    "Following uses a regulator on the time gap (timeDiff) and the required speed estimated by fitting s(t) = v0*t + a0*t²/2 on three points, with understeer/oversteer guard, simple ABS/TCS based on wheels.wheels[i].lastSlip and downForceRaw, and automatic reverse if the target is behind.",
+    "The inputs sent go through input.event: steering (inverted), throttle, brake, parkingbrake with channel 2 for pedals and 1 for steering. Following is only active if M.updateGFX == updateGFXfollow; isDriving() tests it.",
+    "debugMode is 'all' by default; other values used: 'target', 'path', 'externalForce' (what debugDraw draws).",
+    "Bug/inconsistency: at the end of the script, updateGFXfollow calls ai.stopFollowing() (ai module) and not scriptai.stopFollowing; the old script following is therefore not properly stopped from scriptai (the end is not detected in the same way).",
+    "Bug/inconsistency: getInitialSpawnPositionOrientation ignores startDelay (unlike startFollowing) and, if no sufficiently distant point is found (k nil), dir stays nil and the call dir:cross(up) raises an error.",
+    "Bug/inconsistency: scriptState() reads script[#script].t and inScript.startDelay: error if the script is empty or inScript is nil during following; in the last phase of following the script can be emptied (scriptLen == 0) before the stop.",
+    "Detail: scriptStop writes a debug CSV if setLogDataToCSV was enabled (file 'scriptaiFollowTrajectory' or the given name, plus 'settings_<file>')."
+  ],
+  "fields": {
+    "debugMode": {
+      "type": "string",
+      "desc": "What debugDraw draws: 'all' (default), 'target', 'path' or 'externalForce'."
+    },
+    "updateGFX": {
+      "type": "function",
+      "desc": "nop at rest; becomes updateGFXrecord during recording and updateGFXfollow during following. ⚠ nop is a game global."
+    }
+  },
+  "functions": {
+    "startRecording": {
+      "desc": "Starts recording the trajectory (front position of the vehicle at each frame) and stores the initial orientation. Resets the timer to 0.",
+      "params": {
+        "recordSpeed": {
+          "type": "boolean|string|nil",
+          "desc": "true/'on'/'yes' to also record the speed (v, m/s) at each point."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stopRecording": {
+      "desc": "Stops the recording and returns the resulting script; the first point receives dir and up (initial orientation).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{path = list of points {x, y, z, t [, v]}}."
+        }
+      ],
+      "internal": false
+    },
+    "startFollowing": {
+      "desc": "Starts following a script: prepares the script (time offset, start delay), places the vehicle back at the start of the path according to the loop type, sets the gearbox and ABS to arcade mode and activates the following loop. Does nothing if the script has fewer than 2 points.",
+      "params": {
+        "_inScript": {
+          "type": "table",
+          "desc": "Script: list of points, or table {path, timeOffset, startDelay, loopCount, loopTimeOffset, externalForce}."
+        },
+        "_timeOffset": {
+          "type": "number|nil",
+          "desc": "Start offset in the script in seconds (replaces inScript.timeOffset)."
+        },
+        "_loopCounter": {
+          "type": "integer|nil",
+          "desc": "Number of laps remaining (inScript.loopCount by default, 1 otherwise). Also used by the auto-recall at the end of a lap."
+        },
+        "_loopType": {
+          "type": "string|nil",
+          "desc": "'alwaysReset' (default), 'startReset' or other: when to place the vehicle back at the start point."
+        },
+        "_externalForce": {
+          "type": "boolean|number|nil",
+          "desc": "Following assistance by external acceleration (true = 1, number clamped to 1; replaces inScript.externalForce)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stopFollowing": {
+      "desc": "Stops following (alias of scriptStop). Resets the inputs to 0, restores the saved gearbox mode and empties the script. Writes the debug CSV if it was enabled.",
+      "params": {
+        "centerWheel": {
+          "type": "boolean|nil",
+          "desc": "Reset steering, throttle and brake to 0 (true by default if the argument is nil)."
+        },
+        "engageParkingbrake": {
+          "type": "boolean|nil",
+          "desc": "Apply the parking brake (true by default if centerWheel is nil)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "scriptStop": {
+      "desc": "Same function as stopFollowing (M.stopFollowing = M.scriptStop).",
+      "params": {
+        "centerWheel": {
+          "type": "boolean|nil",
+          "desc": "Reset the inputs to 0."
+        },
+        "engageParkingbrake": {
+          "type": "boolean|nil",
+          "desc": "Apply the parking brake."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "scriptState": {
+      "desc": "Returns the current state of the script AI (recording or following).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{status='recording', time} or {status='following', scriptTime, time, endScriptTime, posError, targetPos, startDelay}; nil at rest."
+        }
+      ],
+      "internal": false
+    },
+    "isDriving": {
+      "desc": "Indicates whether the script AI is following a script.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true while following."
+        }
+      ],
+      "internal": false
+    },
+    "getInitialSpawnPositionOrientation": {
+      "desc": "Computes the respawn position and orientation of the vehicle to start a script (time offset taken into account) without starting the following.",
+      "params": {
+        "inScript": {
+          "type": "table",
+          "desc": "Script (list or {path, timeOffset, ...})."
+        },
+        "vehPosType": {
+          "type": "any",
+          "desc": "Not used in the code."
+        },
+        "_timeOffset": {
+          "type": "number|nil",
+          "desc": "Start offset in seconds (inScript.timeOffset by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position of the ref node at the start (nil if the script is invalid)."
+        },
+        {
+          "type": "quat|nil",
+          "desc": "Initial rotation."
+        }
+      ],
+      "internal": false
+    },
+    "wheelToGroundDist": {
+      "desc": "Computes by how much the wheels will be above (positive: too low, must be raised) or below the ground for a given respawn position and orientation (static ray cast from the average position of the wheel nodes).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Position of the vehicle's ref node."
+        },
+        "dir": {
+          "type": "vec3",
+          "desc": "Front direction (normalized)."
+        },
+        "up": {
+          "type": "vec3",
+          "desc": "Up vector (normalized)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Height (m) to add along up so that the wheels touch the ground: max wheel radius minus the measured distance to the ground."
+        }
+      ],
+      "internal": false
+    },
+    "setSpeedDiffSmootherOutRate": {
+      "desc": "Sets the decay rate of the speed-error smoother (fine tuning of the following responsiveness), capped at 1e30.",
+      "params": {
+        "outRate": {
+          "type": "number|nil",
+          "desc": "New rate (keeps the old one if nil)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setLogDataToCSV": {
+      "desc": "Enables or disables writing a debug CSV of the following (time, position, time gap, smoother rate). The file is written on stop.",
+      "params": {
+        "val": {
+          "type": "boolean|string",
+          "desc": "true or 'on': default name; other string (≠ 'off'): file name; otherwise disables."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "debugDraw": {
+      "desc": "Draws the target, the path and the external force according to debugMode (called by the vehicle's debug loop).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

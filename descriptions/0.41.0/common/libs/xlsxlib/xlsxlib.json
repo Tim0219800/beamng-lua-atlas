@@ -1,0 +1,53 @@
+{
+  "path": "lua/common/libs/xlsxlib/xlsxlib.lua",
+  "module": "BeamNG library (Thomas Fischer, 2024) for reading Excel .xlsx workbooks. It opens the ZIP archive with the engine object `ZipArchive`, reads the relationships, the sheet list and the shared strings, then extracts a sheet's cells (values, not formulas) into Lua tables. Used to import spreadsheet data (e.g. content parameters); relies on libs/slaxml/slaxdom.",
+  "usage": "local xlsx = require('libs/xlsxlib/xlsxlib')\nlocal book = xlsx.loadFileXLSX('lua/common/libs/xlsxlib/tests/test_input_1.xlsx')\nlocal tout = xlsx.getSheetData(book, 'Sheet1')\nlocal bloc = xlsx.getSheetData(book, 'Sheet1', 'A1:C3')\nlocal cell = xlsx.getSheetData(book, 'Sheet1', 'B2')",
+  "notes": [
+    "Range syntax (parseRange): \"B2\" (a single cell, returns the value alone), \"A1:C3\", single column \"B\" (list), column range \"C:E\", single row \"2\" (list), row range \"2:5\". Absolute references $A$1 are accepted for cells. Uppercase columns only.",
+    "General ranges (cells or combined columns/rows) are trimmed: empty rows/columns at the edges are removed before extraction, so the returned position is not necessarily the requested one.",
+    "Cell types: shared string (t='s'), boolean (t='b'), string/inlineStr, otherwise number if convertible. Formulas are not evaluated (cell ignored) and empty cells are omitted.",
+    "Errors raised via error(): file cannot be opened, empty archive, workbook relationship not found, sheet not found (\"Sheet not found: ...\"), invalid range, invalid cell reference.",
+    "The sheet name is searched case-insensitively; if `sheetName` is nil, the first sheet returned by next() (order not guaranteed) is used.",
+    "getSheetData reopens the archive on each call (the path is kept in xlsx.filepath)."
+  ],
+  "functions": {
+    "loadFileXLSX": {
+      "desc": "Loads an .xlsx file: opens the archive, reads _rels/.rels and the workbook relationships, the sheet list (name -> internal path) and the shared strings. Closes the archive before returning.",
+      "params": {
+        "filepath": {
+          "type": "string",
+          "desc": "Path of the .xlsx file (opened by ZipArchive:openArchiveName for reading)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{filepath = string, sharedStrings = string[], sheets = table<string, string>}."
+        }
+      ]
+    },
+    "getSheetData": {
+      "desc": "Reads the data of a sheet of a loaded workbook. Without `range`, returns the whole sheet as an array of rows (trimmed of empty edges). With `range`, returns the requested portion (value alone for a cell, list for a column or a row, array of rows for a block).",
+      "params": {
+        "xlsx": {
+          "type": "table",
+          "desc": "Result of loadFileXLSX."
+        },
+        "sheetName": {
+          "type": "string|nil",
+          "desc": "Sheet name (case-insensitive); nil = first sheet found."
+        },
+        "range": {
+          "type": "string|nil",
+          "desc": "Range in Excel format (see notes)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|string|number|boolean|nil",
+          "desc": "Extracted data; values are numbers, strings or booleans, and empty cells are nil."
+        }
+      ]
+    }
+  }
+}

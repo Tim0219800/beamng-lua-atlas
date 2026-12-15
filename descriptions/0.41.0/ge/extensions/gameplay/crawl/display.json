@@ -1,0 +1,228 @@
+{
+  "path": "lua/ge/extensions/gameplay/crawl/display.lua",
+  "module": "On-screen message display for crawl mode. Each showXxxMessage function sends a translated notification (ui.crawl.* keys) via ui_message, or via guihooks.trigger('Message') targeted at a player's panel in split screen (multiseat). It handles penalty, waypoint, finish, disqualification and DNF messages. Penalty categories are only displayed if the crawler has penalties (gameplay_crawl_utils.hasPenalties).",
+  "notes": [
+    "An empty message ('') is used to clear a category; clearMessage uses it.",
+    "In split screen, a message with crawlerId is only sent to the player who controls that vehicle; if it is no longer associated with a player, it is ignored. Without crawlerId, it is broadcast to all stored or connected players.",
+    "showPointsMessage displays nothing if the multiplayer session is host (multiplayer_sessionManager.isSessionHost()).",
+    "setCrawlUILayout is entirely commented out: the UI layout change does nothing.",
+    "The displayed penalty points come from gameplay_crawl_utils.infractionPoints.",
+    "onCrawlResultsShown and onExtensionLoaded are empty bodies."
+  ],
+  "functions": {
+    "showPointsMessage": {
+      "desc": "Displays the total penalty points (duration 600 s, category 'points'), unless hosting a multiplayer session.",
+      "params": {
+        "points": {
+          "type": "number",
+          "desc": "Penalty points."
+        },
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Id of the vehicle concerned."
+        }
+      },
+      "internal": false
+    },
+    "clearPointsMessage": {
+      "desc": "Clears the points message.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showCrawlCompletedMessage": {
+      "desc": "Displays \"crawl finished\", then (10 s) the time and points if the crawler has penalties.",
+      "params": {
+        "time": {
+          "type": "number",
+          "desc": "Time in seconds (displayed with 3 decimals)."
+        },
+        "points": {
+          "type": "number",
+          "desc": "Penalty points."
+        },
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showSkippedCheckpointsMessage": {
+      "desc": "Displays the number of skipped waypoints and the penalty (skippedCount × infractionPoints.skippedCheckpoint).",
+      "params": {
+        "skippedCount": {
+          "type": "integer",
+          "desc": "Number of skipped waypoints."
+        },
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showGateReachedMessage": {
+      "desc": "Displays \"gate reached\" (ui.crawl.gateReached).",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showStartedCrawlMessage": {
+      "desc": "Displays the crawl start message.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showDisqualifiedMessage": {
+      "desc": "Displays the disqualification message.",
+      "params": {
+        "eventData": {
+          "type": "table|integer",
+          "desc": "Either a table with crawlerId, or directly the vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showDisqualifiedWaitingMessage": {
+      "desc": "Displays the waiting message after disqualification (600 s).",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "clearDisqualifiedWaitingMessage": {
+      "desc": "Clears the disqualification waiting message.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showDrivingBackwardsMessage": {
+      "desc": "Displays the backwards driving warning with the drivingBackwards penalty.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showVehicleFlippedUprightMessage": {
+      "desc": "Displays the vehicle-put-back-on-its-wheels message with the vehicleFlippedUpright penalty.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showVehicleResetMessage": {
+      "desc": "Displays the vehicle reset message with the vehicleReset penalty.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showVehicleRecoveredMessage": {
+      "desc": "Displays the vehicle recovery message; the displayed penalty is infractionPoints.vehicleReset (no vehicleRecovered key).",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showBoundaryViolationMessage": {
+      "desc": "Displays the zone exit message with the boundaryViolation penalty.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showBonusCheckpointMessage": {
+      "desc": "Displays the bonus waypoint message.",
+      "params": {
+        "penaltyPoints": {
+          "type": "number",
+          "desc": "Points (bonus) to display."
+        },
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showGateClearedMessage": {
+      "desc": "Displays the message for a gate cleared cleanly.",
+      "params": {
+        "penaltyPoints": {
+          "type": "number",
+          "desc": "Points to display."
+        },
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "showDNFMessage": {
+      "desc": "Displays the abandon (DNF) message.",
+      "params": {
+        "crawlerId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id."
+        }
+      },
+      "internal": false
+    },
+    "onCrawlStarted": {
+      "desc": "Hook called when a crawl starts: logs and calls setCrawlUILayout (no effect).",
+      "internal": true
+    },
+    "onCrawlComplete": {
+      "desc": "Hook called at the end of a crawl: calls setCrawlUILayout(false) (no effect).",
+      "internal": true
+    },
+    "onCrawlResultsShown": {
+      "desc": "Hook called when the results are displayed: empty body.",
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: empty body.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: forgets the players stored for the messages.",
+      "internal": true
+    }
+  }
+}

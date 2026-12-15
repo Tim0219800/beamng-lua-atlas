@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/ui/appContainers/topLeft.lua",
+  "module": "Declares the \"topLeft\" app container (top-left corner of the interface) with ui_appContainers. The UI trigger is setTopLeftAppVisibility. Declared apps: messages and tasks (visible by default), scoreboard, driftScores, dragInfo and dragDialControl (hidden by default).",
+  "notes": [
+    "Replaces the old identifier utilityApps (see ui_appContainers.resolveContainerId)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{ \"ui_appContainers\" }: loaded before this module."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: registers the topLeft container via ui_appContainers.registerContainer.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

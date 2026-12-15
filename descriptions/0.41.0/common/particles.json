@@ -1,0 +1,89 @@
+{
+  "path": "lua/common/particles.lua",
+  "module": "Loads lua/common/particles.json at startup (physical materials and particle rules between two materials) and prepares lookup tables: a list of materials and a table keyed by material pair with, for each rule, a compiled comparison function (on perpendicularVel and slipVel). Used to choose the impact/slip particles according to the two materials in contact.",
+  "usage": "local particles = require('particles')\nlocal mats, pairsMap = particles.getMaterialsParticlesTable()\nlocal id1 = particles.getMaterialIDByName(mats, 'ASPHALT')\nlocal mat = particles.getMaterialByID(mats, id1)",
+  "notes": [
+    "Loading happens when the module runs (preloadParticlesTable() is called at file level) via readDictJSONTable('lua/common/particles.json').",
+    "Key of the pair table: materialID1 * 10000 + materialID2, always with materialID1 >= materialID2 (swapped if needed). Each entry is a list of rules having compareFunc(arg) where arg = {perpendicularVel=, slipVel=}; in the JSON strings, the letter X is replaced by arg.<field>.",
+    "An unknown material passed to getOrAddMaterialIDByName is added dynamically ({colorB/G/R = 255, dynamic = true, name}); getMaterialIDByName instead returns min(3, #mats) (fallback value, id 3 if there are enough materials).",
+    "PROBABLE BUG: if perpendicularVel and slipVel are both empty in a rule, compareFuncStr is '' (table.concat of an empty list) and not nil; the 'always true' condition (\"true\") is therefore never applied and the compiled function ('return ') returns nil. Also, in the parsing error message, `compareFuncStr` is an undefined variable (should be v.compareFuncStr)."
+  ],
+  "fields": {},
+  "functions": {
+    "getMaterialByID": {
+      "desc": "Returns the material at index i in mats, or nil if i is nil.",
+      "params": {
+        "mats": {
+          "type": "table",
+          "desc": "list of materials (first return value of getMaterialsParticlesTable)"
+        },
+        "i": {
+          "type": "integer|nil",
+          "desc": "material identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "material {name, colorR, colorG, colorB, ...}"
+        }
+      ],
+      "internal": false
+    },
+    "getOrAddMaterialIDByName": {
+      "desc": "Looks up the identifier of the material named s; if it does not exist, creates a temporary definition (white, dynamic = true) added to mats and returns its new identifier.",
+      "params": {
+        "mats": {
+          "type": "table",
+          "desc": "list of materials (modified)"
+        },
+        "s": {
+          "type": "string",
+          "desc": "material name"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "material identifier"
+        }
+      ],
+      "internal": false
+    },
+    "getMaterialIDByName": {
+      "desc": "Looks up the identifier of the material named s; returns min(3, #mats) if it is unknown (no addition).",
+      "params": {
+        "mats": {
+          "type": "table",
+          "desc": "list of materials"
+        },
+        "s": {
+          "type": "string",
+          "desc": "material name"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "material identifier"
+        }
+      ],
+      "internal": false
+    },
+    "getMaterialsParticlesTable": {
+      "desc": "Returns the list of materials and the table of particle rules per material pair (key id1*10000+id2).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "materials"
+        },
+        {
+          "type": "table<integer, table[]>",
+          "desc": "rules per material pair"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "path": "lua/vehicle/extensions/gameplayStatistic.lua",
+  "module": "Vehicle-side gameplay statistics relay: forwards metrics to the GE module gameplay_statistic (metricAdd/metricSet) and runs registered watch functions in turn, one per frame (scheduler). On load it enables the watchAirtime (airtime) and watchBurnout (burnout time) modules.",
+  "usage": "extensions.gameplayStatistic.metricAdd('vehicle/monCompteur', 3.5, true)",
+  "notes": [
+    "metricAdd/metricSet send a Lua command to the GE: gameplay_statistic.metricAdd(name, value, aggregate). The name is serialized with dumps, value and aggregate with tostring.",
+    "The scheduler runs a single statSchedule function per frame, in rotation. Nothing is run if no player is seated and ai.mode is not 'disabled' (condition `not anyPlayerSeated and ai.mode ~= 'disabled'`).",
+    "onExtensionLoaded returns false (unload) if the vehicle has no wheels and uses neither hydros nor powertrain in physics step.",
+    "updateGFX is nil at rest and is enabled by addSchedule via extensions.hookUpdate."
+  ],
+  "fields": {},
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: unloads itself for vehicles without wheels or powertrain/hydros physics, otherwise loads watchAirtime and watchBurnout and registers their workload in the scheduler.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "false to request unloading."
+        }
+      ],
+      "internal": true
+    },
+    "metricAdd": {
+      "desc": "Adds a value to a GE metric.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Metric name (e.g. 'vehicle/airtime.time')."
+        },
+        "value": {
+          "type": "number",
+          "desc": "Value to add."
+        },
+        "aggregate": {
+          "type": "boolean|nil",
+          "desc": "Passed as is to the GE (aggregation, inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "metricSet": {
+      "desc": "Sets the value of a GE metric.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Metric name."
+        },
+        "value": {
+          "type": "number",
+          "desc": "Value."
+        },
+        "aggregate": {
+          "type": "boolean|nil",
+          "desc": "Passed as is to the GE."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "addSchedule": {
+      "desc": "Adds a function to the scheduler (run once every N frames where N = number of functions) and enables updateGFX.",
+      "params": {
+        "fn": {
+          "type": "function",
+          "desc": "Argument-less function to run periodically."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeSchedule": {
+      "desc": "Removes a function from the scheduler; disables updateGFX if none remain.",
+      "params": {
+        "fn": {
+          "type": "function",
+          "desc": "Previously added function."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if removed, false if not found."
+        }
+      ],
+      "internal": false
+    },
+    "updateGFX": {
+      "desc": "Is nil at rest; when active, runs one scheduler function per frame.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

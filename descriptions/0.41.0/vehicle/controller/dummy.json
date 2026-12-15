@@ -1,0 +1,99 @@
+{
+  "path": "lua/vehicle/controller/dummy.lua",
+  "module": "Minimal main controller (type \"main\") for vehicles without an engine (trailers, objects). It provides the mandatory main controller API (gear changes, starter, etc., all nop) and writes neutral electrics values every frame: throttle, brake, clutch from the inputs, gear \"N\", gearIndex 0, rpm/fuel/temperatures at 0, ignition false, gearboxMode \"none\".",
+  "notes": [
+    "No jbeam key is read. M.engineInfo is an array of 21 values (index 3 and 4 = 1000, index 14 = \"manual\", index 15 = object id) whose index 11 is updated with the ground speed (obj:getGroundSpeed()) only if the engineInfo stream is listened to.",
+    "Fields throttle, brake, clutchRatio, fireEngineTemperature, drivingAggression, shiftingAggression: constants at 0 for the main controller API. nop = global engine function that does nothing."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"main\"."
+    },
+    "engineInfo": {
+      "type": "table",
+      "desc": "Engine info array of 21 static values (see notes)."
+    },
+    "fireEngineTemperature": {
+      "type": "number",
+      "desc": "0."
+    },
+    "throttle": {
+      "type": "number",
+      "desc": "0."
+    },
+    "brake": {
+      "type": "number",
+      "desc": "0."
+    },
+    "clutchRatio": {
+      "type": "number",
+      "desc": "0."
+    },
+    "drivingAggression": {
+      "type": "number",
+      "desc": "0."
+    },
+    "shiftingAggression": {
+      "type": "number",
+      "desc": "0."
+    },
+    "init": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "shiftUp": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "shiftDown": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "shiftToGearIndex": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "cycleGearboxModes": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setGearboxMode": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setStarter": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setEngineIgnition": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "setFreeze": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "sendTorqueData": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "vehicleActivated": {
+      "type": "function",
+      "desc": "nop."
+    }
+  },
+  "functions": {
+    "updateGFX": {
+      "desc": "Every frame: copies the throttle/brake/clutch inputs (bounded 0..1) into electrics.values and forces the other values to their neutral state.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

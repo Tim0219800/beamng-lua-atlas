@@ -1,0 +1,116 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/meshAuditionMgr.lua",
+  "module": "Static mesh \"audition\" utility and imgui selection window, shared between editor tools. It lists .dae files (by default art/shapes/objects and art/shapes/garage_and_dealership/Clutter, or a chosen folder), creates a temporary TSStatic 'Temp Audition Mesh' at 1000 m altitude, rotates the camera around it and calls a callback with the chosen mesh. On close, the camera returns to its former pose and the temporary mesh is deleted.",
+  "usage": "local mam = require('editor/toolUtilities/meshAuditionMgr')\nmam.registerWindow()\nmam.addMeshToAudition(1, function(obj, path) ... end) -- opens the window\n-- every imgui frame:\nmam.handleMeshAuditionAndSelection('lampadaire', function(obj, path) ... end)",
+  "notes": [
+    "The 'meshSelect' window (300x300) is opened only by addMeshToAudition: handleMeshAuditionAndSelection does nothing until this window has been opened.",
+    "The temporary mesh is created with canSave = false, so it is not saved with the level.",
+    "The camera switches to the free camera (commands.setFreeCamera) and rotates by pi/500 rad every 0.05 s; the distance is set to 1.2 times the length of the mesh's box.",
+    "The file list is computed only once (on the first addMeshToAudition), sorted by file name; populateAvailableStaticMeshes recomputes it on demand."
+  ],
+  "functions": {
+    "getAvailableStaticMeshes": {
+      "desc": "Returns the (uncopied) list of available static meshes: { path, filename }.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Items { path = full path, filename = file name }."
+        }
+      ],
+      "internal": false
+    },
+    "populateAvailableStaticMeshes": {
+      "desc": "Rebuilds the list of *.dae files (recursive search in the current folders via FS:findFiles) and sorts it by file name.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "addMeshToAudition": {
+      "desc": "Adds or replaces the mesh under audition with the one at the given index: deletes the old one, opens the window if needed, creates the temporary TSStatic (position 0, 0, 1000), adjusts the camera if the audition view is active, then calls the callback.",
+      "params": {
+        "selectedMeshIdx": {
+          "type": "integer",
+          "desc": "Index in the list of available meshes (1-based)."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "callback(auditionMesh, path) called after creation."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "goToMeshView": {
+      "desc": "Moves the camera to the audition pose (remembers the old pose, resets the timer to zero). No effect if already there. Returns the reset time (0.0) on first entry, otherwise the elapsed time.",
+      "params": {
+        "timer": {
+          "type": "hptimer",
+          "desc": "Timer to reset."
+        },
+        "time": {
+          "type": "number",
+          "desc": "Current accumulated time (s)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "New accumulated time."
+        }
+      ],
+      "internal": false
+    },
+    "goToOldView": {
+      "desc": "Brings the camera back to the pose saved before the audition and leaves the audition view.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "manageRotateCam": {
+      "desc": "Advances the camera one step around the audition center (angle modulo 2 pi).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "removeAuditionMesh": {
+      "desc": "Deletes the mesh under audition if it exists.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "updateCameraPose": {
+      "desc": "Places the free camera facing the audition center according to the current mesh's radius (distance 1.6 times the radius, elevation 0.8 times).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "registerWindow": {
+      "desc": "Registers the 'meshSelect' selection window in the editor.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "leaveAuditionView": {
+      "desc": "Exits the audition: deletes the temporary mesh, restores the camera and hides the window. No effect if the window is not open.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "handleMeshAuditionAndSelection": {
+      "desc": "To be called every imgui frame: rotates the camera and draws the 'Static Mesh Selector' window (search, folder choice, reset to default folders, filterable list, Close button). Clicking a name puts the mesh under audition and calls the callback.",
+      "params": {
+        "meshTarget": {
+          "type": "string",
+          "desc": "Name of the component for which a mesh is being chosen (shown in the header)."
+        },
+        "onMeshSelectedFunct": {
+          "type": "function|nil",
+          "desc": "callback(auditionMesh, path) on each selection."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

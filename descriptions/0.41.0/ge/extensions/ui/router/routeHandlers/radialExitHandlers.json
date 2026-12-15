@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/ui/router/routeHandlers/radialExitHandlers.lua",
+  "module": "Back handler of the radial menu (quick access).",
+  "functions": {
+    "radialBackHandler": {
+      "desc": "Back in the radial menu: calls core_quickAccess.back(); if that returns nothing truthy, closes the menu with core_quickAccess.setEnabled(false, \"\", false). Fails with reason=\"quick_access_unavailable\" if core_quickAccess is unavailable.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{result=true, success=true, data=nil} or {result=false, success=false, reason=\"quick_access_unavailable\"}."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

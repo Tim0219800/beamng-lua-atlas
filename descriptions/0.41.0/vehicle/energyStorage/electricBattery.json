@@ -1,0 +1,110 @@
+{
+  "path": "lua/vehicle/energyStorage/electricBattery.lua",
+  "module": "Energy storage type 'electricBattery': electric vehicle battery. Energy is kept in joules (energyType 'electricEnergy') and configured in kWh in the jbeam. Instantiated by energyStorage.lua from a jbeam entry with `type = \"electricBattery\"`; electric motors consume it through the powertrain devices.",
+  "usage": "-- jbeam\n-- \"energyStorage\": [[\"name\",\"type\",\"batteryCapacity\",\"startingCapacity\"],[\"mainBattery\",\"electricBattery\",60,60]]",
+  "notes": [
+    "jbeam fields read: name, type, batteryCapacity (kWh, default 0), startingCapacity (kWh, default = batteryCapacity).",
+    "Conversion: 1 kWh = 3,600,000 J. storedEnergy, energyCapacity, initialStoredEnergy are in joules.",
+    "Naming anomaly: remainingVolume contains storedEnergy / 3600000, i.e. the energy in kWh, not a volume.",
+    "updateGFX rewrites storedEnergy through setStoredEnergy every frame to recompute remainingVolume and remainingRatio; no limit (clamp) is applied to storedEnergy at this point.",
+    "setRemainingRatio only updates storedEnergy (the rest is recomputed on the next frame).",
+    "No leak, no onBreak, no serialize/deserialize for this type."
+  ],
+  "fields": {},
+  "functions": {
+    "new": {
+      "desc": "Creates an electric battery type storage from the jbeam entry. The returned storage is a table with name, type, energyType, assignedDevices, capacity (kWh), startingCapacity (kWh), energyCapacity (J), initialStoredEnergy (J), storedEnergy, remainingRatio, remainingVolume, jbeamData and the methods listed in the 'storage' class.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Merged jbeam data of the storage."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Storage instance ('storage' class)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "storage": {
+      "desc": "Instance returned by new(jbeamData). Methods are called with the `storage:method(...)` syntax.",
+      "functions": {
+        "setStoredEnergy": {
+          "desc": "Sets the stored energy and recomputes remainingVolume (kWh) and remainingRatio.",
+          "params": {
+            "energy": {
+              "type": "number",
+              "desc": "Energy in joules."
+            }
+          }
+        },
+        "setRemainingRatio": {
+          "desc": "Sets the energy to energyCapacity * ratio (ratio clamped between 0 and 1).",
+          "params": {
+            "ratio": {
+              "type": "number",
+              "desc": "Charge level from 0 to 1."
+            }
+          }
+        },
+        "updateGFX": {
+          "desc": "Called every frame by energyStorage.updateGFX: recomputes the derived values.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds (unused)."
+            }
+          }
+        },
+        "registerDevice": {
+          "desc": "Registers a powertrain device in assignedDevices (by its name).",
+          "params": {
+            "device": {
+              "type": "table",
+              "desc": "Device with a name field."
+            }
+          }
+        },
+        "setPartCondition": {
+          "desc": "Restores the state from the part condition: a number is interpreted as a fraction of energyCapacity, a table must contain storedEnergy.",
+          "params": {
+            "odometer": {
+              "type": "number",
+              "desc": "Unused."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Fraction (0 to 1) or {storedEnergy = J}."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Unused."
+            }
+          }
+        },
+        "getPartCondition": {
+          "desc": "Returns the integrity (always 1) and the state {storedEnergy}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "integrityValue (1)."
+            },
+            {
+              "type": "table",
+              "desc": "{storedEnergy = J}."
+            }
+          ]
+        },
+        "reset": {
+          "desc": "Restores the starting charge (startingCapacity in kWh converted to J).",
+          "params": {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterfaceModules/interactMisc.lua",
+  "module": "Catch-all gameplayInterface module: connection test (ping) and opening/closing of the latches of advanced coupler controllers (advancedCouplerControl).",
+  "usage": "gameplayInterface.getSystemData(0, 14, 'ping')   -- returns {ping = true}\ngameplayInterface.executeAction(0, 15, 'latchesOpen')",
+  "notes": [
+    "Lookup 'ping'(): returns {ping = true}.",
+    "Action 'latchesOpen'(): calls detachGroup() on each controller of type advancedCouplerControl.",
+    "Action 'latchesClose'(): calls tryAttachGroupImpulse() on each controller of type advancedCouplerControl.",
+    "latchesOpen/latchesClose do not check their parameters."
+  ],
+  "fields": {
+    "moduleActions": {
+      "type": "table<string, function>",
+      "desc": "Actions: latchesOpen, latchesClose."
+    },
+    "moduleLookups": {
+      "type": "table<string, function>",
+      "desc": "Lookups: ping."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called at load: fills moduleActions and moduleLookups.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestRegistration": {
+      "desc": "Registers the actions and lookups with gameplayInterface.",
+      "params": {
+        "gi": {
+          "type": "table",
+          "desc": "The gameplayInterface module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

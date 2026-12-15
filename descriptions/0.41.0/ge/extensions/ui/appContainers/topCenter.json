@@ -1,0 +1,369 @@
+{
+  "path": "lua/ge/extensions/ui/appContainers/topCenter.lua",
+  "module": "\"topCenter\" app container (top-center of the interface: arrowGPS, rally, drift, drag, pointsBar, speedTargetBar, flashMessage, countdown, moveOff; UI trigger setTopCenterAppVisibility). It delegates visibility to ui_appContainers and adds a flash message queue (event TopCenterAppsFlashMessage), scenario countdown handling and the speed target of the speedTargetBar. A modder mostly uses it to show a flash message or a speed target.",
+  "usage": "ui_appContainers_topCenter.showFlashMessage('Well done!', 4, true)\nui_appContainers_topCenter.showApp('topCenter', 'pointsBar')",
+  "notes": [
+    "All the visibility functions (setAppVisibility, showApp, hideApp, toggleApp, hideAllApps, getVisibleApps, getAvailableApps) are simple pass-throughs to ui_appContainers.",
+    "setContainerContext, getContainerContext, resetContainerContext and getAvailableContexts are deprecated (warning only if setVerboseLogging(true)): a \"context\" equals a single visible app.",
+    "clearSpeedTarget only resets the local value to nil: it sends nothing to the interface, unlike setSpeedTarget.",
+    "onGameplayFlashMessage ignores the message if the matching app (drift or drag) is not visible at the time of the call.",
+    "The duration of a queued message is messageData[1][2] (3 s by default); it is counted down in simulation time (dtSim), whereas showFlashMessage counts down in real time (dtReal).",
+    "The queue is limited to 50 messages: beyond that, the oldest is removed.",
+    "The countdown is detected when a scenario message starts with a number or with the key 'ui.scenarios.go'; the countdown app is then shown and hidden after the \"go\" ttl (field M._countdownHideTimer)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{ \"ui_appContainers\", \"ui_firstDrive_moveOff\" }: loaded before this module."
+    }
+  },
+  "functions": {
+    "setAppVisibility": {
+      "desc": "Pass-through to ui_appContainers.setAppVisibility.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container (normally 'topCenter')."
+        },
+        "appId": {
+          "type": "string",
+          "desc": "App."
+        },
+        "visible": {
+          "type": "boolean",
+          "desc": "Visibility."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getAppVisibility": {
+      "desc": "Pass-through to ui_appContainers.getAppVisibility.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        },
+        "appId": {
+          "type": "string",
+          "desc": "App."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ],
+      "internal": false
+    },
+    "hideAllApps": {
+      "desc": "Hides all apps of the container (via ui_appContainers).",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "showApp": {
+      "desc": "Shows an app of the container.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        },
+        "appId": {
+          "type": "string",
+          "desc": "App."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "hideApp": {
+      "desc": "Hides an app of the container.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        },
+        "appId": {
+          "type": "string",
+          "desc": "App."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "toggleApp": {
+      "desc": "Toggles the visibility of an app of the container.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        },
+        "appId": {
+          "type": "string",
+          "desc": "App."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getVisibleApps": {
+      "desc": "Lists the visible apps of the container (via ui_appContainers).",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Identifiers of the visible apps."
+        }
+      ],
+      "internal": false
+    },
+    "getAvailableApps": {
+      "desc": "Returns a copy of the container's declared apps with their visibility.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "{[appId]={visible=boolean}}."
+        }
+      ],
+      "internal": false
+    },
+    "getAvailableContexts": {
+      "desc": "Deprecated alias of getAvailableApps.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "See getAvailableApps."
+        }
+      ],
+      "internal": false
+    },
+    "setContainerContext": {
+      "desc": "Deprecated. Hides all apps then shows only the app named by context (if context is nil, everything is hidden).",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        },
+        "context": {
+          "type": "string|nil",
+          "desc": "appId to show."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "resetContainerContext": {
+      "desc": "Deprecated: equivalent to hideAllApps.",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getContainerContext": {
+      "desc": "Deprecated: returns the first visible app in the list (order not guaranteed if there are several).",
+      "params": {
+        "containerId": {
+          "type": "string",
+          "desc": "Container."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "appId or nil."
+        }
+      ],
+      "internal": false
+    },
+    "setSpeedTarget": {
+      "desc": "Stores the active speed target and sends it to the interface via guihooks.trigger('TechDriverTrainingSpeedBarTarget', data) for the speedTargetBar.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Target data, passed as is to the interface (structure not defined here)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getSpeedTarget": {
+      "desc": "Returns the last stored speed target.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Last value passed to setSpeedTarget."
+        }
+      ],
+      "internal": false
+    },
+    "clearSpeedTarget": {
+      "desc": "Forgets the stored speed target (without notifying the interface).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setDebug": {
+      "desc": "Enables a small \"TopCenter App Containers Debug\" ImGui window (queue size, active message).",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setVerboseLogging": {
+      "desc": "Enables deprecation warnings and logs of invalid messages.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "showFlashMessage": {
+      "desc": "Shows a single flash message, shows the flashMessage app and sends {msg, ttl, big} on the TopCenterAppsFlashMessage event. The message is kept for ttl so that an app mounted late can retrieve it.",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message text (or translation key)."
+        },
+        "ttl": {
+          "type": "number|nil",
+          "desc": "Duration in seconds, 3 by default."
+        },
+        "big": {
+          "type": "boolean|nil",
+          "desc": "Display in large size."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getActiveFlashMessage": {
+      "desc": "Used by the HUD app to catch up on a message sent before it was mounted: returns the active message with the remaining ttl, or nil if there is none or if the flashMessage app is hidden.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{msg, ttl (remaining), big}."
+        }
+      ],
+      "internal": false
+    },
+    "clearMessagesFromSource": {
+      "desc": "Removes from the queue the messages of a given source (drift, drag…); if the current message comes from it, moves on to the next or hides flashMessage.",
+      "params": {
+        "source": {
+          "type": "string",
+          "desc": "Source name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearAllFlashMessages": {
+      "desc": "Empties the queue, the current message and the active message, and hides the flashMessage app.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onGameplayFlashMessage": {
+      "desc": "Hook: gameplay flash message. Only accepts the sources 'drift' and 'drag', and only if the app of the same name is visible; then queues the message and starts the next one.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{source='drift'|'drag', data=list of messages (data[1][2] = duration)}."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioFlashMessage": {
+      "desc": "Hook: scenario flash message. Shows flashMessage if the list is not empty, and countdown if an item starts with a number or 'ui.scenarios.go' (in the latter case, hides countdown after the ttl).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "List of messages {text|number, ttl, …}."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioFlashMessageClear": {
+      "desc": "Hook: hides the flashMessage app when the scenario clears its messages.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioNotRunning": {
+      "desc": "Hook: hides flashMessage when no scenario is running.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Frame hook: counts down the active message, advances the message queue, handles the deferred hiding of the countdown and draws the debug window.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Elapsed real time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation elapsed time (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time (not used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook: registers the topCenter container and its nine apps (all hidden at start).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Unload hook: empties the queue and the active messages.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

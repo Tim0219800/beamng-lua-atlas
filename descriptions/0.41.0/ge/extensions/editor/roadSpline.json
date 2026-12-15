@@ -1,0 +1,88 @@
+{
+  "path": "lua/ge/extensions/editor/roadSpline.lua",
+  "module": "\"Road Spline\" tool of the level editor: you draw a spline (nodes + widths) and the tool automatically generates DecalRoads stacked in layers (roadway, center/edge lines, edge fades, tire marks, cracks, patches...), with optional terrain painting. This file is mostly the ImGui interface (\"roadSplineEditor\" window, \"Road Spline\" edit mode); the data logic is in editor/roadSpline/groupMgr and layerMgr. It also registers the \"Convert to Road Spline\" entry in the scene tree context menu to convert existing DecalRoads. Useful to a modder mainly to lock/select a spline from another tool (Master Spline).",
+  "notes": [
+    "The scene folder created for each spline is only saved with the level if the road is locked (\"baked\"); otherwise it is transient (cansave = false).",
+    "onSerialize/onDeserialized are used for reloading Lua extensions: a locked road keeps its DecalRoads in the scene, only their ids are taken back on return (groupMgr.release/adopt).",
+    "Even if the tool is not active, onEditorGui rebuilds the dirty groups and draws the spline \"hulls\"."
+  ],
+  "functions": {
+    "setLockedById": {
+      "desc": "Locks or unlocks the spline whose id is given and rebuilds it immediately. When locked (isEnabled = false), the road is no longer rebuilt by the tool and its DecalRoads are saved with the level. Also used by the Master Spline for linked child splines. Does nothing if the id is unknown.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier (UUID) of the group/spline."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "desc": "true to lock (the last displayed state is rebuilt first), false to unlock."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setSelectedSplineIdx": {
+      "desc": "Sets the index of the selected spline in the tool (selection shared between tools).",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index (1-based) in the list of groups."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setSelectedNodeIdx": {
+      "desc": "Sets the index of the selected node in the current spline (selection shared between tools).",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Index (1-based) of the node."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before Lua reload. Returns the list of encoded groups; for a locked road, stores the ids of its DecalRoads (keptObjects) and leaves the objects in the scene. Then empties the list of groups.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Array of serialized groups (strings encoded by string.buffer)."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook after Lua reload: recreates the groups, takes back the kept DecalRoads of the locked roads (groupMgr.adopt) and recomputes the id -> index table.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Value returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Called every frame by the editor. Updates the dirty groups (even if the tool is inactive), then, if the tool is active, draws the main window, handles the selection polygon, material selection, wireframe, nodes/handles and the gizmo.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Called when the editor initializes: declares the roadSplineEditor edit mode (\"Road Spline\"), registers the tool window and the material selection window, and adds \"Convert to Road Spline\" to the scene tree context menu.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Called when leaving the level: deletes the active unlinked groups (locked and linked ones stay in the list) and recomputes the id -> index table.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

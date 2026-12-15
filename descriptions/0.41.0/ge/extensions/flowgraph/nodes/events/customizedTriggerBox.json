@@ -1,0 +1,101 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/events/customizedTriggerBox.lua",
+  "module": "Flowgraph node \"Custom Trigger\" (category repeat_instant, event). Creates a trigger zone (box or sphere/ellipsoid) while the project is running. Input pins: position (vec3), rotation (quat), scale (number or vec3), vehId (default: player vehicle). Outputs: enter and exit (pulses), inside, outside, vehId. The zone type (Box/Sphere) is chosen in the editor.",
+  "notes": [
+    "data.highPrecision: tests 4 points of the vehicle's bounding box (instead of its position alone). data.debug: draws the zone with debugDrawer.",
+    "If the vehicle cannot be found, all outputs are set to nil.",
+    "The trigger is recomputed when position, rotation or scale change. The type is serialized (triggerType).",
+    "Code todo: to be merged with onBeamNGTrigger."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the flags, triggerType = 'Box', data.highPrecision and data.debug to false.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the inside/outside states and marks the trigger for recomputation.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Forgets the stored position, scale and points.",
+          "internal": true
+        },
+        "checkIntersections": {
+          "desc": "Tests whether any of the vehicle's points is inside the zone (containsOBB_point or containsEllipsoid_Point) and updates enterFlag, exitFlag, vehInside."
+        },
+        "work": {
+          "desc": "Recomputes the zone if needed, gets the vehicle's points, calls checkIntersections and fills the output pins.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph arguments"
+            }
+          }
+        },
+        "drawAxisBox": {
+          "desc": "Draws a colored box with edges via debugDrawer (debug mode).",
+          "params": {
+            "corner": {
+              "type": "vec3",
+              "desc": "Starting corner"
+            },
+            "x": {
+              "type": "vec3",
+              "desc": "x-axis vector"
+            },
+            "y": {
+              "type": "vec3",
+              "desc": "y-axis vector"
+            },
+            "z": {
+              "type": "vec3",
+              "desc": "z-axis vector"
+            },
+            "clr": {
+              "type": "table",
+              "desc": "Color (color(...))"
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Editor: trigger type dropdown; returns the change reason.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Node drawing in the editor.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves triggerType in res.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Serialization table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Rereads triggerType from res.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Saved data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

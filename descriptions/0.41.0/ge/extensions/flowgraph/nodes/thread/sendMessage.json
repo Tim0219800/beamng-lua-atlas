@@ -1,0 +1,41 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/thread/sendMessage.lua",
+  "module": "Node \"Send Message\" (thread). Sends a message (table of the non-fixed input pins) to the flowgraph project with the given id (-1 = parent) via modules.thread:sendMessage, or sendNetworkedMessage if the networked pin is true. Sends only once until reset. Fixed pins: flow, reset, networked, id, name; output flow.",
+  "notes": [
+    "The name pin (message name) is fixed so it is not added to the message content.",
+    "The result of sendMessage is not used."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "savePins = true, allowCustomInPins = true.",
+          "internal": true
+        },
+        "work": {
+          "desc": "On reset, done = false; otherwise, on flow with an id, assembles the non-fixed pins into a table and sends the message, then copies flow.",
+          "internal": false
+        },
+        "_executionStarted": {
+          "desc": "done = false.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

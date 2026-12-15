@@ -1,0 +1,123 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/ghostNotebook/ghostRenderer.lua",
+  "module": "Draws the rally editor's ghost notebook labels in the 3D view. For each pacenote of the ghost notebook, it projects the corner start onto the road (snaproad), sorts the entries by distance along the road and only displays those near the camera. White text on a dark blue background via debugDrawer:drawTextAdvanced. The module returns a constructor (class C).",
+  "notes": [
+    "Drawing the ghost road as prisms is disabled in the code (call to drawRoutePrisms commented out in drawEntry): only the labels are displayed.",
+    "Display distance = preference getPrefPacenoteLabelDistance (100 m by default) around the camera position projected onto the snaproad.",
+    "If a pacenote is selected in the editor, only the nearest ghost (and its neighbors according to the preferences) is labeled; neighbors are at 50% text opacity. With no selection, all nearby labels are drawn.",
+    "The cache (sorted entries) is rebuilt when the notebook or the snaproad changes (compared by reference)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Object returned by the constructor (new(rallyEditor)). Fields: rallyEditor, cache {path, snaproad, entries}.",
+      "functions": {
+        "init": {
+          "desc": "Internal constructor: stores the editor and empties the cache.",
+          "params": {
+            "rallyEditor": {
+              "type": "table",
+              "desc": "Editor instance (provides the preferences and getGhostNotebookLabelForPacenote)."
+            }
+          },
+          "internal": true
+        },
+        "buildCache": {
+          "desc": "Builds the list of ghost notebook entries: for each non-missing pacenote with a corner start and end, computes the road positions, the label position and the distance along the road, then sorts by distance. Stores the result in self.cache.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Ghost notebook (uses path.pacenotes.sorted)."
+            },
+            "snaproad": {
+              "type": "table",
+              "desc": "Road snaproad object (closestSnapResult, driveline)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Cache {path, snaproad, entries}."
+            }
+          ],
+          "internal": false
+        },
+        "getCache": {
+          "desc": "Returns the current cache if it matches the same notebook and snaproad, otherwise rebuilds it.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Ghost notebook."
+            },
+            "snaproad": {
+              "type": "table",
+              "desc": "Snaproad."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Cache."
+            }
+          ],
+          "internal": false
+        },
+        "drawEntry": {
+          "desc": "Draws an entry's label at its corner start position. The text comes from rallyEditor.getGhostNotebookLabelForPacenote, otherwise from the pacenote's name. Draws nothing if drawLabel is false or the text is empty.",
+          "params": {
+            "entry": {
+              "type": "table",
+              "desc": "Cache entry {pacenote, positions, labelPos, distanceAlongRoute}."
+            },
+            "lineColor": {
+              "type": "ColorF",
+              "desc": "Line color (unused while the drawing is disabled)."
+            },
+            "textAlpha": {
+              "type": "number",
+              "desc": "Text opacity, 0 to 1."
+            },
+            "textBgAlpha": {
+              "type": "integer",
+              "desc": "Text background opacity, 0 to 255."
+            },
+            "drawLabel": {
+              "type": "boolean",
+              "desc": "Whether or not to draw the label."
+            },
+            "prismWidth": {
+              "type": "number",
+              "desc": "Prism width (unused while the drawing is disabled)."
+            }
+          },
+          "internal": false
+        },
+        "draw": {
+          "desc": "Called every frame: locates the camera on the snaproad, selects the entries within the distance window, decides which labels to display (selection and previous/next neighbors according to the preferences) and calls drawEntry.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Ghost notebook to display."
+            },
+            "snaproad": {
+              "type": "table",
+              "desc": "Road snaproad."
+            },
+            "globalOpacity": {
+              "type": "number|nil",
+              "desc": "Opacity multiplier, 1.0 by default."
+            },
+            "pacenoteToolsState": {
+              "type": "table|nil",
+              "desc": "Pacenote tools state (selected_pn_id, selected_wp_id)."
+            },
+            "activePath": {
+              "type": "table|nil",
+              "desc": "Notebook currently being edited, to find the selected pacenote."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

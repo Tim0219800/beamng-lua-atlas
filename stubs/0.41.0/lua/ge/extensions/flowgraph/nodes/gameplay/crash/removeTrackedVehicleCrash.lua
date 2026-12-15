@@ -1,0 +1,12 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/gameplay/crash/removeTrackedVehicleCrash.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_gameplay_crash_removeTrackedVehicleCrash_C
+local flowgraph_nodes_gameplay_crash_removeTrackedVehicleCrash_C = {}
+
+--- Calls removeTrackedVehicleById(vehId) every frame.
+---Source: lua/ge/extensions/flowgraph/nodes/gameplay/crash/removeTrackedVehicleCrash.lua:18
+function flowgraph_nodes_gameplay_crash_removeTrackedVehicleCrash_C:work() end
+

@@ -1,0 +1,205 @@
+{
+  "path": "lua/ge/extensions/career/modules/delivery/parcelMods.lua",
+  "module": "Defines the career mode parcel modifiers (\"mods\"): timed, post, precious, supplies, large, fluid, dryBulk, parcel, hazardous. Each mod has an unlock flag (unlockFlag), a sort priority, an icon, translated texts and a template (makeTemplate) that produces the table attached to the parcel. Used to generate a parcel's mods (generateModifiers), know whether they are unlocked and count delivery statistics per mod.",
+  "notes": [
+    "In generateModifiers, the condition `item.slots >= largeSlotThreshold or item.weight >= heavyWeightThreshold and not parcelTemplate.modChance.large` is evaluated with Lua precedence (and before or): the `not modChance.large` test only applies to the weight, not to the slots. A parcel of 65 slots or more therefore always gets a large mod, even if the template already has a large chance (duplicate possible).",
+    "generateModifiers calls math.randomseed(item.groupSeed): generation is deterministic per group, but it reseeds the global random generator.",
+    "progressTemplate uses the key 'delivieries' (typo), whereas trackModifierStats increments 'delivered': the template's 'delivieries' counters are never incremented.",
+    "The timed mods have moneyMultipler (sic) 1.5, post 1.2, precious 2.5, large 1.2, supplies 1.0; the timed time is distance/13 + 30*random + 30 seconds (timeUntilDelayed), timeUntilLate = 1.25 * that time + 15.",
+    "calculateTimedModifierTime (distance/13 + 30*(1+random)) is not used by the timed mod itself, which recomputes its own time in makeTemplate.",
+    "getModifierIcon, getLabelAndShortDescription and isImportant crash if the key does not exist (indexing modifiers[key] without a test), unlike getModData."
+  ],
+  "functions": {
+    "onCareerActivated": {
+      "desc": "Hook called on career activation: stores the references to the other delivery extensions (parcelManager, cargoScreen, general, generator, progress, tutorial).",
+      "internal": true
+    },
+    "setProgress": {
+      "desc": "Replaces the per-mod progress statistics (save loading). With no argument, reverts to a copy of the default template.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Saved progress table, or nil to reset."
+        }
+      }
+    },
+    "getProgress": {
+      "desc": "Returns the progress table (counters per mod type: delivered, onTimeDeliveries, delayedDeliveries, lateDeliveries, lost…), used for saving.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Progress table, per mod type."
+        }
+      ]
+    },
+    "getModData": {
+      "desc": "Returns a copy of a mod's data with unlockLabel, label and shortDescription already translated via _tr.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Mod key (timed, post, precious, supplies, large, fluid, dryBulk, parcel, hazardous)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Mod data, or nil if the key is unknown."
+        }
+      ]
+    },
+    "getModifierIcon": {
+      "desc": "Returns the mod's UI icon name.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Mod key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Icon identifier."
+        }
+      ]
+    },
+    "getLabelAndShortDescription": {
+      "desc": "Returns the translated label and the translated short description (empty string if the mod has none).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Mod key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Translated label."
+        },
+        {
+          "type": "string",
+          "desc": "Translated short description or ''."
+        }
+      ]
+    },
+    "isImportant": {
+      "desc": "Indicates whether the mod is marked important (timed and precious).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Mod key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if important."
+        }
+      ]
+    },
+    "calculateTimedModifierTime": {
+      "desc": "Computes a delivery time limit in seconds: distance/13 + 30 * (1 + random).",
+      "params": {
+        "distance": {
+          "type": "number",
+          "desc": "Trip distance in meters."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Time in seconds."
+        }
+      ]
+    },
+    "generateModifiers": {
+      "desc": "Draws a parcel's mods according to the parcelTemplate.modChance probabilities (one draw per key, keys sorted), adds the large mod for very big or very heavy parcels (65 slots, weight 80), then sorts by priority.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Parcel being generated; uses groupSeed (seed), slots and weight."
+        },
+        "parcelTemplate": {
+          "type": "table",
+          "desc": "Parcel template with the table modChance[modKey] = probability 0..1."
+        },
+        "distance": {
+          "type": "number",
+          "desc": "Trip distance, passed to makeTemplate (useful for timed)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of mod tables sorted by ascending priority."
+        }
+      ]
+    },
+    "isParcelModUnlocked": {
+      "desc": "Indicates whether the mod's unlock flag is active in career_modules_unlockFlags.",
+      "params": {
+        "modKey": {
+          "type": "string",
+          "desc": "Mod key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the mod is unknown or has no flag."
+        }
+      ]
+    },
+    "lockedBecauseOfMods": {
+      "desc": "For a set of mods, tells whether at least one is locked and returns the definition of the highest-level flag among those examined.",
+      "params": {
+        "modKeys": {
+          "type": "table<string, any>",
+          "desc": "Table whose keys are mod keys."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one mod is locked."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Flag definition (highest level), or nil."
+        }
+      ]
+    },
+    "getParcelModUnlockStatusSimple": {
+      "desc": "Returns the unlock state of each mod.",
+      "returns": [
+        {
+          "type": "table<string, boolean>",
+          "desc": "modKey -> unlocked."
+        }
+      ]
+    },
+    "getParcelModProgressLabel": {
+      "desc": "Returns the translated text describing how to unlock the mod.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Mod key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Translated label."
+        }
+      ]
+    },
+    "trackModifierStats": {
+      "desc": "Updates the statistics when a parcel is delivered: increments progress[type].delivered for each mod, and for timed classifies the delivery as on time, delayed or late according to the time elapsed since cargo.loadedAtTimeStamp.",
+      "params": {
+        "cargo": {
+          "type": "table",
+          "desc": "Delivered parcel, with modifiers and loadedAtTimeStamp."
+        }
+      }
+    }
+  }
+}

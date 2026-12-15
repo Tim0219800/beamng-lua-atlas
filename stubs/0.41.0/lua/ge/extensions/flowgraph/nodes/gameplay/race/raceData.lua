@@ -1,0 +1,14 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/gameplay/race/raceData.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_gameplay_race_raceData_C
+local flowgraph_nodes_gameplay_race_raceData_C = {}
+
+--- Every frame: reads the vehicle's state in the race and fills the four output pins.
+---*(internal: called by the engine or the main loop)*
+---Source: lua/ge/extensions/flowgraph/nodes/gameplay/race/raceData.lua:25
+---@param args table Flowgraph engine arguments (unused).
+function flowgraph_nodes_gameplay_race_raceData_C:work(args) end
+

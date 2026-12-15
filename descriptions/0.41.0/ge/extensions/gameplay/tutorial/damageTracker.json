@@ -1,0 +1,193 @@
+{
+  "path": "lua/ge/extensions/gameplay/tutorial/damageTracker.lua",
+  "module": "Tracks the vehicle's damage during the career tutorial (and the time trial). It relies on gameplay_util_crashDetection to detect the end of a crash, waits for the vehicle to slow down (or a maximum delay), then displays an information window (career_modules_tutorialPopups) and a \"repair\" or \"restart\" task in the task list. The task disappears when the vehicle is repaired or reset.",
+  "usage": "gameplay_tutorial_damageTracker.setTrackedVehicleId(vehId)\ngameplay_tutorial_damageTracker.setEnabled(true)",
+  "notes": [
+    "Depends on gameplay_util_crashDetection (M.dependencies).",
+    "Wait before the window: up to 5 s (1.5 s in time trial) or as soon as the speed <= 3 km/h.",
+    "After going out of bounds (onCareerTutorialOutOfBoundsStarted), damage is ignored for 8 s.",
+    "Window identifiers: 'v2/damagedVehicleTimeTrial', 'v2/damagedVehicle' (tutorial active), 'v2/damagedVehicleCareer'; each is displayed only once per module session.",
+    "BUG: onVehicleResetted is defined twice; the second definition (simpler, without the time trial case) overwrites the first, so the first one's time trial handling is never executed.",
+    "The module only detects crashes for the tracked vehicle (trackedVehId); in time trial, it automatically tracks the player's vehicle."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before this one: { 'gameplay_util_crashDetection' }."
+    }
+  },
+  "functions": {
+    "setRepairGoal": {
+      "desc": "Sets the \"repair\" task displayed after a crash (task table for the task list). nil restores the default task.",
+      "params": {
+        "goal": {
+          "type": "table|nil",
+          "desc": "Task table ({id, type, label, subtext, actionItems, done})."
+        }
+      },
+      "returns": []
+    },
+    "setDefaultRepairGoal": {
+      "desc": "Restores the default repair task (id 'tutorial_repairVehicleGoal', action toggleRadialMenuMulti).",
+      "params": {},
+      "returns": []
+    },
+    "setDamagePopupHandler": {
+      "desc": "Replaces the opening of the career damage window with a custom handler, called with the window id. A non-function value removes the handler.",
+      "params": {
+        "handler": {
+          "type": "function|nil",
+          "desc": "function(popupId) called instead of career_modules_tutorialPopups.introPopup."
+        }
+      },
+      "returns": []
+    },
+    "setTrackedVehicleId": {
+      "desc": "Sets the id of the vehicle to track (taken into account at the next ensureTrackedVehicle, for example in onUpdate).",
+      "params": {
+        "vehicleId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id, nil to track nothing."
+        }
+      },
+      "returns": []
+    },
+    "claimNextDamagePopup": {
+      "desc": "Marks a crash as already handled by the caller: the next damage window will be skipped, but the repair task will remain due.",
+      "params": {},
+      "returns": []
+    },
+    "showRepairTask": {
+      "desc": "Displays the repair task (or restart task in time trial) if tracking is active, a crash occurred and the vehicle has not been repaired yet.",
+      "params": {},
+      "returns": []
+    },
+    "setEnabled": {
+      "desc": "Enables or disables damage tracking. On disabling: stops tracking the vehicle and removes all tasks; on enabling: tracks the vehicle and displays the task if needed.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      },
+      "returns": []
+    },
+    "debugTriggerCrash": {
+      "desc": "Simulates a crash (debug): sets hadCrash and triggers the wait for the damage window.",
+      "params": {},
+      "returns": []
+    },
+    "cleanup": {
+      "desc": "Disables tracking and resets the whole module state (configured vehicle, task, handler, already-displayed window flags).",
+      "params": {},
+      "returns": []
+    },
+    "getHadCrash": {
+      "desc": "Indicates whether a crash has been detected since the last reset.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a crash occurred."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Update hook: ensures the right vehicle is tracked, then, if a damage window is pending, displays it when the vehicle is almost stopped or after the maximum delay.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta time (used for the wait delay)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleCrashEnded": {
+      "desc": "crashDetection hook called at the end of a crash. If the tracked vehicle is concerned (and damage is not suppressed), schedules the display of the damage window.",
+      "params": {
+        "crashData": {
+          "type": "table",
+          "desc": "Crash data; crashData.vehId = vehicle concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCareerTutorialOutOfBoundsStarted": {
+      "desc": "Hook called when the player goes out of bounds: ignores damage for 8 s, cancels the pending crash and the repair task.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onCareerTutorialOutOfBoundsEnded": {
+      "desc": "Hook called when returning within bounds: outside time trial, if the tracked vehicle has damage, displays the repair task again.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Mission start hook: ensures the tracked vehicle is up to date if tracking is active.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRecoveryPromptRepairHereUsed": {
+      "desc": "Hook called when the player chooses to repair on the spot: marks the vehicle as repaired and removes the tasks.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory vehicle id (not used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleRepaired": {
+      "desc": "Hook called after a vehicle is repaired: if a crash had occurred, removes the repair tasks.",
+      "params": {
+        "invVehId": {
+          "type": "integer",
+          "desc": "Inventory vehicle id (not used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRecoveryPromptButtonPressed": {
+      "desc": "Recovery window hook: if the 'restartMission' button is pressed in time trial after a crash, marks as repaired and removes the tasks.",
+      "params": {
+        "buttonId": {
+          "type": "string",
+          "desc": "Identifier of the button pressed."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Hook called when a vehicle is reset: if it is the tracked vehicle and tracking is active, marks as repaired and removes the tasks. (Effective definition: the file's second one, which overwrites the first.)",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Id of the reset vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/mcp.lua",
+  "module": "Telemetry tracker for MCP tool calls (the game's Model Context Protocol server): for each tool call, records the tool name and whether the call failed (event \"mcpToolCalled\"). Arguments and results are not reported.",
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onMcpToolCalled": {
+      "desc": "Hook called when an MCP tool is called: emits mcpToolCalled.",
+      "params": {
+        "toolName": {
+          "type": "string",
+          "desc": "MCP tool name."
+        },
+        "isError": {
+          "type": "boolean",
+          "desc": "true if the call failed."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

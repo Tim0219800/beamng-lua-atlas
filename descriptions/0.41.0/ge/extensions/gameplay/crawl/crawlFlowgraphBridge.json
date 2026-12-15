@@ -1,0 +1,276 @@
+{
+  "path": "lua/ge/extensions/gameplay/crawl/crawlFlowgraphBridge.lua",
+  "module": "Bridge between \"crawl\" mode (slow traversal of waypoint courses) and the flowgraph nodes / missions. It loads a trail from gameplay_crawl_saveSystem, configures it (zone, path, start position, prefabs), starts and stops the crawl on a vehicle via gameplay_crawl_general / gameplay_crawl_utils, and exposes the current state (time, points, node reached, disqualification) and the list of trails. Only one crawl is active at a time, stored in bridgeState.",
+  "usage": "local trail = gameplay_crawl_crawlFlowgraphBridge.loadCrawlTrail(trailId)\nif trail and gameplay_crawl_crawlFlowgraphBridge.configureCrawl(trail) then\n  gameplay_crawl_crawlFlowgraphBridge.startCrawl()\nend",
+  "notes": [
+    "Expected call order: loadCrawlTrail -> configureCrawl -> startCrawl; without configureCrawl, startCrawl fails (\"No active trail configured\").",
+    "startCrawl without vehicleId uses be:getPlayerVehicle(0).",
+    "stopCrawl and resetCrawl empty the bridge state (the active trail is forgotten).",
+    "Inconsistency: getCrawlEndData reads state.isCompleting and state.events.disqualified (field reset to false as soon as the event is handled, so almost always false), while getCrawlRuntimeData reads state.isCompleted; the more recent flowgraphBridge.lua version uses state.isCompleted and state.isDisqualified. This file seems to be an old variant of flowgraphBridge.lua.",
+    "When the crawl state no longer exists or is no longer active, getCrawlEndData and getCrawlRuntimeData return nil.",
+    "getPenaltyTypes: boundaryViolation, drivingBackwards, gateTouch, vehicleReset, wrongDirection, skippedCheckpoint, vehicleFlippedUpright, dnf.",
+    "The hook logs use eventData.time and eventData.points; these fields must therefore be provided."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: gameplay_crawl_saveSystem, general, utils, boundary, display."
+    }
+  },
+  "functions": {
+    "loadCrawlTrail": {
+      "desc": "Gets a trail by id from saveSystem.",
+      "params": {
+        "trailId": {
+          "type": "string|integer",
+          "desc": "Trail id (exact type inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The trail, or nil if the id is missing or unknown."
+        }
+      ],
+      "internal": false
+    },
+    "configureCrawl": {
+      "desc": "Prepares the active crawl from a trail: resolves its zone (boundaryId), its path (pathId) and its start position (startingPositionId); the zone and the path are mandatory.",
+      "params": {
+        "trail": {
+          "type": "table",
+          "desc": "Trail (name, boundaryId, pathId, startingPositionId, prefabs)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the configuration is valid."
+        }
+      ],
+      "internal": false
+    },
+    "startCrawl": {
+      "desc": "Starts the configured crawl on a vehicle (gameplay_crawl_general.startCrawl) and marks the bridge as active.",
+      "params": {
+        "vehicleId": {
+          "type": "integer|nil",
+          "desc": "Vehicle id; player 0's vehicle if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if launched."
+        }
+      ],
+      "internal": false
+    },
+    "stopCrawl": {
+      "desc": "Stops the active crawl (gameplay_crawl_utils.stopCrawl) and resets the bridge state.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there was no active crawl."
+        }
+      ],
+      "internal": false
+    },
+    "resetCrawl": {
+      "desc": "Resets the crawler data, teleports the vehicle to the trail's start position (orientation of the path's first node if available, spawn.safeTeleport) then stops the crawl.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the teleportation took place."
+        }
+      ],
+      "internal": false
+    },
+    "getCrawlEndData": {
+      "desc": "Returns an end-of-crawl summary for the active crawler.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{time, points, completed, pathnodesCompleted, pathnodeTimings, disqualified}; nil if no active crawl."
+        }
+      ],
+      "internal": false
+    },
+    "getCrawlRuntimeData": {
+      "desc": "Returns the crawl's current state.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{currentTime, currentPathnodeIndex, points, isCompleted, disqualified, crawlerPosition, crawlerDirection, vehicleId}; nil if no active crawl."
+        }
+      ],
+      "internal": false
+    },
+    "getTrailInfo": {
+      "desc": "Returns a trail's metadata (the one given, otherwise the active trail).",
+      "params": {
+        "trailId": {
+          "type": "string|integer|nil",
+          "desc": "Trail id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{name, description, pathId, boundaryId, startingPositionId, pathReversed, rules, prefabs, metadata}."
+        }
+      ],
+      "internal": false
+    },
+    "isCrawlActive": {
+      "desc": "Tells whether a crawl is active through this bridge.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Active state."
+        }
+      ],
+      "internal": false
+    },
+    "getActiveCrawlerId": {
+      "desc": "Returns the id of the crawling vehicle.",
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Vehicle id, nil if none."
+        }
+      ],
+      "internal": false
+    },
+    "getAllTrails": {
+      "desc": "Lists all the trails known to saveSystem.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Trails."
+        }
+      ],
+      "internal": false
+    },
+    "getAllStartingPositions": {
+      "desc": "Lists all the start positions known to saveSystem.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Start positions."
+        }
+      ],
+      "internal": false
+    },
+    "getPlayerTrailStats": {
+      "desc": "Returns the player's statistics on a trail (saveSystem).",
+      "params": {
+        "trailId": {
+          "type": "string|integer",
+          "desc": "Trail id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Statistics."
+        }
+      ],
+      "internal": false
+    },
+    "getDynamicObjectsFromPrefab": {
+      "desc": "Delegates to gameplay_crawl_utils.getDynamicObjectsFromPrefab: objects of a prefab carrying a given dynamic name.",
+      "params": {
+        "prefabId": {
+          "type": "any",
+          "desc": "Prefab id."
+        },
+        "dynamicName": {
+          "type": "string",
+          "desc": "Dynamic name searched."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Objects found (inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "applyPenalty": {
+      "desc": "Applies a penalty to the active crawler, with the number of points defined in gameplay_crawl_utils.infractionPoints. No effect if the crawl is inactive or the type unknown.",
+      "params": {
+        "penaltyType": {
+          "type": "string",
+          "desc": "One of the types from getPenaltyTypes()."
+        }
+      },
+      "internal": false
+    },
+    "getPenaltyTypes": {
+      "desc": "Returns the list of penalty types.",
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Penalty names."
+        }
+      ],
+      "internal": false
+    },
+    "getLastRecoveryCheckpointIndex": {
+      "desc": "Returns the index of the active crawler's last recovery point.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index, 0 if no active crawl."
+        }
+      ],
+      "internal": false
+    },
+    "setRecoveryCheckpoint": {
+      "desc": "Sets the active crawler's recovery point.",
+      "params": {
+        "checkpoint": {
+          "type": "any",
+          "desc": "Waypoint (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no active crawl; otherwise the result of gameplay_crawl_utils.setRecoveryCheckpoint."
+        }
+      ],
+      "internal": false
+    },
+    "onCrawlStarted": {
+      "desc": "Hook called when a crawl starts; only logs.",
+      "internal": true
+    },
+    "onCrawlResultsShown": {
+      "desc": "Hook called when the results are displayed; logs time and points.",
+      "params": {
+        "eventData": {
+          "type": "table",
+          "desc": "{time, points}."
+        }
+      },
+      "internal": true
+    },
+    "onCrawlPathnodeReached": {
+      "desc": "Hook called when a path node is reached; logs index and time.",
+      "params": {
+        "eventData": {
+          "type": "table",
+          "desc": "{pathnodeIndex, time}."
+        }
+      },
+      "internal": true
+    },
+    "cleanup": {
+      "desc": "Stops the crawl if any and empties the bridge state.",
+      "internal": false
+    }
+  }
+}

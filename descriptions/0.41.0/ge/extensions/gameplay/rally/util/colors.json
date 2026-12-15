@@ -1,0 +1,135 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/util/colors.lua",
+  "module": "Color palette and display constants (alphas, radii, widths) shared by the rally tools: snaproads, pacenotes, waypoints and the editor cursor. Contains no functions, only fields. The colors are {r, g, b} tables between 0 and 1, except clr_error and clr_no_error which are ImVec4 (ui_imgui).",
+  "notes": [
+    "The colors are {r,g,b} tables without alpha: the alpha is provided separately (*_alpha* fields).",
+    "clr_error (1, 0.2, 0.2, 1) and clr_no_error (0.2, 1, 0.2, 1) are ImVec4 for imgui, not tables.",
+    "Other fields not listed individually: snaproads_* (radius 0.7, 0.5 recce, 0.2 driving; alphas 0.8/0.2/0.5; recce colors red, route orange), recce_* (driveline red, cut teal), pacenote_* (alphas, link widths 1.5 -> 0.25, interlink color pink), waypoint_* (cs green, ce red, adjacent variants and backgrounds, hover alphas 0.95/1.0), new_pacenote_cursor_* (link white, cs light green, ce light red, alpha 0.8)."
+  ],
+  "fields": {
+    "clr_white": {
+      "type": "number[]",
+      "desc": "{1, 1, 1}."
+    },
+    "clr_black": {
+      "type": "number[]",
+      "desc": "{0, 0, 0}."
+    },
+    "clr_green": {
+      "type": "number[]",
+      "desc": "{0, 1, 0}."
+    },
+    "clr_green_dark": {
+      "type": "number[]",
+      "desc": "{0, 0.5, 0}."
+    },
+    "clr_light_green": {
+      "type": "number[]",
+      "desc": "{0.5, 1, 0.5}."
+    },
+    "clr_lime_green": {
+      "type": "number[]",
+      "desc": "{0.66, 1, 0}."
+    },
+    "clr_green_pastel": {
+      "type": "number[]",
+      "desc": "{0.718, 1, 0.455}."
+    },
+    "clr_red": {
+      "type": "number[]",
+      "desc": "{1, 0, 0}."
+    },
+    "clr_red_dark": {
+      "type": "number[]",
+      "desc": "{0.5, 0, 0}."
+    },
+    "clr_light_red": {
+      "type": "number[]",
+      "desc": "{1, 0.5, 0.5}."
+    },
+    "clr_red_pastel": {
+      "type": "number[]",
+      "desc": "{1, 0.494, 0.635}."
+    },
+    "clr_teal": {
+      "type": "number[]",
+      "desc": "{0, 0.76, 0.55}."
+    },
+    "clr_teal_2": {
+      "type": "number[]",
+      "desc": "{0, 1, 0.58}."
+    },
+    "clr_yellow": {
+      "type": "number[]",
+      "desc": "{1, 1, 0}."
+    },
+    "clr_blue": {
+      "type": "number[]",
+      "desc": "{0, 0, 1}."
+    },
+    "clr_blue_light": {
+      "type": "number[]",
+      "desc": "{0.392, 0.612, 1}."
+    },
+    "clr_orange": {
+      "type": "number[]",
+      "desc": "{1, 0.64, 0}."
+    },
+    "clr_pink": {
+      "type": "number[]",
+      "desc": "{1, 0, 1} (magenta)."
+    },
+    "clr_aqua": {
+      "type": "number[]",
+      "desc": "{0, 0.8, 0.8}."
+    },
+    "clr_grey": {
+      "type": "number[]",
+      "desc": "{0.5, 0.5, 0.5}."
+    },
+    "clr_grey_light": {
+      "type": "number[]",
+      "desc": "{0.75, 0.75, 0.75}."
+    },
+    "clr_grey_light_2": {
+      "type": "number[]",
+      "desc": "{0.8, 0.8, 0.8}."
+    },
+    "clr_grey_dark": {
+      "type": "number[]",
+      "desc": "{0.2, 0.2, 0.2}."
+    },
+    "clr_purple": {
+      "type": "number[]",
+      "desc": "{0.73, 0, 1}."
+    },
+    "clr_error": {
+      "type": "ImVec4",
+      "desc": "Error red for imgui (1, 0.2, 0.2, 1)."
+    },
+    "clr_no_error": {
+      "type": "ImVec4",
+      "desc": "\"No error\" green for imgui (0.2, 1, 0.2, 1)."
+    },
+    "cam_last_pos_radius": {
+      "type": "number",
+      "desc": "Radius of the last camera position sphere: snaproads_radius x 2 = 1.4 m."
+    },
+    "cam_last_pos_alpha": {
+      "type": "number",
+      "desc": "Alpha of this sphere (0.8)."
+    },
+    "new_pacenote_cursor_alpha": {
+      "type": "number",
+      "desc": "Alpha of the new pacenote cursor in the editor (0.8)."
+    },
+    "new_pacenote_cursor_clr_cs": {
+      "type": "number[]",
+      "desc": "Color of the cursor's start point (CS): clr_light_green."
+    },
+    "new_pacenote_cursor_clr_ce": {
+      "type": "number[]",
+      "desc": "Color of the cursor's end point (CE): clr_light_red."
+    }
+  }
+}

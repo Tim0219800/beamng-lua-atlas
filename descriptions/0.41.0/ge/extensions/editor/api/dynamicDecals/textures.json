@@ -1,0 +1,167 @@
+{
+  "path": "lua/ge/extensions/editor/api/dynamicDecals/textures.lua",
+  "module": "Texture management for the editor's dynamic decals system. Scans /art/dynamicDecals/textures (*.jpg and *.png), reads/writes for each a \"sidecar\" file <texture>.dynDecalTexture.json (version, type, isSdfCompatible, tags, vehicle), maintains the tag indexes and migrates old sidecars via editor_api_dynamicDecals_sidecarFileMigration. A missing sidecar is created from a default template.",
+  "notes": [
+    "Current sidecar version: 2. Extension: .dynDecalTexture.json.",
+    "reloadTextureFiles contains an \"if true then return end\" before the sort: textureFiles is therefore never sorted nor are the tags sorted by usage (dead code behind it).",
+    "getAndFlushMissingSidecarFiles sets missingSidecarFiles to nil after reading; if called before any scan, shallowcopy(nil) may fail (inferred from code).",
+    "addTexture (via onFileChanged) creates the default sidecar but does not add it to the tag indexes (direct jsonWriteFile)."
+  ],
+  "fields": {
+    "textureType": {
+      "type": "table<string, integer>",
+      "desc": "greyscale=0, color=1, sdf=2 (obsolete), fillTexture=3"
+    }
+  },
+  "functions": {
+    "setup": {
+      "desc": "Fetches the migration extension, scans the textures (blocking) and creates the textures folder if missing.",
+      "params": {},
+      "returns": []
+    },
+    "setupAsync": {
+      "desc": "Version of setup() to run in a job (jobsystem): the scan is spread over several frames. The callbacks are passed to reloadTextureFilesAsync.",
+      "params": {
+        "callbacks": {
+          "type": "table",
+          "desc": "yield, onTotal, onProgress (see reloadTextureFilesAsync)"
+        }
+      },
+      "returns": []
+    },
+    "reloadTextureFiles": {
+      "desc": "Rediscovers all textures, rebuilds the tags, migrates sidecars of version < 2 and creates the missing sidecars (listed in missingSidecarFiles).",
+      "params": {},
+      "returns": []
+    },
+    "reloadTextureFilesAsync": {
+      "desc": "Yielding equivalent of reloadTextureFiles, for a job: the discovery and each processed texture call callbacks.yield.",
+      "params": {
+        "callbacks": {
+          "type": "table",
+          "desc": "yield(section) during discovery and after each file; onTotal(total) number of textures found; onProgress(count) textures processed since the last call"
+        }
+      },
+      "returns": []
+    },
+    "getTextureFiles": {
+      "desc": "List of known texture paths (nil before the first scan).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]|nil",
+          "desc": "Paths"
+        }
+      ]
+    },
+    "getSidecarTemplate": {
+      "desc": "Default sidecar template (version 2, type color, isSdfCompatible=false, empty tags, empty vehicle).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Template (shared table, copy before modifying)"
+        }
+      ]
+    },
+    "getAndFlushMissingSidecarFiles": {
+      "desc": "Returns a copy of the list of textures whose sidecar was missing at the last scan, then clears the internal list.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Texture paths"
+        }
+      ]
+    },
+    "sidecarFileExists": {
+      "desc": "Tests whether a texture's sidecar exists.",
+      "params": {
+        "textureFilepath": {
+          "type": "string",
+          "desc": "Texture path"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the sidecar exists"
+        }
+      ]
+    },
+    "readSidecarFile": {
+      "desc": "Reads a texture's JSON sidecar, nil if it does not exist.",
+      "params": {
+        "textureFilepath": {
+          "type": "string",
+          "desc": "Texture path"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Sidecar content"
+        }
+      ]
+    },
+    "updateSidecarFile": {
+      "desc": "Writes the sidecar and updates the tag indexes (removes the texture's old tags, adds the new ones).",
+      "params": {
+        "textureFilepath": {
+          "type": "string",
+          "desc": "Texture path"
+        },
+        "data": {
+          "type": "table",
+          "desc": "Sidecar content (see getSidecarTemplate)"
+        }
+      },
+      "returns": []
+    },
+    "getTags": {
+      "desc": "List of known distinct tags.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]|nil",
+          "desc": "Tags (nil before the first scan)"
+        }
+      ]
+    },
+    "getTagsWithRefs": {
+      "desc": "Table tag -> list of textures carrying this tag.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, string[]>|nil",
+          "desc": "Tag index"
+        }
+      ]
+    },
+    "getTexturesDirectoryPath": {
+      "desc": "Textures folder with trailing slash: /art/dynamicDecals/textures/.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "onFileChanged": {
+      "desc": "File watching hook. For a png/jpg under the textures folder: 'added'/'modified' adds the texture (creates its sidecar if absent) and emits dynamicDecals_onTextureFileAdded(filepath); 'deleted' removes its tags and the texture, and emits dynamicDecals_onTextureFileDeleted(filepath).",
+      "params": {
+        "filepath": {
+          "type": "string",
+          "desc": "Modified file"
+        },
+        "type": {
+          "type": "string",
+          "desc": "'added', 'modified' or 'deleted'"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

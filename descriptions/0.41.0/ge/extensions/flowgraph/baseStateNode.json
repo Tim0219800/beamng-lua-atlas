@@ -1,0 +1,104 @@
+{
+  "path": "lua/ge/extensions/flowgraph/baseStateNode.lua",
+  "module": "Base class of the nodes of a flowgraph state graph. It extends flowgraph/basenode by adding eight \"transition\" pins on the node's edges (inputs and outputs N, E, S, W) and drawing them in the editor. A modder does not call it directly: it is used by state nodes.",
+  "notes": [
+    "The created pins are named tInN/tInE/tInS/tInW and tOutN/tOutE/tOutS/tOutW, of type 'transition'.",
+    "Input pins are drawn with an arrow (PinArrowSize/Width = 20) and a LinkStrength of 0; output pins have no arrow.",
+    "M.createBase copies the methods of C directly into the object (o[k] = v): C:init therefore replaces basenode's init. basenode's init is indeed called first by basenode.createBase, but C:init(mgr) is then called with the same arguments and uses self.graph, which is already defined."
+  ],
+  "functions": {
+    "createBase": {
+      "desc": "Creates a basenode node, copies the state class methods (init, customDrawEnd, drawTransitionPin) onto it, then calls init(...).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "arguments of basenode.createBase: mgr, graph, forceId"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "state node"
+        }
+      ],
+      "internal": true
+    },
+    "use": {
+      "desc": "Creates a state node, applies derivedClass on top, then runs _preInit, init (if redefined) and _postInit like basenode.use.",
+      "params": {
+        "mgr": {
+          "type": "table",
+          "desc": "flowgraph manager"
+        },
+        "graph": {
+          "type": "table",
+          "desc": "graph that contains the node"
+        },
+        "forceId": {
+          "type": "integer|nil",
+          "desc": "forced identifier, otherwise the manager assigns one"
+        },
+        "derivedClass": {
+          "type": "table",
+          "desc": "methods/fields of the concrete node type"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "initialized node"
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Methods added to state nodes.",
+      "functions": {
+        "init": {
+          "desc": "Creates the 8 transition pins (4 inputs, 4 outputs: N, E, S, W) via flowgraph/pin and stores them in self.transitionPins._in and ._out.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager (not used directly)"
+            }
+          },
+          "internal": true
+        },
+        "customDrawEnd": {
+          "desc": "Called by the builder at the end of node drawing (builder:End). Draws the 8 transition pins along the edges of the node rectangle (inputs on the counterclockwise sides, outputs on the clockwise sides).",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "flowgraph builder (flowgraph/builder), which provides NodeRect"
+            }
+          },
+          "internal": true
+        },
+        "drawTransitionPin": {
+          "desc": "Draws a rectangular transition pin at the given position with ui_flowgraph_editor (BeginPin, PinRect, PinPivotRect, EndPin) and stores pin.imPos.",
+          "params": {
+            "pin": {
+              "type": "table",
+              "desc": "transition pin"
+            },
+            "kind": {
+              "type": "integer",
+              "desc": "ui_flowgraph_editor.PinKind_Input or PinKind_Output"
+            },
+            "pos": {
+              "type": "ImVec2",
+              "desc": "ImGui cursor position"
+            },
+            "size": {
+              "type": "ImVec2",
+              "desc": "size of the pin rectangle (pixels)"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

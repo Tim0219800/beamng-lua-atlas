@@ -1,0 +1,36 @@
+{
+  "path": "lua/ge/extensions/util/resolution.lua",
+  "module": "Helper to read and change the game window resolution via GFXDevice. getVideoModeSnapshot returns the current width, height and display mode; setWindowedResolution forces a specific resolution in windowed mode (not borderless). Handy for fixed-size screenshots or UI tests.",
+  "usage": "extensions.reload('util_resolution')\nextensions.util_resolution.setWindowedResolution(1280, 720)",
+  "notes": [
+    "setWindowedResolution does nothing (with a log) if the resolution and the \"Window\" mode are already active, and rejects non-numeric arguments."
+  ],
+  "functions": {
+    "getVideoModeSnapshot": {
+      "desc": "Reads the current video mode from GFXDevice.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{width, height, displayMode} or nil if GFXDevice.getVideoMode is unavailable"
+        }
+      ],
+      "internal": false
+    },
+    "setWindowedResolution": {
+      "desc": "Switches the window to \"Window\" mode at the given resolution (GFXDevice.setVideoMode).",
+      "params": {
+        "width": {
+          "type": "number",
+          "desc": "Width in pixels"
+        },
+        "height": {
+          "type": "number",
+          "desc": "Height in pixels"
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

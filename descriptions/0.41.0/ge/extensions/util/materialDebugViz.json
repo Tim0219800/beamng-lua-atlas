@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/util/materialDebugViz.lua",
+  "module": "Material (PBR) debug visualizations for the editor and rendering tools. It defines 22 modes (none, quad overdraw, wireframe, mipmap level, base color, opacity, metallic, roughness, world normals, ambient occlusion, emissive, clear coat, clear coat roughness, UV0/UV1 with checkerboard and grid, deprecated material, layer count, Draw ID uniformity). Each mode enables a debug flag in the engine (materialDebugSetFlag / enableMaterialDebug). When a mode is active, an ImGui legend window is shown at the bottom of the screen (gradient, color swatches and explanations).",
+  "usage": "extensions.load('util_materialDebugViz')\nextensions.util_materialDebugViz.set('Material_Roughness')\nextensions.util_materialDebugViz.set('Material_None')",
+  "notes": [
+    "Valid mode names for set: Material_None, Material_TriSize, Material_Wireframe, Material_Mip, Material_BaseColor, Material_Opacity, Material_Metallic, Material_Roughness, Material_NormalsWS, Material_AmbientOcclusion, Material_Emissive, Material_ClearCoat, Material_ClearCoatRoughness, Material_UV0, Material_UV0Checkerboard, Material_UV0ColorGrid, Material_UV1, Material_UV1Checkerboard, Material_UV1ColorGrid, Material_MaterialDeprecated, Material_LayerCount, Material_DrawIdUniformity.",
+    "The Quad Overdraw, Mip and Draw ID Uniformity modes only work with Vulkan or Direct3D12 (stated in the legend).",
+    "Bug: in drawLegendWindow, `editor.getPreference(...) or true` is always true when the preference is false (false or true), so the gizmos.visualization.showMaterialDebugLegend preference can never hide the legend.",
+    "M.onUpdate is an alias of drawLegendWindow: the legend is drawn every frame, at most once per render frame id."
+  ],
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: builds the table of visualization modes (type, name, displayName, setter, getter) and selects the index of the mode already active in the engine.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "getTypes": {
+      "desc": "Returns the list of visualization modes (tables {type='Custom', name, displayName, setter, getter}), nil before loading.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Available modes"
+        }
+      ],
+      "internal": false
+    },
+    "getIndexPtr": {
+      "desc": "Returns the integer ImGui pointer (IntPtr) holding the current mode index (0-based), usable with an ImGui combo.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "im.IntPtr of the current index"
+        }
+      ],
+      "internal": false
+    },
+    "drawLegendWindow": {
+      "desc": "Draws the legend window of the active mode (horizontally centered, at 80% of the view height). Draws nothing if no mode is active or if it has no legend. Also hooked as onUpdate.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "set": {
+      "desc": "Activates a visualization mode by name; with no argument or with Material_None, disables the visualization. Logs an error for an unknown name.",
+      "params": {
+        "mode": {
+          "type": "string|nil",
+          "desc": "Mode name, for example Material_Roughness"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame; alias of drawLegendWindow.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/loop/uiColors.lua",
+  "module": "UI color palette for the rally: one theme color for the loop and one for the stage, with an NGRC mode variant. The functions write the color into the theme field of a target table (data sent to the UI). A global theme color can override all the others.",
+  "usage": "local data = {}\ngameplay_rally_loop_uiColors.updateForStage(data, false)\n-- data.theme == '#1f8fff'",
+  "notes": [
+    "Colors: loop #009a1a, loopNgrc #00B890, stage #1f8fff, stageNgrc #1998b8.",
+    "The override is normalized: spaces removed, # added if absent, #RRGGBB format required; otherwise it is nil (thus disabled)."
+  ],
+  "functions": {
+    "setThemeOverride": {
+      "desc": "Sets (or clears with nil / invalid value) a theme color that replaces the default colors.",
+      "params": {
+        "hexOrNil": {
+          "type": "string|nil",
+          "desc": "Hexadecimal color, with or without '#', 6 digits."
+        }
+      }
+    },
+    "getThemeOverride": {
+      "desc": "Returns the current normalized override.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "'#RRGGBB' color or nil."
+        }
+      ]
+    },
+    "updateForLoop": {
+      "desc": "Writes target.theme with the loop color (or the override if it exists). Does nothing if target is nil.",
+      "params": {
+        "target": {
+          "type": "table|nil",
+          "desc": "Table to modify."
+        },
+        "isNgrcMode": {
+          "type": "boolean",
+          "desc": "true for the NGRC variant."
+        }
+      }
+    },
+    "updateForStage": {
+      "desc": "Same for the stage color.",
+      "params": {
+        "target": {
+          "type": "table|nil",
+          "desc": "Table to modify."
+        },
+        "isNgrcMode": {
+          "type": "boolean",
+          "desc": "true for the NGRC variant."
+        }
+      }
+    }
+  }
+}

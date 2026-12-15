@@ -1,0 +1,35 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/stop.lua",
+  "module": "Node \"AI Stop\" (color ai, once_p_duration). Asks the AI to stop the vehicle (ai.setState mode \"stop\") and activates the stopped output when its speed drops below checkVelocity (0.01 m/s). Inputs: aiVehId (no value = player), checkVelocity (hidden). Output: stopped (flow).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes complete=false.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Resets complete to false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "getVeh": {
+          "desc": "Returns the vehicle whose id is given as input, or the player's vehicle (getPlayerVehicle(0)) without input.",
+          "internal": false
+        },
+        "workOnce": {
+          "desc": "Sends ai.setState({mode = \"stop\"}) to the vehicle.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If the stop is detected, activates stopped; otherwise compares the speed (map.objects[vehId].vel) to the threshold and stores complete.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

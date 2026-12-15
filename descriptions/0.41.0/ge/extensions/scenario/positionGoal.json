@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/scenario/positionGoal.lua",
+  "module": "\"position\" scenario goal (goals.vehicles with id = 'position'): at the end of the race, the vehicle must be in the zone of a scenetree object (for example a braking zone). The zone is defined by the distance to the center of the endPoint object, compared to its scale.x.",
+  "usage": "-- scenario JSON:\n-- {\"id\":\"position\", \"value\":{\"endPoint\":\"brake_zone\", \"purpose\":\"fail\", \"msg\":\"Vous n'êtes pas dans la zone\"}}",
+  "notes": [
+    "instance.value options: endPoint (scenetree object name), purpose ('fail' by default or 'win'), msg.",
+    "The check only happens on the 'onRaceResult' state: if the distance to the center of endPoint exceeds endPoint.scale.x, showMsg ends the scenario; otherwise status.result = 'passed'.",
+    "Probable bug: in purpose 'win', instance.value.msg .. timeStr crashes if msg is nil (the fallback 'or' is evaluated too late).",
+    "The default failure message ('Not in brake area') is hard-coded in English."
+  ],
+  "fields": {
+    "instances": {
+      "type": "table",
+      "desc": "List of valid 'position' goals, filled by init()."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Resets instances and adds each goal id='position'; purpose is 'fail' if absent.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "processState": {
+      "desc": "Called on every scenario state. On 'onRaceResult', checks that the vehicle is in the zone of the endPoint object.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        },
+        "state": {
+          "type": "string",
+          "desc": "State name."
+        },
+        "stateData": {
+          "type": "table",
+          "desc": "State data (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFinalStatus": {
+      "desc": "Sends each instance's result to statistics_statistics.setGoalProgress.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        },
+        "instance": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

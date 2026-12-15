@@ -1,0 +1,68 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/foliagePicker.lua",
+  "module": "Shared imgui species picker (level ForestItemData) for the editor's vegetation tools. Displays a checkbox list with a weight slider per checked species, plus buttons (check all, uncheck all, rescan). It reads and writes the tables target.species and target.speciesWeights.",
+  "usage": "local picker = require('editor/toolUtilities/foliagePicker')\n-- in a tool's imgui drawing:\npicker.draw(zone, {id = 'ts', onBeginEdit = snap, onCommit = commit, onChange = markDirty})",
+  "notes": [
+    "The species list is cached and shared between tools; it is scanned on first use (empty list = rescan) via foliageScatter.listForestItemData.",
+    "If no species is checked, the interface shows that nothing will be planted.",
+    "The opts.height option is documented as being 150 by default, but the code uses the constant LIST_H = 180."
+  ],
+  "functions": {
+    "refresh": {
+      "desc": "Rescans the level's ForestItemData and fills the shared cache.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "List of species names."
+        }
+      ],
+      "internal": false
+    },
+    "getList": {
+      "desc": "Returns the cached species list, scanning it if it is empty.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Names of the level's ForestItemData."
+        }
+      ],
+      "internal": false
+    },
+    "setTicked": {
+      "desc": "Checks a species (with the default weight 1.0 if it has none) or unchecks it.",
+      "params": {
+        "target": {
+          "type": "table",
+          "desc": "Target with the species and speciesWeights tables."
+        },
+        "nm": {
+          "type": "string",
+          "desc": "Species name."
+        },
+        "on": {
+          "type": "boolean",
+          "desc": "true to check, false to uncheck."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "draw": {
+      "desc": "Draws the picker for the target: checkbox list, weight sliders (0 to 1) and check all / uncheck all / rescan buttons. To be called every frame from a tool's imgui code.",
+      "params": {
+        "target": {
+          "type": "table",
+          "desc": "Target with the .species and .speciesWeights tables."
+        },
+        "opts": {
+          "type": "table",
+          "desc": "id (required, unique imgui id suffix), height (px), onBeginEdit() -> undo token, onCommit(label, token) for the history, onChange() to mark the state as modified."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

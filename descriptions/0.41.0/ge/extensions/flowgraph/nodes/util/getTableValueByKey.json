@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/getTableValueByKey.lua",
+  "module": "Node \"Get Table Value By Key\" (repeat_instant). Reads a value from a table using a key (string or number). Inputs: value (table), key. Output: value (any).",
+  "notes": [
+    "If the key is absent or is false, the output keeps its previous value instead of being cleared.",
+    "The input and output pins are both named \"value\"."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "If the table is connected, writes table[key] to the output value only if the result is non-nil/false; otherwise sets the output to nil.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

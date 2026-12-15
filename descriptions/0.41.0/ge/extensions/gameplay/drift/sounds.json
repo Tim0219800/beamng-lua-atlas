@@ -1,0 +1,93 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/sounds.lua",
+  "module": "Manages drift UI sounds (FMOD events UI>Career>Drift_*): a continuous sound during a drift whose pitch follows the performance factor, a sound on each new tier, on each combo change, when the drift is canceled (crash/spinout) and when points are validated. Also contains a \"Drift audio\" imgui window to simulate a drift in debug. Loaded by gameplay_drift_general as long as the drift display extension is loaded.",
+  "notes": [
+    "Sounds: continuousDrift = event:>UI>Career>Drift_Counting, newTier = Drift_Tier, newCombo1 = Drift_Combo_1x, newCombo5 = Drift_Combo_5x, driftCanceled = Drift_Canceled, pointsConfirmed = Drift_PointsReceived.",
+    "The continuous sound is cut when the drift is paused or frozen (gameplay_drift_general.getPaused/getFrozen); otherwise it plays as long as gameplay_drift_drift.getIsDrifting() is true.",
+    "The tier sound volume is tierData.order - 1 (so 0 for the tier of order 1).",
+    "The combo sound uses comboChange <= 0.2 to choose Combo_1x, otherwise Combo_5x.",
+    "The local function reset() is not exported: general.reset therefore cannot call it."
+  ],
+  "functions": {
+    "getDriftDebugInfo": {
+      "desc": "Returns {default=false, canBeChanged=true} for the drift debug window.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{default = false, canBeChanged = true}"
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: on the first call creates the audio source of the continuous sound, displays the debug window, then plays/stops the continuous sound and updates its pitch parameter and its position (camera).",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (unused)."
+        },
+        "_dtSim": {
+          "type": "number",
+          "desc": "Simulated delta time, stored for debug transitions."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onNewDriftTierReached": {
+      "desc": "Hook: plays the new tier sound.",
+      "params": {
+        "tierData": {
+          "type": "table",
+          "desc": "Tier data; order is used for the volume."
+        }
+      },
+      "internal": true
+    },
+    "onDriftNewCombo": {
+      "desc": "Hook: plays the 1x or 5x combo sound depending on the size of the change.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{comboChange = number}."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCrash": {
+      "desc": "Hook: plays the drift cancel sound.",
+      "internal": true
+    },
+    "onDriftSpinout": {
+      "desc": "Hook: plays the drift cancel sound.",
+      "internal": true
+    },
+    "onDriftDebugChanged": {
+      "desc": "Hook: when debug is disabled, stops the drift simulation (gameplay_drift_drift.simulateADrift()).",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New debug state."
+        }
+      },
+      "internal": true
+    },
+    "onDriftCompletedScored": {
+      "desc": "Hook: plays the points received sound.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Scored drift data (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook: removes the audio source of the continuous sound on unload.",
+      "internal": true
+    }
+  },
+  "fields": {}
+}

@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/recording/stopAutoReplay.lua",
+  "module": "Flowgraph node 'Stop Auto Replay'. Stops the current recording if there is one (missionReplay module). If 'attemptNotCompleted' is true (mission attempt not completed), first saves the meta information without attempt.",
+  "notes": [
+    "work runs every frame, without testing the input impulse 'stopRec'.",
+    "No C.category defined."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "work": {
+          "desc": "If attemptNotCompleted: missionReplay:saveMetaInfoWithoutAttempt(); then missionReplay:stopIfRec().",
+          "internal": true
+        }
+      }
+    }
+  }
+}

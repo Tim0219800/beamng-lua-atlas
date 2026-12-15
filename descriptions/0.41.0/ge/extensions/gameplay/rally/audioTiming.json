@@ -1,0 +1,93 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/audioTiming.lua",
+  "module": "Bounds and clamp functions for the rally co-driver audio spacing settings, in milliseconds: gap between corners, between phrases, between link words and between notes. Each function rounds the value to an integer and clamps it to the allowed range. Used by the editor/settings and by gameplay_rally_audioManager.",
+  "notes": [
+    "cornerGapMs, phraseGapMs and linkWordGapMs are the SAME table (min -200, max 200): changing one changes the other two.",
+    "pacenoteGapMs: min -100, max 400.",
+    "A negative value means the audio clips overlap (inferred from the field name and its usage in audioManager)."
+  ],
+  "fields": {
+    "cornerGapMs": {
+      "type": "table",
+      "desc": "Bounds {min=-200, max=200} of the gap between corners (ms). Table shared with phraseGapMs and linkWordGapMs."
+    },
+    "phraseGapMs": {
+      "type": "table",
+      "desc": "Bounds {min=-200, max=200} of the gap between phrases (ms)."
+    },
+    "linkWordGapMs": {
+      "type": "table",
+      "desc": "Bounds {min=-200, max=200} of the gap with link words (ms)."
+    },
+    "pacenoteGapMs": {
+      "type": "table",
+      "desc": "Bounds {min=-100, max=400} of the gap between two notes (ms)."
+    }
+  },
+  "functions": {
+    "clampCornerGapMs": {
+      "desc": "Rounds and clamps a corner gap to cornerGapMs.",
+      "params": {
+        "value": {
+          "type": "number|string",
+          "desc": "Value in ms; converted with tonumber, 0 if invalid."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Clamped value in ms."
+        }
+      ],
+      "internal": false
+    },
+    "clampPhraseGapMs": {
+      "desc": "Rounds and clamps a phrase gap to phraseGapMs.",
+      "params": {
+        "value": {
+          "type": "number|string",
+          "desc": "Value in ms."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Clamped value in ms."
+        }
+      ],
+      "internal": false
+    },
+    "clampLinkWordGapMs": {
+      "desc": "Rounds and clamps a link word gap to linkWordGapMs.",
+      "params": {
+        "value": {
+          "type": "number|string",
+          "desc": "Value in ms."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Clamped value in ms."
+        }
+      ],
+      "internal": false
+    },
+    "clampPacenoteGapMs": {
+      "desc": "Rounds and clamps a note gap to pacenoteGapMs.",
+      "params": {
+        "value": {
+          "type": "number|string",
+          "desc": "Value in ms."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Clamped value in ms."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

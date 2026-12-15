@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/scenario/waypointAction.lua",
+  "module": "\"wayPointAction\" scenario goal: displays an on-screen message when a vehicle reaches certain waypoints of the race. Loaded by scenario_raceGoals (init, processState, updateFinalStatus); declared in goals.vehicles with id 'wayPointAction'.",
+  "usage": "-- JSON: {\"id\":\"wayPointAction\", \"vehicle\":\"scenario_player0\", \"value\":{\"wayPointNum\":[2,4], \"wayPointMsg\":[\"Moitié !\", \"Presque fini\"]}}",
+  "notes": [
+    "On the 'onRaceWaypointReached' event (only if scenario.state == 'running' and raceState == 'racing'), compares vehWpData.cur (current waypoint index, via scenario_waypoints.getVehicleWaypointData) with each entry of value.wayPointNum and displays value.wayPointMsg[i] for 2 s (helper.flashUiMessage) at the matching index.",
+    "BUG/inconsistency: init sets value.wayPointMsg to the string \" \" if absent; indexing it like an array (wayPointMsg[i]) gives nil and the displayed message is empty/nil.",
+    "BUG/inconsistency: init does not check that wayPointNum exists; if it is nil, processState calls next(nil) and raises a Lua error.",
+    "BUG/inconsistency: if getVehicleWaypointData returns nil (vehicle without waypoint data), vehWpData.cur raises an error.",
+    "updateFinalStatus is empty."
+  ],
+  "fields": {
+    "instances": {
+      "type": "table<integer, table>",
+      "desc": "'wayPointAction' goal instances for the current scenario, filled by init."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Rebuilds M.instances from scenario.goals.vehicles (id == 'wayPointAction') after validating the type of wayPointNum (array).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "processState": {
+      "desc": "Called by scenario_raceGoals; only reacts to 'onRaceWaypointReached' during the race and displays the message of the waypoint reached.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        },
+        "state": {
+          "type": "string",
+          "desc": "hook name"
+        },
+        "stateData": {
+          "type": "table|nil",
+          "desc": "hook data (unused)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFinalStatus": {
+      "desc": "Called at the end of the scenario; does nothing.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "current scenario"
+        },
+        "instance": {
+          "type": "table",
+          "desc": "unused"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

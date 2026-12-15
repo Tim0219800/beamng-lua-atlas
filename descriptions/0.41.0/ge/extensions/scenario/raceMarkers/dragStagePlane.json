@@ -1,0 +1,139 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/dragStagePlane.lua",
+  "module": "Staging zone marker for dragster races: draws translucent planes on the ground with debugDrawer (start line and player line joined by side walls and regular marks). White when the position is not valid, blue when the vehicle is correctly placed, red when it has crossed the line. No scene object is created. The module returns a constructor: require('scenario/raceMarkers/dragStagePlane')(id) gives an object of class C.",
+  "notes": [
+    "Colors (alpha 102/255): white by default, blue (26, 89, 255) if isValidStage, red if distanceToCar > 0 without valid staging.",
+    "The actual signatures are setPlane(center, across, up, halfWidth, height) and updateFromStaging(stageTransform, distanceToStage, isValidStage); the extracted page omits the first parameter of each.",
+    "updateFromStaging expects stageTransform = {position, x, y, scale?}; the half-width is max(2.75, scale.x * 0.65) (scale.x default 4).",
+    "The intermediate marks are spaced 1 m apart along the distance to the vehicle.",
+    "Drawing happens on each update, which must be called every frame (scenario_race_marker.render does it)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Staging plane drawn in debug.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes center, axes, half-width 2 m, height 0.5 m, display distance 25 m.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "createMarkers": {
+          "desc": "Prepares an empty identifier table (no object created).",
+          "params": {}
+        },
+        "clearMarkers": {
+          "desc": "Clears the identifier table.",
+          "params": {}
+        },
+        "setToCheckpoint": {
+          "desc": "Sets the plane center to wp.pos.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos}."
+            }
+          }
+        },
+        "setPlane": {
+          "desc": "Sets the plane geometry; each nil argument keeps the current value. across and up are normalized (ignored if nearly zero), halfWidth and height are clamped to a minimum of 0.05.",
+          "params": {
+            "center": {
+              "type": "vec3|nil",
+              "desc": "Center of the start line."
+            },
+            "across": {
+              "type": "vec3|nil",
+              "desc": "Transverse direction (left to right)."
+            },
+            "up": {
+              "type": "vec3|nil",
+              "desc": "Upward direction."
+            },
+            "halfWidth": {
+              "type": "number|nil",
+              "desc": "Half-width in meters."
+            },
+            "height": {
+              "type": "number|nil",
+              "desc": "Wall height in meters."
+            }
+          }
+        },
+        "getShowDistance": {
+          "desc": "Distance from which the plane must be displayed (25 m).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          ]
+        },
+        "updateFromStaging": {
+          "desc": "Updates the plane from the staging transform and the vehicle's distance to the line.",
+          "params": {
+            "stageTransform": {
+              "type": "table|nil",
+              "desc": "{position, x, y, scale?}."
+            },
+            "distanceToStage": {
+              "type": "number|nil",
+              "desc": "Distance of the vehicle to the line (m, default 0)."
+            },
+            "isValidStage": {
+              "type": "boolean|nil",
+              "desc": "Valid placement or not."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "'hidden' (default) hides, any other mode shows.",
+          "params": {
+            "mode": {
+              "type": "string|nil",
+              "desc": "Mode name."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Enables or disables drawing.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "update": {
+          "desc": "Per-frame call: draws the translucent faces with debugDrawer:drawTriSolid.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real duration (s), unused."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated duration (s), unused."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

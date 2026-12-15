@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/signals/sequence.lua",
+  "module": "Flowgraph node \"Get Signal Sequence\" (repeat_instant). Reads a traffic light sequence (signalSequenceData): step (currStep), maxSteps (#timelineTimes), duration (totalDuration), phase (currPhase), active, timed (not ignoreTimer).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "work": {
+          "desc": "Copies the sequence's properties to the outputs.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

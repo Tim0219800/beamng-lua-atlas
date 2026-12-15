@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/tostring.lua",
+  "module": "Node \"To String\" (simple category). Converts the input to a string with tostring. Input: value (any). Output: value (string).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Writes tostring(input) to the output.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

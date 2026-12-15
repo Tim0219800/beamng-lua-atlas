@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/scriptAI/pathStored.lua",
+  "module": "Node \"Stored AI Path\" (provider, color ai). Stores in the project a ScriptAI path recorded with the ScriptAIManager editor and provides it. Output: path (type aiPath) = {path = aiPath}. The inspector allows opening ScriptAIManager, choosing a current recording and loading it into the node; the path is drawn in debug (magenta prisms).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes an empty path and the identifier \"Select...\".",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "drawDebugPath": {
+          "desc": "Draws the stored path with debugDrawer:drawSquarePrism for the points close to the camera (100 to 200 m).",
+          "internal": false
+        },
+        "drawCustomProperties": {
+          "desc": "Displays the number of elements, the debug path, the button to open ScriptAIManager, the recording selector and the load button.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Publishes {path = self.aiPath} on the path output.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the number of elements of the path.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves aiPath in the project.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores aiPath (empty by default).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

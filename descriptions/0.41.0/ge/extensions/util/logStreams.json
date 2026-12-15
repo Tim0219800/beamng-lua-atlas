@@ -1,0 +1,84 @@
+{
+  "path": "lua/ge/extensions/util/logStreams.lua",
+  "module": "Small I/O utility to save and reread logged \"streams\" (vehicle data streams) in three formats in the user folder: loggedStreams.json, loggedStreams.txt (wikitable) and loggedStreams.rst. The functions only read/write these files; the content generation is done elsewhere.",
+  "notes": [
+    "readWikitable and readRst replace line breaks with the literal sequence \\n (\"huge hack\" according to the code comment), so that the text can be passed as a string.",
+    "readWikitable/readRst fail (Lua error on nil) if the file does not exist, because readFile returns nil."
+  ],
+  "functions": {
+    "saveJson": {
+      "desc": "Writes data to loggedStreams.json (jsonWriteFile, readable format).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data to serialize"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "readJson": {
+      "desc": "Reads and decodes loggedStreams.json.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Decoded content, or nil if the file is missing"
+        }
+      ],
+      "internal": false
+    },
+    "saveWikitable": {
+      "desc": "Writes the given text to loggedStreams.txt.",
+      "params": {
+        "data": {
+          "type": "string",
+          "desc": "Text in wikitable format"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "readWikitable": {
+      "desc": "Reads loggedStreams.txt, replacing each line break with the literal sequence \\n.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Content with escaped \\n"
+        },
+        {
+          "type": "integer",
+          "desc": "Number of replacements (second return value of gsub)"
+        }
+      ],
+      "internal": false
+    },
+    "saveRst": {
+      "desc": "Writes the given text to loggedStreams.rst.",
+      "params": {
+        "data": {
+          "type": "string",
+          "desc": "Text in reStructuredText format"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "readRst": {
+      "desc": "Reads loggedStreams.rst, replacing each line break with the literal sequence \\n.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Content with escaped \\n"
+        },
+        {
+          "type": "integer",
+          "desc": "Number of replacements (second return value of gsub)"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

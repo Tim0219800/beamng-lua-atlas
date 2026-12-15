@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/timetrials/onRaceComplete.lua",
+  "module": "Node \"Race Complete\" (repeat_instant, tag input). Output pins: complete (flow when the race is finished) and ongoing (flow as long as it is not). Switches to finished on the onScenarioFinished hook.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "complete = false.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "complete = false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes complete and ongoing.",
+          "internal": false
+        },
+        "onScenarioFinished": {
+          "desc": "Scenario end hook: marks the race as finished.",
+          "internal": true
+        },
+        "onScenarioRestarted": {
+          "desc": "Restart hook: resets.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

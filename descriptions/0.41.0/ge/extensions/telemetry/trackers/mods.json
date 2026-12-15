@@ -1,0 +1,30 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/mods.lua",
+  "module": "Mods telemetry tracker: reports which mods are installed and active, to distinguish crashes and performance between modded and clean installations. Only the name, type, repository identifier (modID), active state and whether the mod is unpacked are sent, never file paths (event \"modSurvey\" with the mod manager's counts).",
+  "notes": [
+    "The list is only resent every surveyIntervalHours (7 days by default) if unchanged; a changed list is reported at the next startup. The comparison uses a SHA-256 of the (name, active) pairs.",
+    "The mods database is only filled once the mod manager is ready, well after telemetry starts: the survey is therefore done in onModManagerReady and not in onExtensionLoaded.",
+    "The last survey sent is kept in surveys/modSurvey.json; its modification date is the send date.",
+    "modID is absent when the mod does not come from the official repository."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onModManagerReady": {
+      "desc": "Hook called when the mod manager is ready: collects the sorted list of mods and sends the survey if needed (once per session).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

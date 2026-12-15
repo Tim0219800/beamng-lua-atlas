@@ -1,0 +1,76 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/liveEditor/vePowerTrain.lua",
+  "module": "'Powertrain' window (Powertrain Inspector) of the live Vehicle Editor. Every frame it asks the vehicle for powertrain.serializeDevicesInfo() (stored in vEditor.powertrainDevices), offers a combo of the devices sorted by name, then displays their jbeam data and live data using powerTrainUtils. Depends on editor_veMain.",
+  "notes": [
+    "Inconsistency: exports `onDeserialize` (without 'd') whereas the extension hook is `onDeserialized`; devicePtr/windowOpen are therefore probably not restored.",
+    "The device list is recomputed when vEditor.resetDeviceString is true (vehicle change or editor activation)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{'editor_veMain'}."
+    },
+    "menuEntry": {
+      "type": "string",
+      "desc": "'Powertrain Inspector'."
+    }
+  },
+  "functions": {
+    "onUpdate": {
+      "desc": "Called every frame: requests the device info from the vehicle and draws the combo, the jbeam data and the live data.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta."
+        }
+      },
+      "internal": true
+    },
+    "open": {
+      "desc": "Opens the window.",
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Returns {windowOpen, devicePtr}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean, devicePtr = integer}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialize": {
+      "desc": "Restores windowOpen and devicePtr (non-standard name).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "On vehicle change, if the editor is active, empties the device list and forces the recomputation of the name list.",
+      "params": {
+        "oldVehicle": {
+          "type": "integer",
+          "desc": "ID of the old vehicle."
+        },
+        "newVehicle": {
+          "type": "integer",
+          "desc": "ID of the new vehicle."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Called on editor activation: forces the recomputation of the device list.",
+      "internal": true
+    }
+  }
+}

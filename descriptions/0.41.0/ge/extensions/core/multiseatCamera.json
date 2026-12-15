@@ -1,0 +1,55 @@
+{
+  "path": "lua/ge/extensions/core/multiseatCamera.lua",
+  "module": "GE extension `core_multiseatCamera`: shared camera for local multiplayer (multiseat) mode when all players see the same screen. It computes the average position of the assigned players' vehicles, sets the camera distance so that all are visible (maximum distance to the average, x2 + 10 m, FOV 40) and places it on player 0's vehicle via core_camera. It activates when the 'multiseat' setting is true, there is more than one player, and the screen is not split (or the split mode is 'shared').",
+  "usage": "-- activated automatically by the onSettingsChanged / onSplitScreenChanged hooks; no public API",
+  "notes": [
+    "No public function: everything goes through hooks. onUpdate is `nop` at first (empty function) and is only replaced by the real loop when the camera is activated; extensions.hookUpdate('onUpdate') then re-registers the hook.",
+    "Static analysis reports `nop` as undefined in this file: it is a global game function (utils), the file does require('utils').",
+    "onUpdate does nothing if the free camera is active for player 0. The loop uses map.objects (vehicle positions) and core_input_bindings.getAssignedPlayers().",
+    "On deactivation, the camera configuration of all vehicles is reset (core_camera.resetConfiguration, setRef nil, resetCameraByID). onSerialize deactivates the camera before a Lua reload.",
+    "Note: the computation of `meanDirection` (meanLocation - lastLocation - pos) mixes a difference of average positions and the position of player 0; the result serves as a lateral/rear reference for setRef (inferred from code, no explanatory comment)."
+  ],
+  "fields": {
+    "onUpdate": {
+      "type": "function",
+      "desc": "nop until the camera is activated, then the shared camera computation loop."
+    }
+  },
+  "functions": {
+    "onSettingsChanged": {
+      "desc": "Hook called when settings change: enables or disables the shared camera depending on whether the multiseat setting is true, render_splitScreen is loaded, there is more than one player and split-screen is inactive or in 'shared' mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSplitScreenChanged": {
+      "desc": "Hook called when the split-screen configuration changes: the shared camera is active if split-screen is disabled or in 'shared' mode.",
+      "params": {
+        "splitScreenEnabled": {
+          "type": "boolean",
+          "desc": "Split-screen active."
+        },
+        "playerCount": {
+          "type": "integer",
+          "desc": "Number of players (unused)."
+        },
+        "layout": {
+          "type": "any",
+          "desc": "Layout (unused)."
+        },
+        "mode": {
+          "type": "string",
+          "desc": "Split-screen mode, 'shared' for a common screen."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Before a Lua reload: deactivates the shared camera if it was active.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

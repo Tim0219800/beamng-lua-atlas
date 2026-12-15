@@ -1,0 +1,93 @@
+{
+  "path": "lua/console/bananabench-async.lua",
+  "module": "Old version (0.4) of the bananabench test bench, asynchronous: `benchPhysics` runs in a coroutine driven frame by frame (`coroutine.yield()` during gfxSteps = 20 frames), measuring by comparing dynamic collision enabled then disabled. Historical version, replaced by console/bananabench.lua.",
+  "notes": [
+    "Code probably non-functional in 0.40.5: it does `require(\"lua/console/test\")` (a file that does not exist in console/), uses `BeamEngine` as a global never defined here, and the old `BeamEngine:spawnObject` API (the new code uses spawnObject2).",
+    "The table `M = {}` is created globally (no `local`) and is not returned.",
+    "How it works: `benchmark_start()` creates the coroutine, `benchmark_update()` resumes it once (to be called on every engine update).",
+    "The per-vehicle results contain, for each vehicle count, two res entries (dynamic collision enabled/disabled) with beamspersec, percentRealtime, time and spawntime (in seconds).",
+    "For each measurement, a warm-up round is played then two measurements are accumulated (totalSteps = physicsSteps * 2 * gfxSteps)."
+  ],
+  "functions": {
+    "myBenchStep": {
+      "desc": "Spawns vehicles up to n (positions 300*i), then lets gfxSteps frames pass (coroutine.yield) while measuring the time. Reports an instability.",
+      "params": {
+        "testVehicle": {
+          "type": "string",
+          "desc": "Vehicle folder (vehicles/<name>/)."
+        },
+        "n": {
+          "type": "integer",
+          "desc": "Number of vehicles to have in the scene."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Spawn time."
+        },
+        {
+          "type": "number",
+          "desc": "Simulation time."
+        }
+      ]
+    },
+    "benchLog": {
+      "desc": "Log collector: stores the entries (except levels A, D, S) in a local list and remembers the maximum severity (warn/error).",
+      "params": {
+        "level": {
+          "type": "string",
+          "desc": "Log level (A, D, S, W, E…)."
+        },
+        "origin": {
+          "type": "string",
+          "desc": "Origin."
+        },
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        },
+        "newline": {
+          "type": "boolean",
+          "desc": "Line break."
+        }
+      },
+      "returns": []
+    },
+    "benchPhysics": {
+      "desc": "Runs the benchmark (dynamic collision enabled then disabled) for each vehicle and returns the results table; must run in a coroutine.",
+      "params": {
+        "vehicles": {
+          "type": "string[]|nil",
+          "desc": "Vehicles (default {'pickup'})."
+        },
+        "vehicleMin": {
+          "type": "integer|nil",
+          "desc": "Minimum (default 1)."
+        },
+        "vehicleMax": {
+          "type": "integer|nil",
+          "desc": "Maximum (default 12)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Benchmark results."
+        }
+      ]
+    },
+    "benchmark_start": {
+      "desc": "Creates the coroutine that will run benchPhysics.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "benchmark_update": {
+      "desc": "Resumes the coroutine by one step; to be called on every update by the host program.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

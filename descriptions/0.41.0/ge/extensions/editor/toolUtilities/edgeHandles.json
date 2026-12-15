@@ -1,0 +1,175 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/edgeHandles.lua",
+  "module": "Editor tool utility for \"gate\" handles that can be moved along the outline of a polygon (ring: list of {x,y} points). A gate is { edge, t, id }: edge index and position t (0..1) on that edge. Provides snapping to the outline, default gates (ends of the long axis), the geometry of a floating handle outside the edge and its drawing via debugDraw.",
+  "notes": [
+    "The ring is implicitly closed: edge i goes from point i to point (i % n) + 1.",
+    "The center used (centroid) is the simple average of the vertices, not area-weighted.",
+    "gateWorldDir returns 4 values (wx, wy, nx, ny), the normal pointing away from the ring center."
+  ],
+  "functions": {
+    "tagGates": {
+      "desc": "Gives a unique id (Engine.generateUUID) to each gate that has none, then returns the list. A gate is otherwise identified only by its position in the list, which changes when a previous gate is removed.",
+      "params": {
+        "gates": {
+          "type": "table|nil",
+          "desc": "List of gates { edge, t, id? }"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The same list, with named gates."
+        }
+      ]
+    },
+    "nearestGate": {
+      "desc": "Snaps a world point (px,py) to the nearest gate on the outline.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "List of points {x=,y=}"
+        },
+        "px": {
+          "type": "number",
+          "desc": "world x"
+        },
+        "py": {
+          "type": "number",
+          "desc": "world y"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ edge = edge index, t = position 0..1 }"
+        }
+      ]
+    },
+    "gateWorldDir": {
+      "desc": "World position of a gate and the outward unit normal of its edge (away from the ring center).",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "List of points {x,y}"
+        },
+        "gate": {
+          "type": "table",
+          "desc": "{ edge, t }"
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "wx"
+        },
+        {
+          "type": "number",
+          "desc": "wy"
+        },
+        {
+          "type": "number",
+          "desc": "nx (outward normal)"
+        },
+        {
+          "type": "number",
+          "desc": "ny (outward normal)"
+        }
+      ]
+    },
+    "defaultGates": {
+      "desc": "Two default gates at opposite ends of the ring's long axis (entry, exit).",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "List of points {x,y}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Entry gate { edge, t }"
+        },
+        {
+          "type": "table",
+          "desc": "Exit gate { edge, t }"
+        }
+      ]
+    },
+    "handleGeom": {
+      "desc": "Geometry of a gate's grabbable handle: the bar floats at outDist meters off the edge and extends halfWidth meters on each side.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "List of points {x,y}"
+        },
+        "gate": {
+          "type": "table|nil",
+          "desc": "{ edge, t }"
+        },
+        "outDist": {
+          "type": "number",
+          "desc": "Distance of the bar from the edge (m)"
+        },
+        "halfWidth": {
+          "type": "number",
+          "desc": "Half-width of the bar (m)"
+        },
+        "liftFn": {
+          "type": "function|nil",
+          "desc": "function(x,y) -> vec3 that places a point on the terrain; z=0 plane by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Point on the edge"
+        },
+        {
+          "type": "vec3",
+          "desc": "Center of the bar (grab button)"
+        },
+        {
+          "type": "vec3",
+          "desc": "End 1 of the bar"
+        },
+        {
+          "type": "vec3",
+          "desc": "End 2 of the bar"
+        }
+      ]
+    },
+    "drawHandle": {
+      "desc": "Draws the handle (points from handleGeom): stem from the edge to the bar, bar with end points, central button that pulses on hover.",
+      "params": {
+        "gp": {
+          "type": "vec3",
+          "desc": "Point on the edge"
+        },
+        "cp": {
+          "type": "vec3",
+          "desc": "Center of the bar"
+        },
+        "e1": {
+          "type": "vec3",
+          "desc": "End 1"
+        },
+        "e2": {
+          "type": "vec3",
+          "desc": "End 2"
+        },
+        "base": {
+          "type": "integer",
+          "desc": "Base color (packed)"
+        },
+        "glow": {
+          "type": "integer",
+          "desc": "Halo color (packed)"
+        },
+        "hovered": {
+          "type": "boolean",
+          "desc": "true if hovered"
+        }
+      }
+    }
+  }
+}

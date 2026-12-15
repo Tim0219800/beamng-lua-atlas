@@ -1,0 +1,242 @@
+{
+  "path": "lua/ge/extensions/career/modules/branches/leagues.lua",
+  "module": "Manages the career \"leagues\": groups of missions (and drift spots) attached to a skill, loaded from the /gameplay/**/*.leagues.json files on career activation. Computes whether a league is unlocked (conditions leagueStars, branchLevel, skillStars, branchStars, inDevelopment), the stars obtained/available, the display order, and checks the consistency of the missions (a single league, skill, showInCareer).",
+  "notes": [
+    "The leagues are loaded by loadLeagues in onCareerActive(true); getLeagueById/getLeagueOfMission fail if called before (leaguesById is nil).",
+    "The unlock status is cached (league._unlocked); clearLeagueUnlockCache resets it as well as the per-skill star cache.",
+    "isLeagueUnlocked also writes condition.met/progress/label on the league's conditions and league.unlockLabels.",
+    "getLeaguesForUnlockChange unlocks the NEW_TERRITORY achievement if at least one league goes from locked to unlocked.",
+    "An 'inDevelopment' league gets unlock = {{type='inDevelopment'}} and an empty mission list.",
+    "Probable inconsistency: checkStartConditionLeague tests table.getn(lMap) > 1 on a keyed table (always 0), so the error 'several leagues in startCondition' never triggers."
+  ],
+  "functions": {
+    "getLeagueById": {
+      "desc": "Returns the league with the given id (raw table, not formatted).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "League id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "League or nil."
+        }
+      ]
+    },
+    "getLeagueOfMission": {
+      "desc": "Returns the league that contains the given mission.",
+      "params": {
+        "mId": {
+          "type": "string",
+          "desc": "Mission id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "League or nil."
+        }
+      ]
+    },
+    "clearLeagueUnlockCache": {
+      "desc": "Clears each league's unlock cache and the per-skill star cache.",
+      "params": {},
+      "returns": []
+    },
+    "getSimpleUnlockedStatus": {
+      "desc": "Clears the cache then returns a table league id -> unlocked (boolean) for all leagues.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, boolean>",
+          "desc": "Unlock status per league."
+        }
+      ]
+    },
+    "isLeagueUnlocked": {
+      "desc": "Evaluates (with cache) a league's unlock conditions; without conditions it is unlocked.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "League id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if all conditions are met (false if the league does not exist)."
+        },
+        {
+          "type": "table[]|nil",
+          "desc": "Condition labels (unlockLabels)."
+        }
+      ]
+    },
+    "formatLeague": {
+      "desc": "Deep copy of a league enriched for the UI: totalStarsAvailable, totalStarsObtained (missions and drift objectives), icon and accentColor of the skill ('badgeRoundStar' if certification).",
+      "params": {
+        "l": {
+          "type": "table",
+          "desc": "Raw league."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Formatted league."
+        }
+      ]
+    },
+    "getLeaguesForProgressBranchPage": {
+      "desc": "Lists the formatted leagues of a branch (and of its sub-skills unless ignoreSubSkills), sorted by _order. Without branchId, all leagues.",
+      "params": {
+        "branchId": {
+          "type": "string|nil",
+          "desc": "Branch or skill id."
+        },
+        "ignoreSubSkills": {
+          "type": "boolean|nil",
+          "desc": "If true, only keeps the leagues of the skill itself."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Sorted formatted leagues."
+        }
+      ]
+    },
+    "getLeaguesForUnlockChange": {
+      "desc": "Compares two unlock statuses and returns the newly unlocked leagues (formatted, sorted); unlocks the NEW_TERRITORY achievement if there are any.",
+      "params": {
+        "before": {
+          "type": "table<string, boolean>",
+          "desc": "Status before."
+        },
+        "after": {
+          "type": "table<string, boolean>",
+          "desc": "Status after."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Newly unlocked leagues."
+        }
+      ]
+    },
+    "getNoLeague": {
+      "desc": "Obsolete: logs the error 'Deprecated' and does nothing.",
+      "params": {
+        "skill": {
+          "type": "any",
+          "desc": "Not used."
+        },
+        "missions": {
+          "type": "any",
+          "desc": "Not used."
+        },
+        "driftSpots": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": []
+    },
+    "getLeaguesForMission": {
+      "desc": "Lists the formatted (sorted) leagues that contain the given mission.",
+      "params": {
+        "missionId": {
+          "type": "string",
+          "desc": "Mission id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Formatted leagues."
+        }
+      ]
+    },
+    "addLeagueSortOrder": {
+      "desc": "Computes league._order: grouped by skill, sorted by required stars then file order, unlocked 'highlightIfUnlocked' leagues first, then skill order (career_branches.getOrder).",
+      "params": {},
+      "returns": []
+    },
+    "onCareerActive": {
+      "desc": "Hook: when the career becomes active, loads the leagues from the *.leagues.json files in /gameplay/.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true on activation."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getStarsForSkills": {
+      "desc": "Sum of the default stars available and unlocked for all missions whose careerSetup.skill is in the given table.",
+      "params": {
+        "skillIds": {
+          "type": "table<string, boolean>",
+          "desc": "Set of skill ids."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Total default stars."
+        },
+        {
+          "type": "integer",
+          "desc": "Default stars unlocked."
+        }
+      ]
+    },
+    "getStarsForSkill": {
+      "desc": "Shortcut for getStarsForSkills for a single skill.",
+      "params": {
+        "skillId": {
+          "type": "string",
+          "desc": "Skill id."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Total default stars."
+        },
+        {
+          "type": "integer",
+          "desc": "Unlocked stars."
+        }
+      ]
+    },
+    "getStartConditionLeagueId": {
+      "desc": "Fills map[leagueId] = true for each 'league' condition found in a startCondition (recursive on cond.nested).",
+      "params": {
+        "cond": {
+          "type": "table",
+          "desc": "Mission start condition."
+        },
+        "map": {
+          "type": "table<string, boolean>",
+          "desc": "Output table."
+        }
+      },
+      "returns": []
+    },
+    "checkMission": {
+      "desc": "Checks a mission's configuration against the leagues (startCondition consistent with the league, careerSetup.skill equal to the league's skill, showInCareer true) and logs 'E' errors.",
+      "params": {
+        "mission": {
+          "type": "table",
+          "desc": "Mission to check."
+        }
+      },
+      "returns": []
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/routePosition.lua",
+  "module": "Node \"Route Position\" (once_instant). Gives the position along a route at a given distance ahead. Inputs: navgraphRoute (type navgraphPath), distance. Outputs: pos (vec3), dirVec (segment direction), n1 and n2 (segment nodes). Uses gameplay/route/route.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Calls onNodeReset (creates the route).",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Creates a new route object (local variable of the file, shared between instances).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Initializes the route with route:setupPathMultiWaypoints, advances by distance with route:stepAhead and writes n1, n2, pos and dirVec (normalized direction from n1 to n2).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

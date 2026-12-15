@@ -1,0 +1,159 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/recceSettings.lua",
+  "module": "Persistent preferences of the rally recce, saved in rallySettingsRoot/recce.json: last mission id and last load state per level, and the name of the corner call style. Also loads the corner angles file to offer the available styles. The module returns a constructor.",
+  "usage": "local RecceSettings = require('/lua/ge/extensions/gameplay/rally/recceSettings')\nlocal s = RecceSettings()\ns:load()\ns:setLastMissionId('west_coast_usa', 'rally/stage1')",
+  "notes": [
+    "setLastMissionId, setLastLoadState and setCornerCallStyleName save the file immediately.",
+    "Potential bug: cornerCallStyleNames and getCornerCallStyle index self.corner_angles_data.pacenoteStyles without checking that corner_angles_data is non-nil (error if loadCornerAngles failed or if load was not called).",
+    "The default values are shared by reference (default_settings.last_mission_ids): _reset reuses the same tables, so a modification before a reload can pollute the defaults."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Settings object returned by the constructor.",
+      "functions": {
+        "init": {
+          "desc": "Sets the file path (recce.json) and resets to the default values.",
+          "internal": true
+        },
+        "_reset": {
+          "desc": "Resets last_mission_ids, last_load_states and corner_call_style_name to the default values.",
+          "internal": true
+        },
+        "loadCornerAngles": {
+          "desc": "Loads the corner angle data via rallyUtil.loadCornerAnglesFile; corner_angles_data stays nil on failure."
+        },
+        "load": {
+          "desc": "Resets, loads the corner angles then reads recce.json and deserializes it.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the path is nil, the file absent or unreadable"
+            }
+          ]
+        },
+        "save": {
+          "desc": "Writes the serialized settings to recce.json (jsonWriteFile, pretty format)."
+        },
+        "onSerialize": {
+          "desc": "Returns the table to save (last_mission_ids, last_load_states, corner_call_style_name).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Serializable data"
+            }
+          ]
+        },
+        "defaultCornerCallStyleName": {
+          "desc": "Name of the first style in the corner angles' pacenoteStyles, or the default value (nil) if there is no data.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Style name"
+            }
+          ]
+        },
+        "cornerCallStyleNames": {
+          "desc": "List of the available corner call style names.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Style names"
+            }
+          ]
+        },
+        "onDeserialized": {
+          "desc": "Applies the data read from the file; missing fields take their default value (style: first available style).",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "JSON content"
+            }
+          }
+        },
+        "setLastMissionId": {
+          "desc": "Stores the last mission id for a level and saves.",
+          "params": {
+            "level": {
+              "type": "string",
+              "desc": "Level name"
+            },
+            "id": {
+              "type": "string",
+              "desc": "Mission id"
+            }
+          }
+        },
+        "getLastMissionId": {
+          "desc": "Last mission id for a level.",
+          "params": {
+            "level": {
+              "type": "string",
+              "desc": "Level name"
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Mission id"
+            }
+          ]
+        },
+        "setLastLoadState": {
+          "desc": "Stores the last load state for a level and saves.",
+          "params": {
+            "level": {
+              "type": "string",
+              "desc": "Level name"
+            },
+            "state": {
+              "type": "any",
+              "desc": "State to store (inferred from code: free value)"
+            }
+          }
+        },
+        "getLastLoadState": {
+          "desc": "Last load state for a level.",
+          "params": {
+            "level": {
+              "type": "string",
+              "desc": "Level name"
+            }
+          },
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Stored state or nil"
+            }
+          ]
+        },
+        "setCornerCallStyleName": {
+          "desc": "Sets the corner call style and saves.",
+          "params": {
+            "style_name": {
+              "type": "string",
+              "desc": "Style name"
+            }
+          }
+        },
+        "getCornerCallStyleName": {
+          "desc": "Name of the current corner call style.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Style name"
+            }
+          ]
+        },
+        "getCornerCallStyle": {
+          "desc": "Returns the style table matching the current name in pacenoteStyles.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Style, or nil if not found"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

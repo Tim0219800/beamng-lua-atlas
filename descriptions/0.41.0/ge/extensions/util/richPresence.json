@@ -1,0 +1,374 @@
+{
+  "path": "lua/ge/extensions/util/richPresence.lua",
+  "module": "Manages the game's \"rich presence\": the status shown in Steam (rich presence and Steam timeline), the UDS activity (startActivityByID) and the Discord status. It infers the current activity (replay, photo mode, career and its sub-modes, garage, mission, scenario, drag, crawl, drift, level, main menu) and the status text (for example \"Playing X on Level with Brand Model\"), and it adds events to the Steam timeline (crash, rollover, attempt, race lap, result...). The set and setActivity functions are replaced by nop when the feature is disabled (development builds or richPresence setting false).",
+  "usage": "print(extensions.util_richPresence.set('yolo'))",
+  "fields": {
+    "state": {
+      "type": "table",
+      "desc": "{levelName, vehicleName, levelIdentifier, vehicleJbeam?}: state used to compose the message"
+    },
+    "richPresenceEnabled": {
+      "type": "boolean",
+      "desc": "true if the set/setActivity functions are active"
+    },
+    "setActivity": {
+      "type": "function",
+      "desc": "UDS activity function, or nop when rich presence is disabled"
+    },
+    "onDeserialized": {
+      "type": "function",
+      "desc": "nop (do not remove, according to the code comment)"
+    }
+  },
+  "notes": [
+    "Rich presence is only active for a release build (window title containing RELEASE and \"shipping\" build) or if UDS exists, and if the richPresence setting is true; the richPresenceDiscord setting controls Discord.",
+    "M.set is defined only by enableToggleableFunctions (called at the end of the file or in onSettingsChanged); without that it is nil until then.",
+    "Activities are identifiers (challenge_type_*, level_*, career_*, freeroam_*, main_menu, etc.); an unknown mission type or level falls back to challenge_generic or level_generic.",
+    "The \"gridmap\" level corresponds to the level_gridmap_v2 activity in the activities table, but getCurrentActivity builds \"level_\" + level identifier: a level whose identifier is gridmap_v2 is recognized, gridmap alone is not.",
+    "Steam timeline events registered via gameplay_statistic.callbackRegister: vehicle/crash, vehicle/airtime.time (range), vehicle/rollover, vehicle/jturn, drift/crashes.",
+    "Steam timeline game modes used: 1 playing, 2 setup/editor, 3 menu, 4 loading screen.",
+    "The hooks onDragReset, onDragDataSet, onDragClear, onDragClearComplete, onCrawlStarted, onCrawlCleared, onDriftContextChanged, onCareerActive, onDeliveryModeStarted/Stopped, onPartShopping*, onScenarioChange and onWorldReadyState simply recompute the activity."
+  ],
+  "functions": {
+    "set": {
+      "desc": "Sets the Steam rich presence text (key 'b'); returns success. Replaced by nop if rich presence is disabled.",
+      "params": {
+        "v": {
+          "type": "any",
+          "desc": "Text to display (converted with tostring)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true on success (return value of OnlineServiceProvider.setRichPresence)"
+        }
+      ],
+      "internal": false
+    },
+    "setActivity": {
+      "desc": "Starts a UDS activity by identifier if it differs from the last one sent. Replaced by nop if disabled.",
+      "params": {
+        "activityId": {
+          "type": "string",
+          "desc": "Activity identifier (see the activities table in the file)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onExtensionLoaded": {
+      "desc": "Called on load: initializes Steam and Discord rich presence according to the settings and registers the statistics callbacks for the Steam timeline.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload: clears the Steam status and the Discord activity and removes the statistics callbacks.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSettingsChanged": {
+      "desc": "Hook called when settings change: enables or disables rich presence (Steam, Discord, set/setActivity) according to richPresence and richPresenceDiscord.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called when the player vehicle changes: rereads the vehicle's name and brand (info.json) and updates the message.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle id"
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New vehicle id"
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientPostStartMission": {
+      "desc": "Hook called after a level starts: stores the level's identifier and readable name, updates the message and the activity.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onGameStateUpdate": {
+      "desc": "Hook called when the game state changes: updates the message and the activity.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "New state (not used directly)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onAnyMissionChanged": {
+      "desc": "Hook called when a mission changes: updates the message and the activity.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Hook called when the editor opens: message \"Using World Editor\" and Steam game mode 2.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Hook called when the editor closes: updates the message and resets the Steam game mode to 1.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "clientEndMission": {
+      "desc": "Hook called at the end of a level: sets the Steam timeline to loading screen mode (4).",
+      "params": {
+        "levelpath": {
+          "type": "string",
+          "desc": "Level path"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "clientPreStartMission": {
+      "desc": "Hook called before a level starts: sets the Steam timeline to loading screen mode (4).",
+      "params": {
+        "levelpath": {
+          "type": "string",
+          "desc": "Level path"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUiReady": {
+      "desc": "Hook called when the UI is ready: infers the Steam game mode (menu, loading, setup, playing) from the current state and updates the activity.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUiChangedState": {
+      "desc": "Hook called when the UI state changes: updates the game mode and the state description of the Steam timeline.",
+      "params": {
+        "toState": {
+          "type": "string",
+          "desc": "New state (menu.*, loading, scenario-*, other)"
+        },
+        "fromState": {
+          "type": "string",
+          "desc": "Old state"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onResetGameplay": {
+      "desc": "Hook called on gameplay reset: adds a \"reset\" event to the Steam timeline.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onNewAttempt": {
+      "desc": "Hook called at the start of an attempt: \"New attempt\" event in the Steam timeline.",
+      "params": {
+        "attemptData": {
+          "type": "table",
+          "desc": "Attempt data (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onAttemptFailed": {
+      "desc": "Hook called on attempt failure: \"Failed\" event in the Steam timeline.",
+      "params": {
+        "attemptData": {
+          "type": "table",
+          "desc": "Attempt data (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onAttemptCompleted": {
+      "desc": "Hook called on attempt success: \"Completed\" event in the Steam timeline.",
+      "params": {
+        "attemptData": {
+          "type": "table",
+          "desc": "Attempt data (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceWaypointReached": {
+      "desc": "Hook called when passing a race checkpoint: \"Race waypoint\" event in the Steam timeline.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Checkpoint data (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceLap": {
+      "desc": "Hook called at the end of a lap: \"Race lap N\" event with the time formatted as mm:ss.mmm in the Steam timeline.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Contains lap (lap number) and time (seconds)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceBranchChosen": {
+      "desc": "Hook called when a race branch is chosen: \"Race branch\" event in the Steam timeline.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Branch data (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceResult": {
+      "desc": "Hook called on race result: \"Race Result\" event with the formatted final time in the Steam timeline.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Contains finalTime (seconds)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMissionAttemptAggregated": {
+      "desc": "Hook called when a mission attempt is aggregated: \"Mission <type>\" event with the mission name in the Steam timeline.",
+      "params": {
+        "attempt": {
+          "type": "table",
+          "desc": "Attempt (type field used)"
+        },
+        "mission": {
+          "type": "table",
+          "desc": "Mission (name field used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: recomputes the activity when the career becomes active.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDeliveryModeStarted": {
+      "desc": "Hook: recomputes the activity at the start of delivery mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDeliveryModeStopped": {
+      "desc": "Hook: recomputes the activity at the end of delivery mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPartShoppingStarted": {
+      "desc": "Hook: recomputes the activity at the start of a part shopping session.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPartShoppingTransactionComplete": {
+      "desc": "Hook: recomputes the activity after a part shopping transaction.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onPartShoppingCancelled": {
+      "desc": "Hook: recomputes the activity when a part purchase is canceled.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioChange": {
+      "desc": "Hook: recomputes the activity on scenario change.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragReset": {
+      "desc": "Hook: recomputes the activity on drag reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragDataSet": {
+      "desc": "Hook: recomputes the activity when drag data is set.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragClear": {
+      "desc": "Hook: recomputes the activity when drag data is cleared.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDragClearComplete": {
+      "desc": "Hook: recomputes the activity once the drag clearing is complete.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onCrawlStarted": {
+      "desc": "Hook: recomputes the activity at the start of a crawl course.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onCrawlCleared": {
+      "desc": "Hook: recomputes the activity at the end of a crawl course.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDriftContextChanged": {
+      "desc": "Hook: recomputes the activity when the drift context changes.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onWorldReadyState": {
+      "desc": "Hook: recomputes the activity when the world state changes.",
+      "params": {
+        "levelpath": {
+          "type": "string",
+          "desc": "Level path (not used)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

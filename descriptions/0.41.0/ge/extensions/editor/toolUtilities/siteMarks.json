@@ -1,0 +1,139 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/siteMarks.lua",
+  "module": "Road markings as a site carries them: parking space lines, hatching, give-way bars, aisle centerlines, tire wear tracks, cracks and zebra crossings. Each is a DecalRoad, that is, paint laid ON the ground and not geometry: nothing goes into a shell, so a baked parking lot carries what needs painting and repaints it where it is placed (same arrangement as for water). The module creates the DecalRoads, converts the plan to/from the manifest format and puts them back into the level.",
+  "notes": [
+    "Mark record (plan): { pts = {{x,y},...} (at least 2), mat, texLen, prio, lift, over, width (number or per-node list, for a tapering track), closed, fade = {start, end}, z (height of a slab) }.",
+    "The DecalRoads are created with canSave = false and improvedSpline = true, drivability = -1; commit makes them saveable (canSave and cansave set to true): they are then in the level and the tool must no longer delete them.",
+    "localise groups by style (mat, texLen, prio, lift, width, over, z): a batch paints a thousand marks in about four styles, hence one index per run instead of five fields. The points come out flat { x1, y1, x2, y2, ... } rounded to the millimeter.",
+    "The z of a mark placed on a slab is relative to oz in the manifest and to pz in place."
+  ],
+  "functions": {
+    "emit": {
+      "desc": "Creates a DecalRoad from its record and adds it to folder. Each node is at terrain height (or rec.z for a mark on a slab) plus lift; if closed, the first point is added again at the end. Returns nil if there are fewer than 2 points or if creation fails.",
+      "params": {
+        "folder": {
+          "type": "userdata",
+          "desc": "Parent scene group."
+        },
+        "rec": {
+          "type": "table",
+          "desc": "Mark record."
+        },
+        "terrainZ": {
+          "type": "function",
+          "desc": "terrainZ(x, y) returns the terrain height."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "DecalRoad object."
+        }
+      ],
+      "internal": false
+    },
+    "build": {
+      "desc": "Paints a whole plan at once. Returns the objects created, so that the requester can put them back into the level or remove them. Empty list if plan or folder is missing.",
+      "params": {
+        "plan": {
+          "type": "table|nil",
+          "desc": "List of mark records."
+        },
+        "folder": {
+          "type": "userdata|nil",
+          "desc": "Parent scene group."
+        },
+        "terrainZ": {
+          "type": "function",
+          "desc": "terrainZ(x, y) returns the terrain height."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of created DecalRoads."
+        }
+      ],
+      "internal": false
+    },
+    "commit": {
+      "desc": "Puts the marks back into the level. Painted by the tool, they belonged to nothing and were not written; from then on they are the level's and the tool must no longer delete them.",
+      "params": {
+        "objs": {
+          "type": "table|nil",
+          "desc": "DecalRoads returned by build."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "localise": {
+      "desc": "The plan as a manifest carries it, local to the bake origin. Returns { styles, runs } or nil if nothing. Each run: { s = style index, pts = flat, closed, fade, w (per-node widths) }.",
+      "params": {
+        "plan": {
+          "type": "table|nil",
+          "desc": "List of mark records."
+        },
+        "ox": {
+          "type": "number",
+          "desc": "x of the origin."
+        },
+        "oy": {
+          "type": "number",
+          "desc": "y of the origin."
+        },
+        "oz": {
+          "type": "number|nil",
+          "desc": "z of the origin (for marks on a slab)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ styles = {...}, runs = {...} }."
+        }
+      ],
+      "internal": false
+    },
+    "place": {
+      "desc": "The inverse: the manifest's marks as a plan, placed where a placement is and rotated to its heading. (ox, oy) is the point of the site's frame around which the placement rotates (the middle of its footprint, not the bake origin in a corner). pz is the placement height, useful only for marks placed on one of its own slabs.",
+      "params": {
+        "rec": {
+          "type": "table|nil",
+          "desc": "Manifest record { styles, runs }."
+        },
+        "px": {
+          "type": "number",
+          "desc": "x of the placement."
+        },
+        "py": {
+          "type": "number",
+          "desc": "y of the placement."
+        },
+        "yaw": {
+          "type": "number|nil",
+          "desc": "Heading in radians (default 0)."
+        },
+        "ox": {
+          "type": "number|nil",
+          "desc": "x of the pivot (default 0)."
+        },
+        "oy": {
+          "type": "number|nil",
+          "desc": "y of the pivot (default 0)."
+        },
+        "pz": {
+          "type": "number|nil",
+          "desc": "Placement height (default 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Mark plan in world coordinates, nil if empty."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "path": "lua/ge/extensions/core/input/actions.lua",
+  "module": "GE extension `core_input_actions`: registry of input actions (what keys/controllers can trigger). It reads the files lua/ge/extensions/core/input/actions/*.json (common actions) and vehicles/<vehicle>/input_actions*.json plus the inputActions of jbeam files (vehicle-specific actions), caches them, creates the required ActionMaps on the C++ side and translates an action into command parameters for the engine. A modder uses it to trigger an action by name or list the available actions.",
+  "usage": "extensions.load('core_input_actions')\nlocal actions = core_input_actions.getActiveActions()   -- table uniqueName -> definition\ncore_input_actions.triggerDownUp('toggleMenues')       -- simulates press + release",
+  "notes": [
+    "Unique name: a vehicle action is renamed '<vehicle>__<action>' (nameToUniqueName) to avoid collisions between vehicles; common actions keep their name.",
+    "Fields of an action definition (read in the code): cat (category, see core_input_categories), ctx ('vlua' default for vehicle, 'tlua', 'elua', 'bvlua'; 'slua' replaced by 'elua', 'ts' and 'ui' deprecated), actionMap, onDown / onUp / onChange / onRelative (Lua code strings), isCentered, vehicle, namespace ('common' = not specific), source (added = file path).",
+    "Tokens replaced in the command strings by executeCommand: VALUE, VEHICLEID, FILTERTYPE (-1), PLAYER (0 by default), TRIGGERID, ANGLE (900), LOCKTYPE (0). Replacement by simple substring gsub: avoid these words in an action's code.",
+    "Active/inactive: an action is inactive if license.isAllowedActionsPath refuses its file, or if the path contains '_nonshipping' in a shipping build.",
+    "The caches are cleared at the first update, on vehicle change and when an actions/*.json file is modified.",
+    "Inconsistencies: the comment of executeCommand announces 'returns the executed action count' but for the vlua context it returns the return value of queueCmd, which returns nothing (nil); the duplicate action messages use `vid`, out of scope in the normal actions loop (prints nil)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'core_input_categories', 'core_input_deprecatedActions', 'license'}."
+    },
+    "menuIndependentPrefix": {
+      "type": "string",
+      "desc": "'MenuIndependent_': prefix of the ActionMaps whose action declares actionMap = 'MenuIndependent'."
+    },
+    "menuActionMapNames": {
+      "type": "table<string, boolean>",
+      "desc": "Set of 'menu independent' ActionMap names (pushed as soon as they are created). Cleared and rebuilt on every read of the active actions."
+    }
+  },
+  "functions": {
+    "getActiveActions": {
+      "desc": "Currently active actions: actions of existing vehicles (marked cat 'vehicle_specific' if usable, otherwise 'vehicle_specific_unusable') plus the common actions. Creates the missing C++ ActionMaps along the way.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Unique action name -> definition."
+        }
+      ]
+    },
+    "getInactiveActions": {
+      "desc": "Disabled actions (license or _nonshipping files in a shipping build).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Unique name -> definition."
+        }
+      ]
+    },
+    "upgradeAction": {
+      "desc": "Resolves an action name: returns the name if it is active; recursively follows the replacements of core_input_deprecatedActions; returns nil (with a log) if the action is inactive, obsolete or unknown.",
+      "params": {
+        "action": {
+          "type": "string",
+          "desc": "Unique name of the action."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Valid name or nil."
+        }
+      ]
+    },
+    "actionToCommands": {
+      "desc": "Converts an action into parameters used by the engine on triggering. Determines the ActionMap (Normal, Menu, VehicleCommon, VehicleSpecific, or the action's own), the onChange/onDown/onUp callbacks, the command context and isCentered. Logs invalid categories and deprecated contexts.",
+      "params": {
+        "actionName": {
+          "type": "string",
+          "desc": "Unique name of the action."
+        },
+        "actionCache": {
+          "type": "table|nil",
+          "desc": "Already known definition of the action; only needed when the call comes from getActions (avoids infinite recursion)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true."
+        },
+        {
+          "type": "string",
+          "desc": "Name of the actionmap."
+        },
+        {
+          "type": "boolean",
+          "desc": "actsOnChange."
+        },
+        {
+          "type": "string",
+          "desc": "onChange (or onRelative) code."
+        },
+        {
+          "type": "boolean",
+          "desc": "actsOnDown."
+        },
+        {
+          "type": "string",
+          "desc": "onDown code."
+        },
+        {
+          "type": "boolean",
+          "desc": "actsOnUp."
+        },
+        {
+          "type": "string",
+          "desc": "onUp code."
+        },
+        {
+          "type": "boolean",
+          "desc": "isRelative (onRelative used)."
+        },
+        {
+          "type": "userdata",
+          "desc": "ActionMapCommandContext (type VLUA/ELUA/TLUA/BVLUA/TS)."
+        },
+        {
+          "type": "boolean",
+          "desc": "isCentered."
+        }
+      ]
+    },
+    "nameToUniqueName": {
+      "desc": "Prefixes the action name with the vehicle name: '<vehicle>__<action>'.",
+      "params": {
+        "actionName": {
+          "type": "string",
+          "desc": "Short name."
+        },
+        "vehicleName": {
+          "type": "string|nil",
+          "desc": "Vehicle name; nil = name unchanged."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Unique name."
+        }
+      ]
+    },
+    "uniqueNameToName": {
+      "desc": "Inverse operation: removes the '<vehicle>__' prefix. Logs an error and returns the name unchanged if the prefix is missing.",
+      "params": {
+        "uniqueActionName": {
+          "type": "string",
+          "desc": "Unique name."
+        },
+        "vehicleName": {
+          "type": "string|nil",
+          "desc": "Vehicle name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Short name."
+        }
+      ]
+    },
+    "executeCommand": {
+      "desc": "Executes an action's code: vlua -> sent to vehicle vehicleId; elua/tlua -> Lua:queueLuaCommand (GE); bvlua -> to all objects. onDown is used if actionValue == 1, onUp if actionValue == 0, otherwise onChange. The tokens VALUE, VEHICLEID, PLAYER, TRIGGERID… are replaced in the code.",
+      "params": {
+        "evt": {
+          "type": "table",
+          "desc": "Action definition with ctx (nil = vlua), onDown, onUp, onChange."
+        },
+        "actionValue": {
+          "type": "number",
+          "desc": "Action value (1 = press, 0 = release, or analog value for onChange)."
+        },
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Id of the target vehicle (vlua context)."
+        },
+        "player": {
+          "type": "integer|nil",
+          "desc": "Player index; default 0."
+        },
+        "triggerId": {
+          "type": "any",
+          "desc": "Value for TRIGGERID (empty string if nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "1 for GE/bvlua if a command was sent, 0 otherwise; for vlua the return value of queueCmd, hence nil (see notes)."
+        }
+      ]
+    },
+    "triggerDown": {
+      "desc": "Simulates the press of a named action (ActionMap.triggerBindingByNameDigital(name, true)).",
+      "params": {
+        "actionName": {
+          "type": "string",
+          "desc": "Name of the action."
+        }
+      },
+      "returns": []
+    },
+    "triggerUp": {
+      "desc": "Simulates the release of a named action.",
+      "params": {
+        "actionName": {
+          "type": "string",
+          "desc": "Name of the action."
+        }
+      },
+      "returns": []
+    },
+    "triggerDownUp": {
+      "desc": "Simulates an immediate press then release.",
+      "params": {
+        "actionName": {
+          "type": "string",
+          "desc": "Name of the action."
+        }
+      },
+      "returns": []
+    },
+    "onFirstUpdate": {
+      "desc": "Hook at first update: clears the actions cache.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook on player vehicle change: clears the actions cache (the specific actions change).",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle."
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New vehicle."
+        },
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFileChanged": {
+      "desc": "File modification hook: if a JSON under /lua/ge/extensions/core/input/actions changes, clears the caches.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Path of the modified file."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

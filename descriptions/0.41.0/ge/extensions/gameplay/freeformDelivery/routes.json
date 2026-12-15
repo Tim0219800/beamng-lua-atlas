@@ -1,0 +1,303 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/routes.lua",
+  "module": "Management of freeform delivery routes. Builds guidance routes (core_groundMarkers.setPath) to a target area or to a vehicle, with waypoints from a race file or map node names, detects the player's arrival, automatically chooses the route when only one visible goal remains, reacts to couplings (couplerAttachedRoute) and feeds the big map (bigmap) with points of interest and groups.",
+  "notes": [
+    "A route (entry of delivery.routes) contains targetAreaId or vehicleId, bigmapGroups, an icon and a params array; params can contain raceFile, waypointNames, cutOffDrivability, dirMult, penaltyAboveCutoff, penaltyBelowCutoff, wD, wZ, penalty (alias of penaltyAboveCutoff). A params entry with targetAreaId is only used if the player is in that target area; otherwise the entry without targetAreaId serves as the default.",
+    "The path is sent with step = 3 and clearPathOnReachingTarget = false.",
+    "Arrival: for a route to a target area, the player's vehicle must be in the area; for a route to a vehicle, within 10 m. The guidance is then cleared.",
+    "Automatic guidance: if exactly one visible unfinished goal remains (showInTasklist ~= false), the route is chosen according to its type (placement -> targetAreaId, playerInVehicle -> vehicleId, coupled -> trailerId), following if needed the single goal that depends on it (requires).",
+    "Probable bug: setup() adds the otherLocations and otherVehicles groups to delivery.bigmapGroups (the delivery's table, modified in place) on every call without ever removing them; a second initialization on the same table creates duplicates.",
+    "Probable bug: formatDeliveryToRawPoi reads targetArea.relevantGoals and vehicleData.relevantGoals without testing nil although findTargetArea/findVehicle can return nil (route to an unknown id).",
+    "Depends on the globals gameplay_freeformDelivery_tasklist, _setup and _freeformDelivery, not declared in dependencies."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_freeformDelivery_utils, _goals and _markers."
+    }
+  },
+  "functions": {
+    "setRouteToTargetArea": {
+      "desc": "Builds and activates a guidance route to a target area of the delivery (location position, zone center or spot position). Places the route marker, with the zone or spot outline if applicable, and updates the task list message.",
+      "params": {
+        "targetAreaId": {
+          "type": "string",
+          "desc": "ID of the target area in delivery.targetAreas."
+        },
+        "route": {
+          "type": "table|nil",
+          "desc": "Route entry whose params provides waypoints and computation options."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the route is placed; false if core_groundMarkers is missing or if the area, site or position cannot be found."
+        }
+      ],
+      "internal": false
+    },
+    "setRouteToVehicle": {
+      "desc": "Builds and activates a guidance route to the cached position of a delivery vehicle.",
+      "params": {
+        "vehicleId": {
+          "type": "string",
+          "desc": "Vehicle ID in delivery.vehicles."
+        },
+        "route": {
+          "type": "table|nil",
+          "desc": "Route entry (params)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the route is placed."
+        }
+      ],
+      "internal": false
+    },
+    "getRouteName": {
+      "desc": "Displayable name of a route: translated name of the target area or vehicle, otherwise the id, or the text \"unknown route\".",
+      "params": {
+        "route": {
+          "type": "table",
+          "desc": "Route entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Name to display."
+        }
+      ],
+      "internal": false
+    },
+    "getRoute": {
+      "desc": "Returns the route at the given index (starting at 1).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "1-based index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Route or nil if out of bounds."
+        }
+      ],
+      "internal": false
+    },
+    "getRoutes": {
+      "desc": "Returns the list of the delivery's routes.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Routes (delivery.routes)."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentRoute": {
+      "desc": "Active route.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{type = 'targetArea'|'vehicle', id, automaticGoalId?} or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getRouteCount": {
+      "desc": "Number of available routes.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of routes."
+        }
+      ],
+      "internal": false
+    },
+    "getTargetAreas": {
+      "desc": "Returns the target areas of the active delivery (useful for generating POIs).",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "targetAreas, or empty array without a delivery."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicles": {
+      "desc": "Returns the vehicles of the active delivery (useful for generating POIs).",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "vehicles, or empty array without a delivery."
+        }
+      ],
+      "internal": false
+    },
+    "getTargetAreaPosition": {
+      "desc": "Position of a target area: pos for a location or a spot, center (or average of the vertices snapped to the terrain) for a zone.",
+      "params": {
+        "targetAreaId": {
+          "type": "string",
+          "desc": "ID of the target area."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getVehiclePosition": {
+      "desc": "Cached position of a vehicle of the active delivery.",
+      "params": {
+        "vehicleId": {
+          "type": "string",
+          "desc": "ID of the delivery vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position or nil."
+        }
+      ],
+      "internal": false
+    },
+    "clearRoute": {
+      "desc": "Hides the route marker, clears the guidance (core_groundMarkers.resetAll) and updates the task list.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if core_groundMarkers is not available, otherwise true."
+        }
+      ],
+      "internal": false
+    },
+    "setup": {
+      "desc": "Initializes the module with the delivery: routes, big map groups, fallback groups otherLocations and otherVehicles for routes and vehicles without a group.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data."
+        }
+      },
+      "internal": true
+    },
+    "update": {
+      "desc": "Called every frame: checks arrival at the current route then updates the automatic route.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "profiler": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "internal": true
+    },
+    "cleanup": {
+      "desc": "Clears the guidance and forgets the delivery, the routes and the current route.",
+      "internal": true
+    },
+    "onBigmapBuildGroupData": {
+      "desc": "Big map hook: creates the delivery_relevant groups and those of bigmapGroups in groupData.",
+      "params": {
+        "groupData": {
+          "type": "table",
+          "desc": "Table of groups, keyed by id, modified in place."
+        }
+      },
+      "internal": true
+    },
+    "onBigmapBuildCustomGroupStructures": {
+      "desc": "Big map hook: adds the \"delivery\" group structure (delivery_relevant and the delivery's groups).",
+      "params": {
+        "customGroupStructures": {
+          "type": "table[]",
+          "desc": "List of structures, modified in place."
+        }
+      },
+      "internal": true
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "POI system hook: adds the delivery's POIs (target areas and vehicles, with description of the linked goals) when a delivery is active.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level identifier (unused)."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list completed in place."
+        }
+      },
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook called when two vehicles couple; if one is the player's vehicle and the other has a couplerAttachedRoute, activates that route.",
+      "params": {
+        "objId1": {
+          "type": "integer",
+          "desc": "ID of the first vehicle."
+        },
+        "objId2": {
+          "type": "integer",
+          "desc": "ID of the second vehicle."
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupling node of the first vehicle (inferred from code)."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupling node of the second vehicle (inferred from code)."
+        }
+      },
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook called on uncoupling; clears the current route if it matches the couplerAttachedRoute of the uncoupled vehicle.",
+      "params": {
+        "objId1": {
+          "type": "integer",
+          "desc": "ID of the first vehicle."
+        },
+        "objId2": {
+          "type": "integer",
+          "desc": "ID of the second vehicle."
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupling node of the first vehicle (inferred from code)."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupling node of the second vehicle (inferred from code)."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Breaking force (unused)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

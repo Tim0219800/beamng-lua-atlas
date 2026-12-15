@@ -1,0 +1,22 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/timers/setTimerProperty.lua",
+  "module": "Flowgraph node \"Set Timer Property\" (category repeat_instant). Modifies an existing timer: progress (elapsed time in s), pause, duration, ref (mode). Only properties whose pin is not nil are changed.",
+  "notes": [
+    "duration and ref have default values (5, dtSim): with no connected pin they are therefore rewritten every frame."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "postInit": {
+          "desc": "Defines the preset values of the ref pin.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Applies progress, pause, duration and ref to the timer via the timer module.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

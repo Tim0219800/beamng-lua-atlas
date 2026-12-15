@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/editor/dragRaceEditor.lua",
+  "module": "Main window of the drag race editor (Gameplay > Drag Race Editor menu). It assembles the dragRaceEditor/* submodules: list of strips and settings files (dragSettings) on the left, details of the selected strip or settings on the right. It also registers the \"Edit Drag Zone\" edit mode to edit zones (strip or lane) in the 3D view. On first display in a level, it loads all strips and settings.",
+  "notes": [
+    "The File menu offers Save All (saves only the items marked _dirty), Clear All (removes unsaved items from the list) and Refresh Editor (reloads everything from disk).",
+    "In Edit Drag Zone mode: Shift+left click adds a vertex, Alt+click inserts a vertex between two, Ctrl+click selects several vertices.",
+    "M.selectStrip is a reference to strips.selectStrip taken at module load."
+  ],
+  "fields": {
+    "selectStrip": {
+      "type": "function",
+      "desc": "Alias of strips.selectStrip (selects a strip by index in the editor)."
+    }
+  },
+  "functions": {
+    "show": {
+      "desc": "Clears the editor object selection and shows the \"Drag Race Editor\" window.",
+      "params": {}
+    },
+    "onEditorInitialized": {
+      "desc": "Editor hook: registers the window (1800x900), the menu entry, creates empty drag data if needed and declares the edit mode editor.editModes.dragZoneEditMode.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Hook called every frame by the editor: synchronizes the zone editor, draws the window (menu, lists, details) and the 3D preview of the strips. Loads the strips and settings only once if a level is loaded.",
+      "params": {},
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a reload of the Lua extensions: returns the current folder/file name, the drag data, the unsaved changes flag and the selected strip/settings indices.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "currentFileDir, currentFileName, dragRaceData, hasUnsavedChanges, selectedStripIndex, selectedSettingsIndex"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after reload: restores the state returned by onSerialize (default values -1 for the indices).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Table produced by onSerialize."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/crawl/applyPenalty.lua",
+  "module": "Flowgraph node \"Apply Penalty\" (category impulse, crawl). Manually applies penalty points to the active crawl, choosing a type from the bridge list (gameplay/crawl/flowgraphBridge). Input pins: flow (pulse) and penaltyType (string).",
+  "notes": [
+    "work writes self.pinOut.success and failed, but pinSchema declares no output pin: these accesses crash if penaltyType is empty.",
+    "If penaltyType is valid, the result of bridge.applyPenalty is not exposed."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Loads the crawl bridge.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Fills the templates of the penaltyType pin with bridge.getPenaltyTypes().",
+          "internal": true
+        },
+        "work": {
+          "desc": "Calls bridge.applyPenalty(penaltyType) if the type is set."
+        }
+      }
+    }
+  }
+}

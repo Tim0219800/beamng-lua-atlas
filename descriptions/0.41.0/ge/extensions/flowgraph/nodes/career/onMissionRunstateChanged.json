@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/onMissionRunstateChanged.lua",
+  "module": "Flowgraph node \"On Mission Start/Stop\" (category repeat_instant, ui color/icon). Detects when the player starts (onMissionStartWithFade hook) or stops (onAnyMissionChanged with the 'stopped' state) a mission. Impulse outputs: started and stopped.",
+  "notes": [
+    "work() sets back to false only started; stopped is never explicitly set back to false after being raised (probably an oversight). An \"abandoned\" output is commented out."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: started to false, applies then clears the flags.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onMissionStartWithFade": {
+          "desc": "Hook: raises started.",
+          "params": {
+            "data": {
+              "type": "any",
+              "desc": "unused"
+            }
+          },
+          "internal": true
+        },
+        "onAnyMissionChanged": {
+          "desc": "Hook: raises stopped when the new state is 'stopped'.",
+          "params": {
+            "newState": {
+              "type": "string",
+              "desc": "new mission state"
+            },
+            "mission": {
+              "type": "table",
+              "desc": "mission concerned (unused)"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

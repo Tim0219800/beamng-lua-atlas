@@ -1,0 +1,191 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterface.lua",
+  "module": "Generic gateway between gameplay code (GE Lua VM, via core_vehicleBridge) or other vehicle extensions and the vehicle VM. At init it loads all modules from the gameplayInterfaceModules folder, has them declare their 'actions' (commands with no direct return) and their 'lookups' (data reads), then runs numbered requests and returns the result through a registered callback. Also handles change notifications of an electrics key value. A modder uses it to drive a vehicle remotely or to add their own module (file gameplayInterfaceModules/<name>.lua).",
+  "usage": "-- In a gameplayInterfaceModules/myModule.lua module\nM.moduleActions.myAction = function(params) ... end\nM.moduleLookups.myLookup = function(params) return {result = 42} end\nfunction M.requestRegistration(gi) gi.registerModule('myModule', M.moduleActions, M.moduleLookups) end\n-- Call on the vehicle side\ngameplayInterface.getSystemData(0, 1, 'electricsValue', 'rpm')",
+  "notes": [
+    "Protocol: each request has a callback identifier (callbackId), a request id (id) and the name of the system (lookup) or of the action. The result is sent via triggerCallback(callbackId, id, result). If an action returns nothing (nil), no callback is emitted.",
+    "Parameters are passed to the module as a `params` table (variadic arguments). Modules check types with checkTableDataTypes and return {failReason = ...} on error.",
+    "Callbacks: id 0 is reserved for GE Lua (extensions.core_vehicleBridge.callbackFromVlua), id 1 for debugCallback (print + dump). registerCallback adds a callback ({vm = 'gelua'|'vlua', callback = name or function}) and returns its id to the requester via request -1 ({callbackId = ...}). Value change notifications use request id -2. For vm = 'gelua', callback is the name of a GE Lua function called with (objectId, requestId, lpack-encoded data).",
+    "Modules are loaded (if needed) on the fly at the first request concerning them (ensureExtensionModuleLoaded); at startup, they are loaded then unloaded right after requestRegistration to register their action/lookup names.",
+    "Action and lookup names must be unique across modules; a duplicate writes a 'duplicate action/lookup' message and the last registered module wins.",
+    "Value change notifications: registerValueChangeNotification watches electrics.values[electricsKey] and triggers the callback as soon as the value changes (nil value ignored). The last value is reset at onReset.",
+    "Anomaly: getSystemData/executeAction build their error messages with string.format('%d', id); if id is nil the call raises a Lua error instead of returning failReason.",
+    "Anomaly: onExtensionLoaded reinitializes the callbacks table with indices 0 and 1; callbacks registered before that moment would be lost."
+  ],
+  "fields": {},
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: walks through lua/vehicle/extensions/gameplayInterfaceModules, loads each module, calls requestRegistration(M) then unloads it if it was not already loaded; reinitializes the callbacks table (id 0 = GE Lua, id 1 = debug).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onInit": {
+      "desc": "Vehicle initialization hook; empty.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onReset": {
+      "desc": "Called at vehicle reset: forgets the last known value of the change notifications.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Called every frame: runs the value change notification check if at least one is registered.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "registerModule": {
+      "desc": "Registers a module: associates each action and lookup name with the module name, with duplicate detection. Called by module.requestRegistration(gi).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Module name (file name without extension)."
+        },
+        "actions": {
+          "type": "table<string, function>",
+          "desc": "moduleActions table of the module."
+        },
+        "lookups": {
+          "type": "table<string, function>",
+          "desc": "moduleLookups table of the module."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "registerCallback": {
+      "desc": "Registers a response callback and immediately returns its identifier to the requester (request -1 with {callbackId}).",
+      "params": {
+        "vm": {
+          "type": "string",
+          "desc": "'gelua' (callback = GE Lua function name as text) or 'vlua' (callback = local function)."
+        },
+        "callback": {
+          "type": "string|function",
+          "desc": "GE function name or function(requestId, data) depending on vm."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getSystemData": {
+      "desc": "Runs a lookup (read) registered by a module and sends the result to the callback. If the system is unknown or the parameters invalid, sends {failReason}.",
+      "params": {
+        "callbackId": {
+          "type": "integer",
+          "desc": "Callback that will receive the result."
+        },
+        "id": {
+          "type": "integer",
+          "desc": "Request identifier (returned as is)."
+        },
+        "system": {
+          "type": "string",
+          "desc": "Lookup name (e.g. 'electricsValue')."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Parameters passed to the lookup as a table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "executeAction": {
+      "desc": "Runs an action registered by a module; returns a result to the callback only if the action returns a value (e.g. {failReason}).",
+      "params": {
+        "callbackId": {
+          "type": "integer",
+          "desc": "Callback that will receive the result."
+        },
+        "id": {
+          "type": "integer",
+          "desc": "Request identifier."
+        },
+        "action": {
+          "type": "string",
+          "desc": "Action name (e.g. 'setIgnitionLevel')."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Parameters passed to the action as a table."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "registerValueChangeNotification": {
+      "desc": "Asks to be notified (via callbackId, request id -2, data {[key] = value}) at each change of electrics.values[electricsKey]. Confirms with {registerResult = true}.",
+      "params": {
+        "callbackId": {
+          "type": "integer",
+          "desc": "Callback to call."
+        },
+        "id": {
+          "type": "integer",
+          "desc": "Identifier of the registration request."
+        },
+        "electricsKey": {
+          "type": "string",
+          "desc": "Key of electrics.values to watch."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "unregisterValueChangeNotification": {
+      "desc": "Removes the first notification matching (callbackId, electricsKey); stops watching when none remain.",
+      "params": {
+        "callbackId": {
+          "type": "integer",
+          "desc": "Registered callback."
+        },
+        "electricsKey": {
+          "type": "string",
+          "desc": "Watched key."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "triggerValueChangeNotification": {
+      "desc": "Manually triggers a registered change notification (by its index) with arbitrary data: the callback receives {data, valueChangeNotificationId}.",
+      "params": {
+        "valueChangeNotificationId": {
+          "type": "integer",
+          "desc": "Index in the list of registered notifications."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Data to pass on."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "debugCallback": {
+      "desc": "Debug callback (id 1): displays the received data via print/dump.",
+      "params": {
+        "requestId": {
+          "type": "integer",
+          "desc": "Request identifier."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Received data."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

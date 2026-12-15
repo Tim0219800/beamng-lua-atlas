@@ -1,0 +1,136 @@
+{
+  "path": "lua/ge/extensions/ui/vehicleSelector/detailsInteraction.lua",
+  "module": "Facade of the vehicle selector's details panel. It assembles the specifications (ui_vehicleSelector_vehicleSpecifications) and the action buttons (ui_vehicleSelector_vehicleOperations) of an item, and exposes a few actions (open a folder, go to a mod's page). A custom buttons mode lets other systems (challenge mode) replace the freeroam buttons.",
+  "notes": [
+    "If customDetailsButtons is not empty, the standard buttons are replaced: each button calls button.callback(modelKey, configKey, additionalData). Without additional data, the default paints (paint, paint2, paint3) of the config, or failing that of the model, are pre-filled.",
+    "The managementButtonsEnabled field of this module is not read here; setManagementButtonsEnabled delegates to vehicleOperations."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "ui_vehicleSelector_vehicleOperations, ui_vehicleSelector_vehicleSpecifications."
+    },
+    "managementButtonsEnabled": {
+      "type": "boolean",
+      "desc": "Initial value true (configuration)."
+    },
+    "customDetailsButtons": {
+      "type": "table",
+      "desc": "Custom buttons ({callback, meta}); empty by default."
+    },
+    "exitCallback": {
+      "type": "function",
+      "desc": "Exit callback, nop by default; modified by setExitCallback."
+    }
+  },
+  "functions": {
+    "getDetails": {
+      "desc": "Returns the details of an item (specifications from vehicleSpecifications) completed with `buttonInfo`: custom buttons if defined, otherwise the standard launch buttons of vehicleOperations.",
+      "params": {
+        "itemDetails": {
+          "type": "table",
+          "desc": "Selected item (passed to vehicleSpecifications.getDetails)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Details with a buttonInfo field."
+        }
+      ]
+    },
+    "getManagementDetails": {
+      "desc": "Returns the details of the management buttons provided by vehicleOperations.getManagementDetails().",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Management information (inferred from code)."
+        }
+      ]
+    },
+    "setExitCallback": {
+      "desc": "Sets the function called on exit; nop if nil.",
+      "params": {
+        "callback": {
+          "type": "function|nil",
+          "desc": "Exit callback."
+        }
+      }
+    },
+    "exploreFolder": {
+      "desc": "Opens a folder in the system file explorer (Engine.Platform.exploreFolder).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Folder path."
+        }
+      }
+    },
+    "goToMod": {
+      "desc": "Navigates to a mod's details page in the interface (route 'menu.mods.details').",
+      "params": {
+        "modId": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      }
+    },
+    "executeButton": {
+      "desc": "Delegates to ui_vehicleSelector_vehicleOperations.executeButton with the same arguments.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed as is."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of vehicleOperations.executeButton."
+        }
+      ]
+    },
+    "executeDoubleClick": {
+      "desc": "Delegates to ui_vehicleSelector_vehicleOperations.executeDoubleClick with the same arguments.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed as is."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of vehicleOperations.executeDoubleClick."
+        }
+      ]
+    },
+    "setManagementButtonsEnabled": {
+      "desc": "Delegates to ui_vehicleSelector_vehicleOperations.setManagementButtonsEnabled.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed as is."
+        }
+      }
+    },
+    "setDetailsButtonForFreeroam": {
+      "desc": "Delegates to ui_vehicleSelector_vehicleOperations.setDetailsButtonForFreeroam.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed as is."
+        }
+      }
+    },
+    "setCustomDetailsButtons": {
+      "desc": "Sets the list of custom buttons that replace the standard buttons in getDetails.",
+      "params": {
+        "buttons": {
+          "type": "table",
+          "desc": "List of {callback, meta} objects."
+        }
+      }
+    }
+  }
+}

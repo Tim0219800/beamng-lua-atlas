@@ -1,0 +1,59 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/liveEditor/veTCSDebug.lua",
+  "module": "'TCS Debug' window of the live Vehicle Editor: plots in real time (600 history points) the traction control data of the vehicle's first 'esc' type controller (debugData.tcs): braking factors per wheel, slip per wheel with threshold, throttle factors and overall slip. Three PlotMultiLines graphs.",
+  "notes": [
+    "If the vehicle has no esc controller, vEditor.tcsData is nil and nothing is plotted.",
+    "The histories are initialized only once (didInit) with the keys seen at the first reception; a vehicle change does not reinitialize them.",
+    "At most 4 wheel colors (5 for graph 2) are defined; beyond that, the color is nil."
+  ],
+  "fields": {
+    "menuEntry": {
+      "type": "string",
+      "desc": "'TCS'."
+    }
+  },
+  "functions": {
+    "onUpdate": {
+      "desc": "Called every frame: requests the TCS data from the vehicle, updates the histories and draws the graphs.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta."
+        }
+      },
+      "internal": true
+    },
+    "open": {
+      "desc": "Opens the window.",
+      "internal": false
+    },
+    "onExtensionLoaded": {
+      "desc": "Called when the extension is loaded: fills the slipThresholds history with 600 zeros.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload (does nothing).",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Returns {windowOpen}.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores the open state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "onSerialize table."
+        }
+      },
+      "internal": true
+    }
+  }
+}

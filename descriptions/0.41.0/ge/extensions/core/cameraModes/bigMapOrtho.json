@@ -1,0 +1,146 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/bigMapOrtho.lua",
+  "module": "'bigMapOrtho' global camera (isGlobal, hidden): orthographic variant of the big map camera. Same logic as bigMap (zoom, movement, mouse drag, animated recentering, map limits), but the view is orthographic via core_orthoCamera: data.res.fov is used as the size of the ortho view (fovMin 50, fovMax 1000, then fovMax = average map size). Mode selection: freeroam/bigMapMode.lua chooses the name 'bigMapOrtho' if useOrthoCamera is true (a local constant set to false in this version: so the camera is normally never activated) and activates it with core_camera.setByName(0, 'bigMapOrtho', false, {initialCamData = {...}}). It does not appear in the camera cycle. The module returns a constructor: require('core/cameraModes/bigMapOrtho')(options).",
+  "usage": "core_camera.setByName(0, 'bigMapOrtho', false, {initialCamData = {pos = vec3(0,0,500), rot = quatFromDir(vec3(0,0,-1), vec3(0,1,0))}})",
+  "notes": [
+    "setCustomData requires mapBoundaries (self.mapBoundaries:getExtents()) and enables core_orthoCamera.enable(true, {size = averageMapSize}).",
+    "On deactivation (onCameraChanged(false)), core_orthoCamera.enable(false) is called.",
+    "update sets core_orthoCamera.setOptions({size = fov, nearClip, farClip}): nearClip = altitude * lerp(0.5, 0.6, 1 - relativeZoom), farClip = altitude * 5.",
+    "Difference from bigMap: no data.res.nearClip, no perspective blending; the step zoom still calls freeroam_bigMapMode.updateMergeRadius.",
+    "The same missing-parentheses flaw as bigMap exists in setCustomData (camLookAtPoint - initialCamData.pos or ...).",
+    "The object is not exposed under any name other than the file's (bigMapOrtho)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Instance of the bigMapOrtho camera. Fields: fovMin (50), fovMax (1000, replaced by the map size), angle, rotAngle, posTransitionTime (2.4), movementSpeed (20), nearClipValue, drawIcons, initialCamData, mapBoundaries, manualzoom, bigMapCamPosition, bigMapCamRotation.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the default parameters, marks the camera as global and hidden, creates the manual zoom.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the manual zoom to zero.",
+          "params": {},
+          "returns": []
+        },
+        "setLevelProperties": {
+          "desc": "Reinitializes (calls init) to apply the level properties.",
+          "params": {},
+          "returns": []
+        },
+        "onCameraChanged": {
+          "desc": "Focus gain or loss: the vehicle's render distance is raised to 5000 (then restored); on focus loss, disables the orthographic camera (core_orthoCamera.enable(false)) and abandons the drag.",
+          "params": {
+            "focused": {
+              "type": "boolean",
+              "desc": "true if the camera becomes active"
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "zoom": {
+          "desc": "Applies one zoom notch (wheel) with acceleration and stores the ground point under the mouse.",
+          "params": {
+            "value": {
+              "type": "number",
+              "desc": "Signed wheel notch"
+            }
+          },
+          "returns": []
+        },
+        "setCustomData": {
+          "desc": "Receives {initialCamData = {pos, rot}}, computes the point looked at, enables the orthographic camera at the average map size and sets fovMax.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "{initialCamData = {pos = vec3, rot = quat}}"
+            }
+          },
+          "returns": []
+        },
+        "getZoomStage": {
+          "desc": "Relative zoom level in three stages: 0, 0.5 or 1.",
+          "params": {
+            "fov": {
+              "type": "number",
+              "desc": "Current ortho size"
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "0, 0.5 or 1"
+            }
+          ]
+        },
+        "panToWorldPos": {
+          "desc": "Smoothly recenters on a world position (bigMapPan.setTarget).",
+          "params": {
+            "worldPos": {
+              "type": "vec3",
+              "desc": "World position"
+            }
+          },
+          "returns": []
+        },
+        "zoomToFactor": {
+          "desc": "Smoothly zooms toward a given factor.",
+          "params": {
+            "factor": {
+              "type": "number",
+              "desc": "Zoom factor"
+            }
+          },
+          "returns": []
+        },
+        "update": {
+          "desc": "Per-frame computation (like bigMap) then sets the ortho camera options (size, nearClip, farClip) via core_orthoCamera.setOptions.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Frame data: dtReal, res {pos, rot, fov}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Always true"
+            }
+          ]
+        },
+        "onMouseButton": {
+          "desc": "Start/end of the map drag.",
+          "params": {
+            "buttonDown": {
+              "type": "boolean",
+              "desc": "true on press"
+            },
+            "mouseDragging": {
+              "type": "boolean",
+              "desc": "Unused"
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "onSerialize": {
+          "desc": "Converts mapBoundaries (Box3F) to a table before Lua reload.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "After Lua reload: init then rebuilds mapBoundaries as a Box3F.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

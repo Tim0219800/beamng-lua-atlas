@@ -1,0 +1,106 @@
+{
+  "path": "lua/common/jbeam/slotSystem.lua",
+  "module": "jbeam slot system: from the vehicle configuration (chosen parts), it recursively walks the slots (slots / slots2 sections) of the main part, picks for each slot the user's part, otherwise the slot's default part, checks type compatibility (slotType) and builds the tree of chosen parts, the state tables and a merge 'journal'. unifyPartJournal replays this journal to merge all parts into a single vehicle (unifyParts). Used by the jbeam loader; a modder does not normally call it, but its rules describe how parts fit together.",
+  "usage": "local slotSystem = require('jbeam/slotSystem')\nlocal rootPart, unifyJournal, unifyJournalC, chosenPartsTree, slotPartMap, activePartsData, activeParts = slotSystem.findParts(ioCtx, vehicleConfig)\nslotSystem.unifyPartJournal(ioCtx, unifyJournal)",
+  "notes": [
+    "User part configuration: either vehicleConfig.parts (flat table slotId or slot path -> part name, 'none' = empty slot), or vehicleConfig.partsTree (tree {children = {slotId = {chosenPartName, children}}}). Value '' = deliberately empty slot (decisionMethod 'user-empty').",
+    "Decision for each slot (decisionMethod): 'user' (requested part, if it exists and fits), 'default' (slot.default, 'default-empty' if default == ''), otherwise the slot is left empty with an error message if a requested part cannot be found. A part of incompatible type is rejected with an error and replaced by the default value.",
+    "Slot identifier: slotDef.name or slotDef.type; slot path: '/<slot>/<sub-slot>/...'; part path: slot path + part name. slotDef.maxRecursion limits the number of occurrences of the same slotId in the chain; beyond 50 levels of recursion the code logs an error (probable cycle).",
+    "The slot options (everything except name, type, allowTypes, denyTypes, default, description, maxRecursion) are inherited by the child part's sections: unifyParts inserts them as an options row (with partOrigin = part name, partPath) before the part's rows, then a reset row (values '') after. variables is removed from the options (handled by jbeam/variables) and coreSlot is cleared.",
+    "Merge (unifyParts, local): the slots, slots2 and information sections are not merged; tabular sections are appended end to end; for dictionary sections, a key starting with '$' followed by an operator and a number ('$+name', '$*name', '$<name' = min, '$>name' = max) combines the numeric value with the existing one; other values overwrite (except slotType and partName).",
+    "Probable BUG (slots version 1): in partFitsSlot, when part.slotType is a table, the condition is `not tableContains(part.slotType, slot.type)`: it returns true if the type is NOT contained and falls through to 'Part type does not match' otherwise, i.e. inverted relative to the intent.",
+    "Probable BUG (slots2): when part.slotType is a table and slot.denyTypes is nil, tableContains(slot.denyTypes, ...) is called with nil (behavior depends on tableContains).",
+    "findParts returns seven values; without a main part (vehicleConfig.mainPartName not found) or without an available slots table, it logs an error and returns nil."
+  ],
+  "fields": {},
+  "functions": {
+    "partFitsSlot": {
+      "desc": "Determines whether a part can go in a slot. Version 1: compares part.slotType (string or array) to slot.type. Version 2: slot.allowTypes (whitelist) and slot.denyTypes (blacklist), part.slotType string or array. Returns a boolean and an optional error message.",
+      "params": {
+        "part": {
+          "type": "table",
+          "desc": "jbeam part (slotType field: string or list of strings)"
+        },
+        "slot": {
+          "type": "table",
+          "desc": "slot definition (type for v1, allowTypes / denyTypes for v2)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "the part fits"
+        },
+        {
+          "type": "string|nil",
+          "desc": "reason for rejection ('Part type does not match slot type', 'Part type not in allowed types', 'No matching allowed types found', 'Part type is in deny list', 'Invalid slot configuration')"
+        }
+      ],
+      "internal": false
+    },
+    "findParts": {
+      "desc": "Recursively chooses the parts of all slots starting from the main part vehicleConfig.mainPartName. Returns the root part, the merge journal (parts in child-before-parent order), the 'C' merge journal (parent-before-child order), the tree of chosen parts, the slot->part table, the active parts data (deep copy) and the part path -> name table.",
+      "params": {
+        "ioCtx": {
+          "type": "table",
+          "desc": "context of the jbeam/io module (access to parts and slots)"
+        },
+        "vehicleConfig": {
+          "type": "table",
+          "desc": "vehicle configuration: mainPartName, mainPartPath, parts or partsTree"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "rootPart (main part)"
+        },
+        {
+          "type": "table",
+          "desc": "unifyJournal: list {partParent, partChild, level, slotOptions, partPath, slotDef}"
+        },
+        {
+          "type": "table",
+          "desc": "unifyJournalC"
+        },
+        {
+          "type": "table",
+          "desc": "chosenPartsTree (tree: id, path, suitablePartNames, unsuitablePartNames, chosenPartName, partPath, children, decisionMethod)"
+        },
+        {
+          "type": "table<string, string>",
+          "desc": "slotPartMap: slot path -> part name ('' = empty)"
+        },
+        {
+          "type": "table<string, table>",
+          "desc": "activePartsData: part name -> data"
+        },
+        {
+          "type": "table<string, string>",
+          "desc": "activeParts: part path -> name"
+        }
+      ],
+      "internal": true
+    },
+    "unifyPartJournal": {
+      "desc": "Replays the merge journal: for each entry calls unifyParts(parent, child, level, slotOptions, path) to merge the sections of each child part into its parent part, until a single root part remains. ioCtx is not used.",
+      "params": {
+        "ioCtx": {
+          "type": "table",
+          "desc": "io context (not used)"
+        },
+        "unifyJournal": {
+          "type": "table[]",
+          "desc": "journal returned by findParts (second result)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "always true"
+        }
+      ],
+      "internal": true
+    }
+  }
+}

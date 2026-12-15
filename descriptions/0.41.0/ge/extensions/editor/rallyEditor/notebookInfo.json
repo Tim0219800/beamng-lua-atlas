@@ -1,0 +1,85 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/notebookInfo.lua",
+  "module": "\"Notebook\" tab of the rally editor. It displays the current notebook's information (id, file, validation issues) and lets you change its name, authors, description and default audio mode, each change going through the editor's undo history. It also contains the \"Calibration Metadata Fields\" section (definition of calibration fields at notebook level) and the \"Ghost Notebook\" selector. The module returns a constructor (class C).",
+  "notes": [
+    "The calibration fields initialized by the \"Initialize Calibration Fields\" button are: cornerIntensity, cornerDescriptor, direction, cornerLength, shape (stored in notebook.metadata.calibrationFields).",
+    "The offered audio mode excludes 'auto' and the hidden modes (RallyEnums.pacenoteAudioModeHidden).",
+    "Inconsistency: in selected(), the description field is recreated with a 1024-character buffer whereas clearState() and the initial declaration use 2048.",
+    "The text field variables are file locals (shared by all instances)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Tab object returned by the constructor (new(rallyEditor)). Fields: rallyEditor, path (edited notebook), valid, windowDescription = 'Notebook'.",
+      "functions": {
+        "init": {
+          "desc": "Internal constructor: stores the editor, valid = true.",
+          "params": {
+            "rallyEditor": {
+              "type": "table",
+              "desc": "Rally editor instance."
+            }
+          },
+          "internal": true
+        },
+        "clearState": {
+          "desc": "Forgets the notebook and empties the text fields.",
+          "internal": true
+        },
+        "isValid": {
+          "desc": "Returns the result of the last validation.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the notebook is valid."
+            }
+          ],
+          "internal": false
+        },
+        "validate": {
+          "desc": "Runs path:validate() and updates valid according to path:is_valid(). The issues are in path.validation_issues.",
+          "internal": false
+        },
+        "setPath": {
+          "desc": "Sets the notebook edited by the tab.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Notebook object."
+            }
+          },
+          "internal": true
+        },
+        "selected": {
+          "desc": "Called by the editor when the tab is selected: copies the notebook's name, authors and description into the fields, then emits onEditorEditModeChanged(nil, nil) to redraw the shortcut legend.",
+          "internal": true
+        },
+        "unselect": {
+          "desc": "Called when the tab is left: emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the tab (delegates to drawNotebook).",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse information (not used)."
+            }
+          },
+          "internal": true
+        },
+        "drawGhostNotebook": {
+          "desc": "Draws the ghost notebook selector (list of choices, \"(none)\" option, error message) by calling the rally editor's ghostNotebook functions.",
+          "internal": true
+        },
+        "drawCalibrationMetadataFields": {
+          "desc": "Displays the calibration fields defined in the notebook, or a button to initialize them if they do not exist.",
+          "internal": true
+        },
+        "drawNotebook": {
+          "desc": "Validates then draws the notebook information (any errors, id, file), the editable fields with undo/redo, the audio mode, then the calibration and ghost sections.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

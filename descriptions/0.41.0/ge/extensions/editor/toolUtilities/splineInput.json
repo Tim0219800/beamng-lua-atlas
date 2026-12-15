@@ -1,0 +1,261 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/splineInput.lua",
+  "module": "Shared mouse and keyboard handling for all spline editing tools of the editor (a spline is an editable polyline along a variable-width centerline: roads, paths). Handles selecting and dragging nodes, width handles (ribs) and height handles (bars), the gizmo, adding and inserting nodes, junctions and loops, profile copy-paste (Ctrl+C / Ctrl+V), deletion, undo (via editor.history or an override provided by the tool) and selection across tools. Tools register with registerSplineTool, which makes it possible to select a spline of another tool by clicking on it.",
+  "usage": "local si = require('editor/toolUtilities/splineInput')\nsi.registerSplineTool(prefix, getSplines, getEditModeKey, deepCopy, deepCopyState, 'editor_meshSpline')\n-- every frame, in onEditorGui: si.handleSplineEvents(splines, out, ...)",
+  "notes": [
+    "Constants: spline width 3 to 200 m, height 0 to 70 m, default node speed 13.5 m/s (limit 70 m/s), max junction or loop distance 15 m, height sensitivity 1 m per pixel, help text appearance delay 1 s.",
+    "Junctions and loops only change the topology if Ctrl is held when the drag is released; the preview is shown as soon as a candidate exists.",
+    "Alt toggles the gizmo (out.isGizmoActive).",
+    "eventOptions of handleSplineEvents: commitHistoryOverride(name, data, undoFn, redoFn, dontCallRedoNow), preserveNodeZ (drag a node on a horizontal plane at its own altitude), suppressAddNode (hides node adding for the frame), midJoinRefusalFn, maxWidth (max width of a rib drag), gizmoAnchorFn(spline, node) (gizmo display point).",
+    "Fields of `out` read or written: spline, node (selected indices), isGizmoActive, among others.",
+    "A tool hosted in another edit mode (City Builder network tabs) must declare itself with setHostedTool(prefix) while its tab is open.",
+    "cancelDrag is exported as an alias of clearDragState (clears the whole drag state)."
+  ],
+  "functions": {
+    "registerSplineTool": {
+      "desc": "Registers a spline editing tool for the shared input utilities. Called again with the same prefix (hot reload), it updates the callbacks of the existing registration; does nothing if prefix is nil. Warning: on update, getAuxNodesFn and isNodeLockedFn are replaced as is, even if they are nil.",
+      "params": {
+        "prefix": {
+          "type": "string",
+          "desc": "Display prefix of the tool (from splineMgr.getToolPrefixStr())."
+        },
+        "getSplinesFn": {
+          "type": "function",
+          "desc": "Returns the tool's spline array."
+        },
+        "getEditModeKeyFn": {
+          "type": "function",
+          "desc": "Returns the editor edit mode key for this tool."
+        },
+        "deepCopyFn": {
+          "type": "function",
+          "desc": "Deep copy of a spline."
+        },
+        "deepCopyStateFn": {
+          "type": "function",
+          "desc": "Deep copy of the entire tool state."
+        },
+        "uiModuleName": {
+          "type": "string",
+          "desc": "Name of the UI module (e.g. 'editor_meshSpline'), which exposes setSelectedSplineIdx and setSelectedNodeIdx."
+        },
+        "getAuxNodesFn": {
+          "type": "function|nil",
+          "desc": "Optional: returns additional selectable node positions (array of vec3), same hit rules as road nodes."
+        },
+        "isNodeLockedFn": {
+          "type": "function|nil",
+          "desc": "Optional: isNodeLockedFn(spline, nodeIdx) returns true to allow selection but not dragging, the gizmo or deletion."
+        }
+      },
+      "returns": []
+    },
+    "setHostedTool": {
+      "desc": "Declares that a tool is hosted in another edit mode: its prefix is then used as the active tool name instead of the edit mode's displayName.",
+      "params": {
+        "prefix": {
+          "type": "string|nil",
+          "desc": "Prefix of the hosted tool, nil to cancel."
+        }
+      },
+      "returns": []
+    },
+    "handleSplineEvents": {
+      "desc": "Processes the input events of spline tools for one frame: hover, selection, adding and inserting nodes, dragging nodes, ribs and bars, gizmo, junctions, profile copy-paste, deletion, and committing undo steps. Updates the `out` table (selected spline and node, gizmo state, etc.).",
+      "params": {
+        "splines": {
+          "type": "table",
+          "desc": "Collection of splines to manage."
+        },
+        "out": {
+          "type": "table",
+          "desc": "Table updated during interaction: selection (spline index, node index, layer index for the \"decal placement\" case), isGizmoActive, etc."
+        },
+        "isRotEnabled": {
+          "type": "boolean",
+          "desc": "Rotation gizmo allowed."
+        },
+        "isConformToTerrain": {
+          "type": "boolean",
+          "desc": "The spline must conform to the surface below (vertical gizmo control)."
+        },
+        "useRibs": {
+          "type": "boolean",
+          "desc": "Use ribs (width handles)."
+        },
+        "useBars": {
+          "type": "boolean",
+          "desc": "Use bars (height handles)."
+        },
+        "isBarsLimits": {
+          "type": "boolean",
+          "desc": "The bars are limits (true) or speeds (false)."
+        },
+        "useCopyPaste": {
+          "type": "boolean",
+          "desc": "Enable profile copy-paste."
+        },
+        "useGizmo": {
+          "type": "boolean",
+          "desc": "Use the gizmo."
+        },
+        "isLockShape": {
+          "type": "boolean",
+          "desc": "The spline shape is locked."
+        },
+        "defaultSplineWidth": {
+          "type": "number",
+          "desc": "Default width of a new node, in meters."
+        },
+        "deepCopyFunct": {
+          "type": "function",
+          "desc": "Deep copy of a spline."
+        },
+        "deepCopyStateFunct": {
+          "type": "function",
+          "desc": "Deep copy of a spline's state."
+        },
+        "copyProfileFunct": {
+          "type": "function",
+          "desc": "Copies a profile."
+        },
+        "pasteProfileFunct": {
+          "type": "function",
+          "desc": "Pastes a profile."
+        },
+        "afterEndDragCallback": {
+          "type": "function|nil",
+          "desc": "Called at the end of a drag with (selSpline, wasAuxDrag, auxIdx, dragSplineIdx, dragNodeIdx)."
+        },
+        "joinFunct": {
+          "type": "function|nil",
+          "desc": "Called when the user forms a junction."
+        },
+        "undoFunct": {
+          "type": "function",
+          "desc": "Undo callback of a spline edit."
+        },
+        "redoFunct": {
+          "type": "function",
+          "desc": "Redo callback of a spline edit."
+        },
+        "undoStateFunct": {
+          "type": "function|nil",
+          "desc": "Undo callback of the full-state edit."
+        },
+        "redoStateFunct": {
+          "type": "function|nil",
+          "desc": "Redo callback of the full-state edit."
+        },
+        "midJoinFunct": {
+          "type": "function|nil",
+          "desc": "Called for a mid-spline junction."
+        },
+        "canJoinFunct": {
+          "type": "function|nil",
+          "desc": "Tells whether a junction is allowed (inferred from code)."
+        },
+        "canJoinAuxFunct": {
+          "type": "function|nil",
+          "desc": "Variant of canJoinFunct for auxiliary nodes (inferred from code)."
+        },
+        "eventOptions": {
+          "type": "table|nil",
+          "desc": "Options: commitHistoryOverride, preserveNodeZ, suppressAddNode, midJoinRefusalFn, maxWidth, gizmoAnchorFn."
+        }
+      },
+      "returns": []
+    },
+    "handleNavGraphEvents": {
+      "desc": "Processes the input events for a path in a navigation graph: click on a graph node to add it to or remove it from the path (with its default speed and limit 13.5 m/s), drag speed bars (0 to 70 m/s), cursor and help texts.",
+      "params": {
+        "selSpline": {
+          "type": "table|nil",
+          "desc": "Selected spline (graphNodes, vels, velLimits, barPoints)."
+        },
+        "nodes": {
+          "type": "table",
+          "desc": "Navigation graph nodes."
+        },
+        "deepCopyFunct": {
+          "type": "function",
+          "desc": "Deep copy of a spline."
+        },
+        "undoFunct": {
+          "type": "function",
+          "desc": "Undo callback."
+        },
+        "redoFunct": {
+          "type": "function",
+          "desc": "Redo callback."
+        },
+        "isBarsLimit": {
+          "type": "boolean",
+          "desc": "Use velLimits (true) or vels (false) for the bar height."
+        },
+        "useBars": {
+          "type": "boolean|nil",
+          "desc": "Allow bars (true by default)."
+        }
+      },
+      "returns": []
+    },
+    "handleForeignNodeSelection": {
+      "desc": "Node selection from another tool, for tools that do not run handleSplineEvents (polygon tools such as the forest zone editor). Every frame, hovers the spline nodes of other tools (glow and \"select\" text) and, on click, switches to that tool and selects the node, starting a drag if the target tool supports it.",
+      "params": {
+        "activePrefix": {
+          "type": "string",
+          "desc": "Prefix of the calling tool, whose splines are ignored."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if a foreign node is under the cursor, so the caller skips its own scene interaction."
+        }
+      ]
+    },
+    "getBestHitTarget": {
+      "desc": "Hit detection that breaks ties by distance to the camera: returns the best target (node, rib or bar) closest to the camera ray, always checking the splines of all tools for cross-tool selection. Nodes have priority.",
+      "params": {
+        "selSpline": {
+          "type": "table|nil",
+          "desc": "Selected spline."
+        },
+        "mousePos": {
+          "type": "vec3",
+          "desc": "3D mouse position."
+        },
+        "useRibs": {
+          "type": "boolean",
+          "desc": "Also test the width handles."
+        },
+        "useBars": {
+          "type": "boolean",
+          "desc": "Also test the height handles."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Target: fields type ('node', 'rib', 'bar'), splineIdx, nodeIdx, toolName, among others; nil if nothing."
+        }
+      ]
+    },
+    "isDragging": {
+      "desc": "True if a drag is in progress (node, auxiliary node or gizmo).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Active drag."
+        }
+      ]
+    },
+    "cancelDrag": {
+      "desc": "Cancels the current drag state (alias of clearDragState): clears spline, node, previous state, rib, bar and aux flags.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

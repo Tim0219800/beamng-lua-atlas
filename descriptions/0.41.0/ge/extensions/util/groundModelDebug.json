@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/util/groundModelDebug.lua",
+  "module": "ImGui window for debugging and tuning ground models (friction, surface fluid, collision type). It can display in 3D, around the mouse pointer (or the debugger's focus point), the ground models height map, its depth and the static collision triangles, with one color per ground model, and a collision triangle density per tile. Each ground model can be modified live (be:setGroundModel, aliases included) then saved to /art/groundmodels.json; the \"Default\" button reloads the original values. The display settings are stored in settings/editor/groundModelDebug_settings.json.",
+  "usage": "extensions.load('util_groundModelDebug')\nextensions.util_groundModelDebug.openWindow()",
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"ui_imguiUtils\"}: used to load the editor icon atlas"
+    }
+  },
+  "notes": [
+    "The editable properties of a ground model: collisiontype (physical material index), defaultDepth (m), dragAnisotropy, flowBehaviorIndex, flowConsistencyIndex, fluidDensity (kg/m3), hydrodynamicFriction, roughnessCoefficient, shearStrength, skidMarks, slidingFrictionCoefficient, staticFrictionCoefficient, strength, stribeckVelocity (m/s). The window's tooltips explain each one.",
+    "Changes are applied live on the game side; they are written to /art/groundmodels.json only by the Save button (the file is replaced entirely; alias ground models are not written but listed in the aliases field of their parent).",
+    "The window rebuilds itself (setup) when core_environment.groundModels is replaced (for example when loading a level).",
+    "When the window closes, the display of static triangles and density is disabled (Engine.setStaticColDebugEnabled(false)).",
+    "The detailed static collision display block is commented out in the code because it caused large framerate drops."
+  ],
+  "functions": {
+    "openWindow": {
+      "desc": "Opens the \"GroundModel Debug Window\".",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: as long as the window is open, determines the focus point (mouse raycast or Lua.lastDebugFocusPos), draws the debug visualizations of each active ground model and the ImGui interface.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta in seconds (unused)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Called on load: builds the ground models list from core_environment.groundModels and re-reads the saved settings.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook before an extension reload: keeps the open state of the window, of the static triangles display and of the density.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen, staticDebug, colDensityEnabled}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook: restores the saved state and re-enables static collision debugging on the engine side if needed.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data returned by onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

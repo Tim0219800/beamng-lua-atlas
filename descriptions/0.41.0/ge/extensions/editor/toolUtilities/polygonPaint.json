@@ -1,0 +1,79 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/polygonPaint.lua",
+  "module": "Freehand polygon tool for the editor: the user holds the left click and drags over the terrain to lay points, releases to finish (closing is implicit between the last and the first point). The stroke is simplified by RDP to obtain a clean editable polygon. Draws a preview (blue spheres and lines) and the cursor.",
+  "usage": "local pp = extensions.editor_toolUtilities_polygonPaint\npp.start({stepMeters = 2, rdpTolMeters = 6})\n-- every frame:\nif pp.update() then\n  local poly = pp.consumePolygon()\nend",
+  "notes": [
+    "Drawing starts only if the mouse hovers over the terrain: prevents a click on the UI (e.g. a \"New\" button) from starting and ending a stroke.",
+    "Points are placed at terrain height + 0.05 m (anti z-fighting).",
+    "A stroke of fewer than 3 points (or fewer than 3 after RDP) is discarded and the tool stays armed.",
+    "At the end of a valid stroke, active becomes false and finished becomes true until consumePolygon."
+  ],
+  "functions": {
+    "start": {
+      "desc": "Arms the tool and resets the tables. stepMeters (default 2.0) is the minimum distance between two captured points, rdpTolMeters (default 6.0) the simplification tolerance.",
+      "params": {
+        "opts": {
+          "type": "table|nil",
+          "desc": "{ stepMeters = number, rdpTolMeters = number }"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "cancel": {
+      "desc": "Disarms the tool and clears the points.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "isActive": {
+      "desc": "Tells whether the tool is armed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if armed."
+        }
+      ],
+      "internal": false
+    },
+    "hasFinished": {
+      "desc": "Tells whether a finished polygon is waiting to be retrieved by consumePolygon.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a polygon is ready."
+        }
+      ],
+      "internal": false
+    },
+    "consumePolygon": {
+      "desc": "Retrieves the finished simplified polygon and clears the finished flag. Returns nil if nothing is finished.",
+      "params": {
+        "out": {
+          "type": "table|nil",
+          "desc": "Reusable output table, emptied then filled; created if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "List of vec3 of the polygon."
+        }
+      ],
+      "internal": false
+    },
+    "update": {
+      "desc": "To be called every frame while painting must be possible: draws the preview and the cursor, captures points while the left click is held down on the terrain, finishes on release.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a polygon finished during this frame."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

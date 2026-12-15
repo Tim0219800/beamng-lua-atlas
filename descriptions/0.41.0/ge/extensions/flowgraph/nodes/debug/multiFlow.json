@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/debug/multiFlow.lua",
+  "module": "Flowgraph node \"Multi Flow\" (simple type, category logic), a test node with four flow inputs a, b, c, d. Displays in the node one box per input (green, yellow, red, magenta), checked if the input has flow; if data.logOnWork is true, prints their values on each execution.",
+  "notes": [
+    "Game C.todo: \"Maybe merge this with displayFlow node\"."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Sets data.logOnWork to false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If data.logOnWork, prints the state of the four inputs."
+        },
+        "drawMiddle": {
+          "desc": "Editor: draws four checked boxes according to the pin state.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "node constructor"
+            },
+            "style": {
+              "type": "table",
+              "desc": "style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

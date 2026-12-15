@@ -1,0 +1,696 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/compositors/helpers/compositorUtil.lua",
+  "module": "Toolbox of the rally note compositor. Walks the elements of a structured note in the fixed order of the slots, calls the active style's componentTypes registry rules for each type (corner, caution, modifiers), and produces the phrases (with category and variant), adding the before/after distance markers. It also contains range lookups (intensity by diameter, length by arc length), the phrase hash used as the audio file name, and the phrase enumerations for audio generation and the script player. Unknown types or non-renderable values are silently ignored.",
+  "notes": [
+    "A range is {min, max} with optional max (last range open-ended); rangeContains tests min <= v < max.",
+    "Intensity lists go from highest to lowest risk: a positive riskIntensity moves toward the start of the list (index - step, clamped).",
+    "A corner's descriptor takes precedence over intensity; in that case the length is not spoken.",
+    "Corner direction: -1 left, 1 right, 0/nil = no corner call. lengthMode can be 'skip', 'shorter' or 'longer'.",
+    "Phrase categories: distance, linkword, corner, caution, modifier, other. A distance text equal to a style link is classified as 'linkword'.",
+    "pacenoteHash: lowercase, apostrophes removed, every character outside a-z0-9 replaced by '_', repeated '_' merged, leading/trailing '_' removed; used to name audio files.",
+    "getRandomWeightedItem uses math.random: non-deterministic result; the default weight is 1.",
+    "enumerateScriptEntries and enumerateConcise receive a textCompositor parameter that is unused."
+  ],
+  "functions": {
+    "getNearestValue": {
+      "desc": "Returns the entry whose numeric value ('value' key by default) is closest to targetValue.",
+      "params": {
+        "valuesList": {
+          "type": "table[]",
+          "desc": "List of entries."
+        },
+        "targetValue": {
+          "type": "number",
+          "desc": "Target value."
+        },
+        "key": {
+          "type": "string|nil",
+          "desc": "Numeric key ('value' by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Closest entry."
+        }
+      ],
+      "internal": false
+    },
+    "rangeBounds": {
+      "desc": "Reads a range {min, max}: returns numeric min and max (max nil if absent); nil, nil if value is not a table.",
+      "params": {
+        "value": {
+          "type": "table|nil",
+          "desc": "Range."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "min."
+        },
+        {
+          "type": "number|nil",
+          "desc": "max."
+        }
+      ],
+      "internal": false
+    },
+    "rangeContains": {
+      "desc": "True if targetValue is in [min, max[ (or >= min without max).",
+      "params": {
+        "value": {
+          "type": "table",
+          "desc": "Range {min, max}."
+        },
+        "targetValue": {
+          "type": "number",
+          "desc": "Value tested."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "getRangeValue": {
+      "desc": "Returns the first entry whose range ('value' key by default) contains targetValue.",
+      "params": {
+        "valuesList": {
+          "type": "table[]|nil",
+          "desc": "List of entries."
+        },
+        "targetValue": {
+          "type": "number|string",
+          "desc": "Value searched."
+        },
+        "key": {
+          "type": "string|nil",
+          "desc": "Range key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Entry found."
+        }
+      ],
+      "internal": false
+    },
+    "getClosestEntry": {
+      "desc": "Returns the entry whose range is closest to targetValue (distance 0 if contained), with optional filter.",
+      "params": {
+        "valuesList": {
+          "type": "table[]|nil",
+          "desc": "List of entries."
+        },
+        "targetValue": {
+          "type": "number|string",
+          "desc": "Target value."
+        },
+        "key": {
+          "type": "string|nil",
+          "desc": "Range key."
+        },
+        "filterFn": {
+          "type": "function|nil",
+          "desc": "function(entry) -> boolean to exclude entries."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Closest entry."
+        }
+      ],
+      "internal": false
+    },
+    "cornerNumbering": {
+      "desc": "Returns the numbering sub-table of a corner component (cornerCfg.numbering, or cornerCfg itself if it does not exist, or {} if nil).",
+      "params": {
+        "cornerCfg": {
+          "type": "table|nil",
+          "desc": "Config of the corner component."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Numbering."
+        }
+      ],
+      "internal": false
+    },
+    "cornerIntensityList": {
+      "desc": "Ordered list of the style's corner intensities.",
+      "params": {
+        "cornerCfg": {
+          "type": "table|nil",
+          "desc": "Corner config."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Entries {id, text, diameter, visual, afterDirection...}."
+        }
+      ],
+      "internal": false
+    },
+    "cornerLengthList": {
+      "desc": "List of corner lengths for an intensity (lengthsByIntensity[intensityId]).",
+      "params": {
+        "cornerCfg": {
+          "type": "table|nil",
+          "desc": "Corner config."
+        },
+        "intensityId": {
+          "type": "string|nil",
+          "desc": "Intensity identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Entries {id, text, arcMeters...}."
+        }
+      ],
+      "internal": false
+    },
+    "cornerLengthEntryById": {
+      "desc": "Finds a length entry by its id for an intensity.",
+      "params": {
+        "cornerCfg": {
+          "type": "table|nil",
+          "desc": "Corner config."
+        },
+        "intensityId": {
+          "type": "string",
+          "desc": "Intensity."
+        },
+        "lengthId": {
+          "type": "string",
+          "desc": "Length id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Entry."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Index in the list."
+        }
+      ],
+      "internal": false
+    },
+    "modifierComponents": {
+      "desc": "Table of the style's atomic modifiers (componentTypes.modifiers, or {}).",
+      "params": {
+        "componentTypes": {
+          "type": "table|nil",
+          "desc": "componentTypes registry."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Modifiers by key."
+        }
+      ],
+      "internal": false
+    },
+    "lookupComponentType": {
+      "desc": "Returns the component config for an element type: corner and caution directly, otherwise a modifier (resolving modifierAliases).",
+      "params": {
+        "componentTypes": {
+          "type": "table|nil",
+          "desc": "componentTypes registry."
+        },
+        "itemType": {
+          "type": "string",
+          "desc": "Kind of the item."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Component config."
+        }
+      ],
+      "internal": false
+    },
+    "cornerLengthEntryText": {
+      "desc": "Spoken text of a length entry.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text."
+        }
+      ],
+      "internal": false
+    },
+    "cornerLengthEntryLabel": {
+      "desc": "Label of a length entry: label, otherwise text, otherwise id.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Label."
+        }
+      ],
+      "internal": false
+    },
+    "intensityEntryId": {
+      "desc": "Identifier of an intensity entry.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Id."
+        }
+      ],
+      "internal": false
+    },
+    "intensityEntryText": {
+      "desc": "Spoken text of an intensity entry.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text."
+        }
+      ],
+      "internal": false
+    },
+    "intensityEntryLabel": {
+      "desc": "Label of an intensity entry: label, otherwise text, otherwise id.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Label."
+        }
+      ],
+      "internal": false
+    },
+    "signedStep": {
+      "desc": "Sign of a value: 1, -1 or 0 (0 if non-numeric).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Value."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "-1, 0 or 1."
+        }
+      ],
+      "internal": false
+    },
+    "lookupIntensityEntry": {
+      "desc": "Intensity entry of the style matching a measured physical diameter ('diameter' range).",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "intensity": {
+          "type": "number",
+          "desc": "Measured diameter (>= 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Intensity entry."
+        }
+      ],
+      "internal": false
+    },
+    "lookupRiskAdjustedIntensityEntry": {
+      "desc": "Like lookupIntensityEntry on item.intensity, then shifts the entry according to the sign of item.riskIntensity (positive = toward the start of the list, riskier), clamped at the ends.",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "item": {
+          "type": "table",
+          "desc": "Corner element (intensity, riskIntensity)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Adjusted intensity entry."
+        }
+      ],
+      "internal": false
+    },
+    "lookupDescriptorEntry": {
+      "desc": "Descriptor entry of a corner (cornerCfg.descriptors, resolving descriptorAliases).",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "descriptor": {
+          "type": "string|nil",
+          "desc": "Descriptor key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      ],
+      "internal": false
+    },
+    "lookupShapeEntry": {
+      "desc": "Shape entry of a corner (cornerCfg.shapes[shape]).",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "shape": {
+          "type": "string|nil",
+          "desc": "Shape key."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      ],
+      "internal": false
+    },
+    "getCornerCall": {
+      "desc": "Corner call phrase: descriptor + direction, otherwise intensity (risk-adjusted) + direction + afterDirection. Returns nil if there is no direction, the direction is not defined in the style, or the intensity is not found.",
+      "params": {
+        "cornerCfg": {
+          "type": "table|nil",
+          "desc": "Corner config."
+        },
+        "item": {
+          "type": "table",
+          "desc": "Corner element (direction, descriptor, intensity...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Phrase."
+        }
+      ],
+      "internal": false
+    },
+    "getCornerLengthForIntensity": {
+      "desc": "Corner length text for a given intensity based on item.arcMeters; lengthMode 'shorter'/'longer' shifts by one entry, 'skip' removes it.",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "item": {
+          "type": "table",
+          "desc": "Corner element (arcMeters, lengthMode)."
+        },
+        "intensityEntry": {
+          "type": "table|nil",
+          "desc": "Intensity entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Length text."
+        }
+      ],
+      "internal": false
+    },
+    "getCornerLengthForItem": {
+      "desc": "Corner length text, first looking up the element's intensity (without risk adjustment).",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "item": {
+          "type": "table",
+          "desc": "Corner element."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Length text."
+        }
+      ],
+      "internal": false
+    },
+    "getCornerShape": {
+      "desc": "Spoken text of a corner's shape.",
+      "params": {
+        "cornerCfg": {
+          "type": "table",
+          "desc": "Corner config."
+        },
+        "shape": {
+          "type": "string|nil",
+          "desc": "Shape key."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text."
+        }
+      ],
+      "internal": false
+    },
+    "getCaution": {
+      "desc": "Text of a caution level (cautionCfg.levels[item.level]).",
+      "params": {
+        "cautionCfg": {
+          "type": "table|nil",
+          "desc": "Caution config."
+        },
+        "item": {
+          "type": "table|nil",
+          "desc": "Caution element (level)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text."
+        }
+      ],
+      "internal": false
+    },
+    "postProcessPhrase": {
+      "desc": "Cleans up a phrase (removes leading and trailing spaces via rallyUtil.trimString).",
+      "params": {
+        "phrase": {
+          "type": "string",
+          "desc": "Raw phrase."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Cleaned phrase."
+        }
+      ],
+      "internal": false
+    },
+    "pacenoteHash": {
+      "desc": "Turns a phrase into an identifier usable as a file name (see notes).",
+      "params": {
+        "text": {
+          "type": "string|nil",
+          "desc": "Phrase."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Hash, nil if text is nil."
+        }
+      ],
+      "internal": false
+    },
+    "getRandomWeightedItem": {
+      "desc": "Randomly picks an item according to its 'weight' field (1 by default).",
+      "params": {
+        "items": {
+          "type": "table[]",
+          "desc": "Items with optional weight."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Chosen item."
+        }
+      ],
+      "internal": false
+    },
+    "distanceCallsEnabled": {
+      "desc": "True unless config.distance.callsEnabled is explicitly false.",
+      "params": {
+        "config": {
+          "type": "table|nil",
+          "desc": "Style config."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State."
+        }
+      ],
+      "internal": false
+    },
+    "compositePhraseEntries": {
+      "desc": "Walks the structured elements in the fixed order of the slots, calls the type's emitter and adds the before/after distance markers. Elements are spoken one after another with no automatic connector; links between notes ('into', 'and') come from the distance link list if distance calls are enabled.",
+      "params": {
+        "config": {
+          "type": "table|nil",
+          "desc": "Style config."
+        },
+        "structured": {
+          "type": "table",
+          "desc": "Structured note."
+        },
+        "rawDistanceBefore": {
+          "type": "number|nil",
+          "desc": "Distance before (m)."
+        },
+        "rawDistanceAfter": {
+          "type": "number|nil",
+          "desc": "Distance after (m)."
+        },
+        "opts": {
+          "type": "table|nil",
+          "desc": "escapeVars (boolean: variables instead of values), variantResolver (function(entry) -> entry|nil), distanceAfterBeforePostModifier (boolean: places the after-distance before the first modifier that follows the corner)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Entries {text, category, variant?, audioFname?}."
+        }
+      ],
+      "internal": false
+    },
+    "compositeFromPhrases": {
+      "desc": "Simplified version of compositePhraseEntries that returns only the texts.",
+      "params": {
+        "config": {
+          "type": "table|nil",
+          "desc": "Style config."
+        },
+        "structured": {
+          "type": "table",
+          "desc": "Structured note."
+        },
+        "rawDistanceBefore": {
+          "type": "number|nil",
+          "desc": "Distance before (m)."
+        },
+        "rawDistanceAfter": {
+          "type": "number|nil",
+          "desc": "Distance after (m)."
+        },
+        "escapeVars": {
+          "type": "boolean|nil",
+          "desc": "true for distance variables."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Phrases in order."
+        }
+      ],
+      "internal": false
+    },
+    "enumerateScriptEntries": {
+      "desc": "Enumerates the script player entries with category, subcategory, variant and sort keys: distance links, corner calls (by intensity and direction), descriptors, lengths, shapes, caution levels, modifiers. Richer than enumerateConcise.",
+      "params": {
+        "textCompositor": {
+          "type": "table",
+          "desc": "Not used."
+        },
+        "config": {
+          "type": "table",
+          "desc": "Style config."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Entries {phrase, hash, audioFname, recordingSlug, category, subcategory, sourceContext, variant, sortGroup, sortSubgroup, sortPhrase}."
+        }
+      ],
+      "internal": false
+    },
+    "enumerateConcise": {
+      "desc": "Enumerates all speakable phrases of the active style (deduplicated): distance links, corner calls, descriptors, lengths, shapes, cautions, modifiers. Used by the audio pipeline and the script player to know which files to look for or generate.",
+      "params": {
+        "textCompositor": {
+          "type": "table",
+          "desc": "Not used."
+        },
+        "config": {
+          "type": "table",
+          "desc": "Style config."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Unique phrases."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

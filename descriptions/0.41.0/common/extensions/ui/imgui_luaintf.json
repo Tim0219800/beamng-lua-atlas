@@ -1,0 +1,210 @@
+{
+  "path": "lua/common/extensions/ui/imgui_luaintf.lua",
+  "module": "Generated file (about 2200 lines, ~485 functions) that exposes almost the entire Dear ImGui API in Lua as very thin wrappers over Engine.imgui (the game's C++ binding): NewFrame/Render, windows, widgets (Text, Button, Slider*, Drag*, Input*, Combo, Tree*, Table*, Plot*), ImDrawList_*, styles (PushStyleColor*, PushStyleVar*), IO, fonts, and the enums as constants M.Xxx_Yyy (e.g. WindowFlags_NoTitleBar, Col_Text, Key_*). It is not an extension: it returns a function that receives the table M of imgui_api. The numeric suffixes (Button/SmallButton, TreeNode1/TreeNode2, Combo1, PushStyleColor2...) correspond to the C++ overloads of the same function.",
+  "usage": "-- Used via ui_imgui:\nlocal im = ui_imgui\nif im.Begin('Test') then\n  if im.Button('OK') then print('click') end\nend\nim.End()",
+  "notes": [
+    "File convention: each wrapper checks the parameters of type 'const char *'; if nil, it logs an error (\"Parameter 'x' of function 'F' cannot be nil, as the c type is 'const char *'\") and returns without calling ImGui.",
+    "The \"pointer\" parameters (bool_p_open, float*, int*...) are tables {[0]=value} created by BoolPtr/FloatPtr/IntPtr/ArrayChar (see imgui_custom_luaintf).",
+    "Default values are set in the wrappers (e.g. flags = 0 if nil).",
+    "Several functions in this file are rewritten by imgui_custom_luaintf.lua (Begin, InputText, GetKeyIndex...): the custom version wins since it is loaded afterwards.",
+    "The functions of this file are not listed one by one here: they follow the official Dear ImGui documentation (the name suffix indicates the overload)."
+  ],
+  "functions": {
+    "GetCurrentContext": {
+      "desc": "Returns the current ImGui context.",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "Context."
+        }
+      ]
+    },
+    "NewFrame": {
+      "desc": "Starts a new ImGui frame (normally handled by the engine).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "EndFrame": {
+      "desc": "Ends the ImGui frame (handled by the engine).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "Render": {
+      "desc": "Finalizes the ImGui rendering (handled by the engine).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "ShowDemoWindow": {
+      "desc": "Shows the ImGui demo window.",
+      "params": {
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        }
+      },
+      "returns": []
+    },
+    "ShowMetricsWindow": {
+      "desc": "Shows the ImGui metrics window.",
+      "params": {
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        }
+      },
+      "returns": []
+    },
+    "ShowDebugLogWindow": {
+      "desc": "Shows the ImGui debug log window.",
+      "params": {
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        }
+      },
+      "returns": []
+    },
+    "ShowStackToolWindow": {
+      "desc": "Shows the ImGui ID stack tool.",
+      "params": {
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        }
+      },
+      "returns": []
+    },
+    "ShowAboutWindow": {
+      "desc": "Shows the ImGui \"About\" window.",
+      "params": {
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        }
+      },
+      "returns": []
+    },
+    "ShowStyleEditor": {
+      "desc": "Shows the ImGui style editor.",
+      "params": {
+        "ImGuiStyle_ref": {
+          "type": "userdata|nil",
+          "desc": "Style to edit, optional."
+        }
+      },
+      "returns": []
+    },
+    "ShowStyleSelector": {
+      "desc": "Shows a style selector.",
+      "params": {
+        "string_label": {
+          "type": "string",
+          "desc": "Label (cannot be nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the style changed."
+        }
+      ]
+    },
+    "ShowFontSelector": {
+      "desc": "Shows a font selector.",
+      "params": {
+        "string_label": {
+          "type": "string",
+          "desc": "Label (cannot be nil)."
+        }
+      },
+      "returns": []
+    },
+    "ShowUserGuide": {
+      "desc": "Shows the ImGui user guide.",
+      "params": {},
+      "returns": []
+    },
+    "GetVersion": {
+      "desc": "Returns the Dear ImGui version.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Version."
+        }
+      ]
+    },
+    "StyleColorsDark": {
+      "desc": "Applies the dark theme.",
+      "params": {
+        "ImGuiStyle_dst": {
+          "type": "userdata|nil",
+          "desc": "Target style, optional."
+        }
+      },
+      "returns": []
+    },
+    "StyleColorsLight": {
+      "desc": "Applies the light theme.",
+      "params": {
+        "ImGuiStyle_dst": {
+          "type": "userdata|nil",
+          "desc": "Target style, optional."
+        }
+      },
+      "returns": []
+    },
+    "StyleColorsClassic": {
+      "desc": "Applies the classic theme.",
+      "params": {
+        "ImGuiStyle_dst": {
+          "type": "userdata|nil",
+          "desc": "Target style, optional."
+        }
+      },
+      "returns": []
+    },
+    "Begin": {
+      "desc": "Opens a window (flags 0 by default in this version; the custom version sets NoFocusOnAppearing).",
+      "params": {
+        "string_name": {
+          "type": "string",
+          "desc": "Title (cannot be nil)."
+        },
+        "bool_p_open": {
+          "type": "table|nil",
+          "desc": "Optional BoolPtr."
+        },
+        "ImGuiWindowFlags_flags": {
+          "type": "integer|nil",
+          "desc": "Window flags."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the window is visible."
+        }
+      ]
+    },
+    "GetKeyIndex": {
+      "desc": "Converts a key to an index (imgui.GetKeyIndex); replaced by a no-op version in imgui_custom_luaintf.",
+      "params": {
+        "ImGuiKey_key": {
+          "type": "integer",
+          "desc": "ImGui key."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Key index."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/sensors/sensorHub.lua",
+  "module": "Central sensor of the Driving Dynamics Suite: at each physics step it reads the angular velocities (roll, pitch, yaw), the attitude (roll, pitch), the X/Y/Z accelerations (via `sensors.ffiSensors`) and the driver inputs, and computes smoothed versions as well as an acceleration \"noise\" (difference between high and low envelopes, limited to 150). The other controllers in `drivingDynamics/` (supervisors, actuators, CMU) read these fields, accessible via `CMU.sensorHub` or `CMU.getSensor(\"sensorHub\")`. Call order: `defaultOrder = 52`.",
+  "notes": [
+    "Units: accelerations in m/s² (vehicle frame: X forward, Y sideways, Z vertical non-inertial with gravity included), angular velocities in rad/s, roll/pitch angles in radians, `gravity` in m/s².",
+    "Fields also written but not listed below: `throttleInput`, `brakeInput` (electrics throttle and brake); in debug mode only: `worldVelocity`, `directionVector`, `directionVectorUp`, `directionVectorLeft`.",
+    "Bug: `yawAcceleration` = (yawAV - lastYawAV) / dt, but `lastYawAV` is never updated after init (stays 0), so the value is yawAV / dt, not a true acceleration.",
+    "`vX` and `vY` (longitudinal and lateral speed) are only computed in the debug variant (`updateDebug`), otherwise they stay at 0.",
+    "`shutdown` sets `isActive` to false and `update`/`updateGFX` to nil (the manager must call cacheAllControllerFunctions again to remove them).",
+    "No jbeam key is read."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "52."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "true after init, false after shutdown."
+    },
+    "steeringInput": {
+      "type": "number",
+      "desc": "Value of `electrics.values.steering_input`."
+    },
+    "roll": {
+      "type": "number",
+      "desc": "Roll angle in rad."
+    },
+    "pitch": {
+      "type": "number",
+      "desc": "Pitch angle in rad."
+    },
+    "rollAV": {
+      "type": "number",
+      "desc": "Roll angular velocity in rad/s."
+    },
+    "pitchAV": {
+      "type": "number",
+      "desc": "Pitch angular velocity in rad/s."
+    },
+    "yawAV": {
+      "type": "number",
+      "desc": "Yaw angular velocity in rad/s."
+    },
+    "rollAVSmooth": {
+      "type": "number",
+      "desc": "Smoothed rollAV."
+    },
+    "pitchAVSmooth": {
+      "type": "number",
+      "desc": "Smoothed pitchAV."
+    },
+    "yawAVSmooth": {
+      "type": "number",
+      "desc": "Smoothed yawAV."
+    },
+    "vX": {
+      "type": "number",
+      "desc": "Longitudinal speed in m/s (computed only in debug mode)."
+    },
+    "vY": {
+      "type": "number",
+      "desc": "Lateral speed in m/s (computed only in debug mode)."
+    },
+    "yawAcceleration": {
+      "type": "number",
+      "desc": "See the note: in practice equals yawAV / dt."
+    },
+    "gravity": {
+      "type": "number",
+      "desc": "World gravity (`obj:getGravity()`), updated every GFX frame."
+    },
+    "accelerationX": {
+      "type": "number",
+      "desc": "Raw longitudinal acceleration (m/s²)."
+    },
+    "accelerationY": {
+      "type": "number",
+      "desc": "Raw lateral acceleration (m/s²)."
+    },
+    "accelerationZ": {
+      "type": "number",
+      "desc": "Raw non-inertial vertical acceleration (m/s²)."
+    },
+    "accelerationXSmooth": {
+      "type": "number",
+      "desc": "Smoothed accelerationX."
+    },
+    "accelerationYSmooth": {
+      "type": "number",
+      "desc": "Smoothed accelerationY."
+    },
+    "accelerationZSmooth": {
+      "type": "number",
+      "desc": "Smoothed accelerationZ."
+    },
+    "accNoiseX": {
+      "type": "number",
+      "desc": "X acceleration noise level (0 to 150)."
+    },
+    "accNoiseY": {
+      "type": "number",
+      "desc": "Y acceleration noise level (0 to 150)."
+    },
+    "accNoiseZ": {
+      "type": "number",
+      "desc": "Z acceleration noise level (after removing gravity, 0 to 150)."
+    }
+  },
+  "functions": {
+    "update": {
+      "desc": "Physics step: reads and smooths angular velocities, attitude, accelerations and noise. Replaced by updateDebug in debug mode.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Physics step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: updates the gravity. In debug mode, also sends the debug packet to the CMU.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets all smoothers.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Reads the gravity, marks the sensor as active.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Empty.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "registerCMU": {
+      "desc": "Called by the CMU during its initSecondStage to give it a reference to itself (used for debugging).",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Switches between the normal and debug variants of update/updateGFX.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "true to fill and send the debug packet."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Stops the sensor: isActive = false and update functions removed.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

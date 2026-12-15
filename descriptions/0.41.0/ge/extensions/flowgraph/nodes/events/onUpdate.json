@@ -1,0 +1,60 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/events/onUpdate.lua",
+  "module": "Flowgraph node \"on Update\" (category logic, event). Emits flow every frame. Output pins: enterState (pulse on entering the project state), flow (every frame), exitState (pulse on leaving the state), dtReal, dtSim, dtRaw (delta times, hidden). Also updates mgr.dtReal/dtSim/dtRaw.",
+  "notes": [
+    "On state events (start and end) the three delta times are reset to 0."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Empty.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "onUpdate": {
+          "desc": "Hook called every frame: sets flow to true, copies the delta times to mgr and the pins, triggers the node.",
+          "params": {
+            "dtReal": {
+              "type": "number",
+              "desc": "Real delta time (s)"
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated delta time (s)"
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "Raw delta time (s)"
+            }
+          },
+          "internal": true
+        },
+        "onStateStartedTrigger": {
+          "desc": "Called when the project enters the state: enterState true, delta times at 0.",
+          "internal": true
+        },
+        "onStateStoppedTrigger": {
+          "desc": "Called when the project leaves the state: exitState true, delta times at 0.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Empty.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph arguments"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

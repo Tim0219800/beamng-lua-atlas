@@ -1,0 +1,140 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/sensors/vehicleData.lua",
+  "module": "\"Vehicle data\" sensor of the drivingDynamics system (type \"auxiliary\", defaultOrder 54). It identifies the four corner wheels (front/rear, left/right) by their position, computes the vehicle geometry once (wheelbase, center-of-gravity-to-axle distances, track width, mass, characteristic speed, yaw inertia) then, at each step, the actual steering angles of the wheels and the wheel speed ratios due to the turning radius. The other drivingDynamics modules (yawControl, STMEstimate, virtualSensors, components) read these values via cmu.vehicleData.",
+  "notes": [
+    "jbeam keys read in initSecondStage: skewStiffnessFront, skewStiffnessRear (cornering stiffnesses, default 0), cornerWheels (list of wheel names, default {\"FR\",\"FL\",\"RR\",\"RL\"}). If v.config.partConfigFilename exists, the file <vehiclePath>drivingDynamics/<configName>.stat.json is read and its vehicleData section (skewStiffnessFront, skewStiffnessRear, cornerWheelData) takes precedence.",
+    "If exactly 4 corner wheels are not found, an error is logged and isActive stays false (the statistics are not computed).",
+    "Wheel angles in rad: the front angles are multiplied by the sign of sensorHub.steeringInput (positive = steering left according to the ESC convention); the rear angles are not signed. turningCircleSpeedRatios[wheelName] = expected speed ratio due to cornering (1 for inner wheels, outer/inner for outer wheels); below 3 m/s the turning radius comes from the wheel geometry (obj:wheelTurnRadius), above 5 m/s from the lateral acceleration, with a linear transition between the two.",
+    "vehicleStats contains wheelBase, invWheelBase, distanceCOGFrontAxle, distanceCOGRearAxle, trackWidth, trackWidthRefLeft/Right, mass, characteristicSpeed, invSquaredCharacteristicSpeed, skewStiffnessFront/Rear, inertiaZ, as well as cogWithoutWheels, cogWithWheels and refNodePos filled at init (not listed in the initial table). Distances in m, mass in kg, characteristicSpeed in m/s.",
+    "Bug/inconsistency: setDebugMode assigns M.update = isDebugEnabled and update or updateDebug (inverted from the expected meaning); harmless because update and updateDebug do the same thing.",
+    "updateGFX is empty in normal mode; in debug it sends a packet with angles and turning radii via CMU.sendDebugPacket."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Default execution order (54)."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "True when the four corner wheels were found and the geometry computed."
+    },
+    "frontLeftWheelAngle": {
+      "type": "number",
+      "desc": "Front-left wheel angle (rad), signed by the steering direction."
+    },
+    "frontRightWheelAngle": {
+      "type": "number",
+      "desc": "Front-right wheel angle (rad), signed by the steering direction."
+    },
+    "frontWheelAngle": {
+      "type": "number",
+      "desc": "Average of the two front angles (rad)."
+    },
+    "rearLeftWheelAngle": {
+      "type": "number",
+      "desc": "Rear-left wheel angle (rad), unsigned."
+    },
+    "rearRightWheelAngle": {
+      "type": "number",
+      "desc": "Rear-right wheel angle (rad), unsigned."
+    },
+    "rearWheelAngle": {
+      "type": "number",
+      "desc": "Average of the two rear angles (rad)."
+    },
+    "turningCircleSpeedRatios": {
+      "type": "table<string, number>",
+      "desc": "Expected speed ratio per corner wheel name, due to cornering (1 = no correction)."
+    },
+    "vehicleStats": {
+      "type": "table",
+      "desc": "Computed geometry and dynamic parameters (see notes)."
+    },
+    "wheelAccess": {
+      "type": "table",
+      "desc": "Access to the corner wheel data: frontRight, frontLeft, rearRight, rearLeft (entries of wheels.wheels, nil until found)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Reads the configuration, identifies the corner wheels, computes the geometry, the characteristic speed and the yaw inertia, then sets isActive to true.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data (see notes)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the lateral acceleration smoother used for the turning radius.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "update": {
+      "desc": "Physics step: updates wheel angles, turning radii and turningCircleSpeedRatios.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Empty in normal mode; replaced by a version that sends a debug packet in debug mode.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Graphics time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Enables/disables debug logs and packets.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "True to enable."
+        }
+      },
+      "returns": []
+    },
+    "registerCMU": {
+      "desc": "Stores the reference to the CMU (sensorHub, virtualSensors, sendDebugPacket).",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU controller."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Disables the sensor (isActive=false, updateGFX and update set to nil).",
+      "params": {},
+      "returns": []
+    }
+  }
+}

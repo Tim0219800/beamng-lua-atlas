@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/loop/getCurrentRacePath.lua",
+  "module": "Flowgraph node \"Rally Get Current Race Path\" (category once_instant, tag rally). Reads rm:getCurrentRacePath() from the rally loop manager and places it in the racePath pin (string): path of the race file of the current mission in the schedule, or empty string if unavailable.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Writes the current race path (or '') to racePath.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

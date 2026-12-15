@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/resetPrefab.lua",
+  "module": "Flowgraph node \"Reset Prefab\" (once_instant, author BeamNG). Restores the transforms of the objects/vehicles of a prefab via self.mgr.modules.prefab:restoreVehiclePositions(id). Input: id (number).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls the prefab module's restoreVehiclePositions(id).",
+          "internal": false
+        }
+      }
+    }
+  }
+}

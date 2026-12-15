@@ -1,0 +1,11 @@
+{
+  "path": "lua/ge/extensions/editor/roadArchitect/osmImport.lua",
+  "module": "Small Road Architect alias module: it loads editor/roadArchitect/networkImport and re-exports its importOsmFromFile function under the name importFromFile. It serves as the entry point to import an OpenStreetMap (.osm) file into the Road Architect editor.",
+  "usage": "editor_roadArchitect_osmImport.importFromFile('C:/data/ville.osm', {placeMode = 3})",
+  "fields": {
+    "importFromFile": {
+      "type": "function",
+      "desc": "Alias of networkImport.importOsmFromFile(filePath, options): imports an .osm file and returns a summary { success, importedRoadCount, skippedRoadCount, warnings, ... }."
+    }
+  }
+}

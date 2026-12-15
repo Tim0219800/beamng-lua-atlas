@@ -1,0 +1,26 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/setLicensePlate.lua",
+  "module": "Node \"Set License Plate\" (`once` behavior). Changes a vehicle's plate text with `core_vehicles.setPlateText(text, vehId)`. Input pins: `flow`, `reset` (pulses), `vehId` (default: player), `text` (string). Output: `flow` (pulse). Runs only once until a `reset`.",
+  "notes": [
+    "An empty text (`''`) changes nothing, but the output flow is still emitted."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Resets `ready = true`.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Constructor; `ready = true` (parameters `mgr, ...` ignored).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Handles `reset`, then, if `ready` and `flow`, applies the text and emits the output flow only once.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

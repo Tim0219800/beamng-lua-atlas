@@ -1,0 +1,82 @@
+{
+  "path": "lua/common/libs/copas/copas/lock.lua",
+  "module": "Submodule of the third-party Copas library: lock (mutex) between Copas coroutines. A coroutine that requests an already-held lock yields until it is released or the timeout expires. By default the lock is re-entrant and the timeout is 10 s. The module returns the table lock.",
+  "usage": "local lock = require(\"libs/copas/copas/lock\").new(5)\nlocal ok, err = lock:get()\n-- critical section\nlock:release()",
+  "notes": [
+    "get returns the wait time on success, or nil, error, wait time with the error among \"timeout\", \"destroyed\", \"lock is not re-entrant\".",
+    "release returns nil + \"cannot release a lock not owned\" if the current coroutine is not the owner."
+  ],
+  "fields": {
+    "__index": {
+      "type": "table",
+      "desc": "Metatable of the lock objects (lock itself)."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Creates a lock.",
+      "params": {
+        "seconds": {
+          "type": "number|nil",
+          "desc": "Default acquisition timeout in seconds (default 10)"
+        },
+        "not_reentrant": {
+          "type": "boolean|nil",
+          "desc": "If true, a coroutine cannot re-acquire a lock it already holds"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The lock"
+        }
+      ]
+    },
+    "get": {
+      "desc": "Acquires the lock; yields while another coroutine holds it. With timeout = 0, returns immediately without yielding.",
+      "params": {
+        "self": {
+          "type": "table",
+          "desc": "The lock (call lock:get)"
+        },
+        "timeout": {
+          "type": "number|nil",
+          "desc": "Timeout in seconds, takes precedence over the one from new"
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Wait time on success, otherwise nil"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error: timeout, destroyed or lock is not re-entrant"
+        },
+        {
+          "type": "number|nil",
+          "desc": "Wait time on failure"
+        }
+      ]
+    },
+    "release": {
+      "desc": "Releases the lock held by the current coroutine.",
+      "params": {
+        "self": {
+          "type": "table",
+          "desc": "The lock (call lock:release)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if released"
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "path": "lua/ge/extensions/core/vehicle/vehicleTriggerHighlight.lua",
+  "module": "GE extension `core_vehicle_vehicleTriggerHighlight`: highlights vehicle triggers (interaction zones defined in the jbeam) in the 3D world. Every frame, onUpdate draws with debugDrawer a sphere (with a camera-facing circle) or a pulsing box (oscillating alpha) and, if requested, a label 'id - name [section]'. Useful for trigger debug/editing tools.",
+  "usage": "core_vehicle_vehicleTriggerHighlight.setHighlightedTriggerByName(vehId, 'hood_trigger', {showTriggerIdAsLabel = true})\n-- ...\ncore_vehicle_vehicleTriggerHighlight.clearHighlightedTrigger()",
+  "notes": [
+    "Identifiers are stored as strings; `triggerId` is the trigger's cid (key of vdata.triggers and argument of veh:getTrigger).",
+    "Per-trigger options: showTriggerIdAsLabel (true by default; false hides the label).",
+    "The trigger is determined to be a sphere if trg.type == 'sphere' (or type absent and size a number) and a box if trg.type == 'box' (or type absent and size a table); sphere radius = size, otherwise radius, otherwise half the diagonal of size, otherwise 0.1.",
+    "drawOneHighlightedTrigger modifies the shared color SPHERE_COLOR (alpha field) on each draw: triggers drawn in the same frame share the same color.",
+    "Labels use debugDrawer:drawTextAdvanced; boxes are drawn as filled triangles + edges."
+  ],
+  "fields": {},
+  "functions": {
+    "hasHighlightedTriggers": {
+      "desc": "Indicates whether at least one trigger is highlighted.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if there is one"
+        }
+      ]
+    },
+    "isHighlightedTrigger": {
+      "desc": "Indicates whether a given trigger is highlighted.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "triggerId": {
+          "type": "integer|string",
+          "desc": "trigger cid"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if highlighted"
+        }
+      ]
+    },
+    "setHighlightedTrigger": {
+      "desc": "Adds a trigger to the highlight (does not clear the others).",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "triggerId": {
+          "type": "integer|string",
+          "desc": "trigger cid"
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "{showTriggerIdAsLabel = boolean}"
+        }
+      },
+      "returns": []
+    },
+    "setHighlightedTriggerByName": {
+      "desc": "Like setHighlightedTrigger but finds the trigger by its name, its jbeam id or its cid in the vehicle's vdata.triggers.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "triggerName": {
+          "type": "string|number",
+          "desc": "trigger name, id or cid"
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "{showTriggerIdAsLabel = boolean}"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the trigger is not found"
+        }
+      ]
+    },
+    "unhighlightTrigger": {
+      "desc": "Removes a trigger from the highlight.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "vehicle"
+        },
+        "triggerId": {
+          "type": "integer|string",
+          "desc": "trigger cid"
+        }
+      },
+      "returns": []
+    },
+    "clearHighlightedTrigger": {
+      "desc": "Removes all highlights from all vehicles.",
+      "params": {},
+      "returns": []
+    },
+    "getSerializedHighlightedTriggerData": {
+      "desc": "Exports the highlights as a serializable list.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "list of {vehId, triggerId, options}"
+        }
+      ]
+    },
+    "setSerializedHighlightedTriggerData": {
+      "desc": "Replaces all highlights with those of the given list (getSerialized... format). Also accepts the legacy format of a single {vehId, triggerId} tuple.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "list of {vehId, triggerId, options}"
+        }
+      },
+      "returns": []
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: draws each highlighted trigger (sphere or pulsing box, label).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "elapsed time (s), used to pulse the alpha"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "path": "lua/ge/extensions/scenario/raceMarkers/crawlMarker.lua",
+  "module": "Checkpoint marker for crawl courses: a floating arrow that looks at the camera, two orange flags planted on either side of the passage (placed on the terrain), and a tall column visible from afar. It has its own modes (inactive, current, recovery, bonus, skipped, final, finished). The arrow rises to a height from which it stays visible to the camera (static raycasts). Compatible with split screen (setRenderViewPlayer). The module returns a constructor: require('scenario/raceMarkers/crawlMarker')(id) gives an object of class C.",
+  "notes": [
+    "Colors per mode: default white, inactive gray (0.5), current orange (1, 0.5, 0), recovery yellow (1, 0.85, 0), bonus purple (0.8, 0.2, 1), skipped red (1, 0.07, 0), final blue (0.1, 0.3, 1), finished green (0.4, 1, 0.2), hidden black. The 'finished' mode hides the base.",
+    "The active modes (current, recovery, bonus, final) have a column visible from 40 m instead of 200 m, and the arrow looks for a clear spot up to 100 m high.",
+    "setToCheckpoint(wp) reads wp.pos (the point is snapped back to the ground: core_terrain.getTerrainHeight or be:getSurfaceHeightBelow), wp.radius, wp.fadeNear (5 by default), wp.fadeFar (25), wp.delay (seconds before the arrow rises), wp.dir (passage direction) or wp.nextPos (the direction is then inferred from the next checkpoint).",
+    "The flags are offset by 2.5 m on each side of the passage direction and aligned to the terrain normal.",
+    "drawOnMinimap(td) draws a colored circle with ui_apps_minimap_utils.simpleCircle (if the mode is not 'hidden'); it is called by scenario_race_marker.drawOnMinimap.",
+    "The first parameter of update is dt (real duration), the second dtSim (simulated duration, used for the delay and the height and scale springs).",
+    "The extracted page shows update(dtSim); the actual signature is update(dt, dtSim)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Crawl marker with arrow, flags and column.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes the state, the smoothers and the colors.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          },
+          "internal": true
+        },
+        "placeFlags": {
+          "desc": "Places the two flags on either side of the position according to pathDirection, on the ground.",
+          "params": {}
+        },
+        "update": {
+          "desc": "Per-frame call: color, alpha depending on distance, arrow orientation and height, scale, column.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Real duration (s)."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulated duration (s)."
+            }
+          },
+          "internal": true
+        },
+        "setToCheckpoint": {
+          "desc": "Places the marker on a checkpoint and resets the height caches.",
+          "params": {
+            "wp": {
+              "type": "table",
+              "desc": "{pos, radius?, fadeNear?, fadeFar?, delay?, dir?, nextPos?}."
+            }
+          }
+        },
+        "drawOnMinimap": {
+          "desc": "Draws a circle on the minimap at the marker's position, with the mode's color.",
+          "params": {
+            "td": {
+              "type": "any",
+              "desc": "Drawing context (unused)."
+            }
+          }
+        },
+        "setMode": {
+          "desc": "Changes mode: shows (except 'hidden'), remembers the old mode and restarts the fade; does nothing more if the mode is unchanged.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "default, inactive, current, recovery, bonus, skipped, final, finished or hidden."
+            }
+          }
+        },
+        "setVisibility": {
+          "desc": "Shows or hides arrow, flags and column.",
+          "params": {
+            "v": {
+              "type": "boolean",
+              "desc": "Visibility."
+            }
+          }
+        },
+        "hide": {
+          "desc": "Calls setVisibility(false).",
+          "params": {}
+        },
+        "show": {
+          "desc": "Calls setVisibility(true).",
+          "params": {}
+        },
+        "applyRenderViewMask": {
+          "desc": "Hides the marker's objects in the split-screen views of players other than renderViewPlayer.",
+          "params": {}
+        },
+        "setRenderViewPlayer": {
+          "desc": "Reserves this marker for one player's view (nil for all) and applies the mask.",
+          "params": {
+            "player": {
+              "type": "integer|nil",
+              "desc": "Player index."
+            }
+          }
+        },
+        "createObject": {
+          "desc": "Creates a hidden TSStatic registered under objectName.",
+          "params": {
+            "shapeName": {
+              "type": "string",
+              "desc": "Model path."
+            },
+            "objectName": {
+              "type": "string",
+              "desc": "Registration name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The created object."
+            }
+          ]
+        },
+        "createMarkers": {
+          "desc": "Removes the old objects then creates the arrow, two flags and column.",
+          "params": {}
+        },
+        "clearMarkers": {
+          "desc": "Removes the created objects (clearing their view mask).",
+          "params": {}
+        }
+      }
+    }
+  }
+}

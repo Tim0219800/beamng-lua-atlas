@@ -1,0 +1,41 @@
+{
+  "path": "lua/ge/extensions/editor/documentationHelper.lua",
+  "module": "Small editor extension that adds to the global `editor` table two functions to open BeamNG's online documentation in the browser. The other editor tools use it for their help buttons.",
+  "usage": "editor.openHelp(\"terrain_editor\")  -- opens https://documentation.beamng.com/world_editor/terrain_editor.html",
+  "notes": [
+    "The functions are only installed in `editor` at the onEditorInitialized hook; before that editor.openHelp is nil.",
+    "Without an argument, the \"index\" page is opened."
+  ],
+  "functions": {
+    "onEditorInitialized": {
+      "desc": "Hook called by the editor when it is initialized. Installs editor.openHelp and editor.openCodingHelp.",
+      "params": {},
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the global `editor` table by onEditorInitialized.",
+      "functions": {
+        "openHelp": {
+          "desc": "Opens https://documentation.beamng.com/world_editor/<page>.html in the browser.",
+          "params": {
+            "contextPageName": {
+              "type": "string|nil",
+              "desc": "Page name without extension; \"index\" if nil."
+            }
+          }
+        },
+        "openCodingHelp": {
+          "desc": "Opens the editor API reference in the browser: https://documentation.beamng.com/world_editor/api_reference/<page>.html.",
+          "params": {
+            "contextPageName": {
+              "type": "string|nil",
+              "desc": "Page name without extension; \"index\" if nil."
+            }
+          }
+        }
+      }
+    }
+  }
+}

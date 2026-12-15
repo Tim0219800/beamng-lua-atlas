@@ -1,0 +1,157 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/supervisors/yawProviders/STMEstimate.lua",
+  "module": "Expected yaw provider (type \"auxiliary\", defaultOrder 80, providerOrder 20) for the yawControl supervisor. It estimates the yaw rate the driver is requesting using the bicycle model with cornering stiffness (front wheel angle, wheelbase, characteristic speed), limited by a maximum lateral acceleration. Registers via yawControl.registerYawProvider; if yawControl is absent, it disables itself.",
+  "notes": [
+    "jbeam key: maxLateralAcceleration (default 12 m/s²).",
+    "Formula: min( |frontWheelAngle| / wheelbase * v / (1 + v² / vc²), maxLateralAcceleration / v ) with v = virtual speed if virtualSpeed is fully trusted (>= 1) otherwise wheel speed. The result is always positive (the sign is handled by yawControl).",
+    "Inconsistency: yawControl calls yawProvider.calculateExpectedYaw(speed, dt), but the function is declared calculateExpectedYaw(dt): the dt parameter actually receives the speed. Harmless since it is not used.",
+    "Modifiable parameters: isEnabled, maxLateralAcceleration. isEnabled is not checked in calculateExpectedYaw (the provider always answers)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Default execution order (80)."
+    },
+    "providerOrder": {
+      "type": "number",
+      "desc": "Priority among the yaw providers (20)."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "True after init, false if yawControl is absent."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Sets isActive to true.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Registers with yawControl and reads maxLateralAcceleration.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Empty (debug version: sends isEnabled).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Graphics time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "calculateExpectedYaw": {
+      "desc": "Returns the expected yaw rate (rad/s, positive) from the front wheel angle and the speed; called by yawControl at every fixed step.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Declared as dt but receives the speed (see notes); unused."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Expected yaw in rad/s."
+        }
+      ],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Enables/disables debug packets.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "True to enable."
+        }
+      },
+      "returns": []
+    },
+    "registerCMU": {
+      "desc": "Stores the reference to the CMU.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU controller."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Disables the provider.",
+      "params": {},
+      "returns": []
+    },
+    "setParameters": {
+      "desc": "Applies isEnabled and maxLateralAcceleration.",
+      "params": {
+        "parameters": {
+          "type": "table<string, any>",
+          "desc": "Parameters to apply."
+        }
+      },
+      "returns": []
+    },
+    "setConfig": {
+      "desc": "Replaces the configuration.",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "Table {isEnabled, maxLateralAcceleration}."
+        }
+      },
+      "returns": []
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the configuration.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy."
+        }
+      ]
+    },
+    "sendConfigData": {
+      "desc": "Sends the configuration to the CMU.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

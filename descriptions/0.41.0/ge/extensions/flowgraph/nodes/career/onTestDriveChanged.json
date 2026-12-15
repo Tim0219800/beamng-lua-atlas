@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/onTestDriveChanged.lua",
+  "module": "Flowgraph node \"On Testdrive Changed\" (category repeat_instant, ui color/icon). Detects the start (onTestDriveStarted hook) and the end after the fade (onTestDriveEndedAfterFade) of a vehicle test drive in career. Impulse outputs: started and ended.",
+  "notes": [
+    "The node's description is \"TBD\" and that of the ended pin is copied from started (\"when the vehicle is spawned\").",
+    "work() sets back to false only started; ended stays true after an event."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: started to false, applies then clears the flags.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onTestDriveStarted": {
+          "desc": "Hook: raises started.",
+          "params": {
+            "data": {
+              "type": "any",
+              "desc": "unused"
+            }
+          },
+          "internal": true
+        },
+        "onTestDriveEndedAfterFade": {
+          "desc": "Hook: raises ended.",
+          "params": {
+            "data": {
+              "type": "any",
+              "desc": "unused"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "path": "lua/ge/extensions/ui/router/runtimeRouteRegistry.test.lua",
+  "module": "Unit tests of the runtime route registry (parsing of raw Vue routes, transactional validation, source precedence, added/removed/changed diffs, instance isolation). Run with: extensions.testFramework_TestManager:runTestFiles(\"runtimeRouteRegistry\"). Useful as examples of the route format accepted by registerModRoutes.",
+  "notes": [
+    "The testXxx(ctx) functions are run by testFramework_TestManager; the game does not call them in normal use."
+  ],
+  "functions": {
+    "testParsesSingleNamedRouteWithVueDefaults": {
+      "desc": "A named route gets the Vue defaults (runtime, ui.uiTypes = vue, filter only).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testUnnamedGroupEmitsChildrenButNotItself": {
+      "desc": "A node without a name produces no route but its children do.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testParsesDeeplyNestedChildren": {
+      "desc": "Children nested over several levels are all parsed.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testArrayRouteNamesShareDefinition": {
+      "desc": "An array `name` creates several routes sharing the same definition.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testMapsUiFieldsFromMeta": {
+      "desc": "The meta fields (uiTypes, infoBar, topBar, uiApps, triggerPause, uiNav...) are carried over into `ui`.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testAppliesAllowlistedLuaRouteOverrides": {
+      "desc": "meta.luaRoute applies only the allowed keys.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRejectsInvalidLifecycleHook": {
+      "desc": "A lifecycle hook that is not \"module.func\" is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRejectsFunctionLifecycleHook": {
+      "desc": "A hook given as a function (not a string) is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRejectsBackTargetAndFallbackTargetTogether": {
+      "desc": "Simultaneous backTarget and fallbackTarget are rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRejectsDuplicateRouteNameWithinSource": {
+      "desc": "A duplicate route name within a source is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRejectsInvalidNameShape": {
+      "desc": "A `name` of invalid type (neither string nor array of strings) is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testFailedReRegistrationKeepsPreviousSnapshot": {
+      "desc": "An invalid re-registration leaves the previous snapshot intact (transactional).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testNewestSourceWinsWithoutComposition": {
+      "desc": "The most recent source wins for the same name, with no merging.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testReRegistrationRetainsOriginalPrecedence": {
+      "desc": "Re-registering a source keeps its priority rank.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testUnregisterThenRegisterCreatesNewPrecedence": {
+      "desc": "Unregistering then re-registering a source gives it the most recent rank.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testUnregisterRestoresPreviousWinner": {
+      "desc": "Unregistering the winning source restores the definition of the previous source.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testSourceOrderTracksFirstRegistration": {
+      "desc": "getSourceOrder follows the order of first registration.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testReRegistrationRemovesStaleNames": {
+      "desc": "Re-registering a source removes the names that are no longer in the new list.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testRegisterReportsAddedAndChangedDiffs": {
+      "desc": "register returns the correct added and changed lists.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testUnregisterReportsRemovedDiff": {
+      "desc": "unregister returns the correct removed list.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testUnregisterMissingSourceIsNoop": {
+      "desc": "Unregistering an unknown source succeeds with no effect (existed = false).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testEffectiveRoutesAreDeepCopied": {
+      "desc": "getEffectiveRoutes returns deep copies: modifying them does not affect the registry.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testSeparateRegistriesDoNotShareState": {
+      "desc": "Two registry instances are independent.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    },
+    "testInvalidSourceIdRejected": {
+      "desc": "An empty or non-string sourceId is rejected.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test framework context (setDescription, assert, assertEqual)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

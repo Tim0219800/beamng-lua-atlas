@@ -144,6 +144,7 @@ EN_PAGE = [
     ("| | Ajouts | Retraits | Modifiés |", "| | Added | Removed | Changed |"),
     (" déplacés |", " moved |"), ("| Fonctions et champs |", "| Functions and fields |"), (" signatures |", " signatures |"),
     ("| Classes C++ |", "| C++ classes |"), ("| Modules C++ |", "| C++ modules |"),
+    ("Côté C++ non comparé : le relevé en jeu n'a pas encore été refait pour la ", "C++ side not compared: the in-game scan has not been redone yet for "),
     ("## Ruptures", "## Breaking changes"), ("### Modules retirés", "### Removed modules"),
     (" éléments\n", " items\n"), ("### Fonctions retirées ou modifiées", "### Removed or changed functions"),
     ("| Module | Changement | Élément |", "| Module | Change | Item |"), (" | retiré | ", " | removed | "), (" | paramètres | ", " | parameters | "),
@@ -185,6 +186,8 @@ def _render(d, va, vb):
         L.append(f"| Classes C++ | {len(c['classes']['added'])} | {len(c['classes']['removed'])} | {len(c['classes']['changed'])} |")
         L.append(f"| Modules C++ | {len(c['modules']['added'])} | {len(c['modules']['removed'])} | {len(c['modules']['changed'])} |")
     L.append("")
+    if d.get("cppStale"):
+        L += [f"> ⚠ Côté C++ non comparé : le relevé en jeu n'a pas encore été refait pour la {vb}.", ""]
 
     # ruptures d'abord
     L += ["## Ruptures", ""]
@@ -267,9 +270,14 @@ def main():
     d = {"from": va, "to": vb, "buildFrom": sa["meta"].get("build"), "buildTo": sb["meta"].get("build")}
     d.update(compare_static(sa, sb))
     cpp = {}
-    for vm in ("ge", "vehicle"):
-        c = compare_cpp(load(os.path.join(BASE, "donnees", va, f"runtime_{vm}.json")),
-                        load(os.path.join(BASE, "donnees", vb, f"runtime_{vm}.json")))
+    rts = {(v, vm): load(os.path.join(BASE, "donnees", v, f"runtime_{vm}.json")) for v in (va, vb) for vm in ("ge", "vehicle")}
+    # relevé repris d'une version précédente (le relevé véhicule ne porte pas toujours de version) : pas de diff C++
+    old = [rts[vb, vm]["version"] for vm in ("ge", "vehicle") if rts[vb, vm] and not str(rts[vb, vm].get("version") or vb).startswith(vb)]
+    if old:
+        d["cppStale"] = str(old[0])
+        print(f"relevé C++ fait en {old[0]}, pas en {vb} : diff C++ ignoré")
+    for vm in ("ge", "vehicle") if not old else ():
+        c = compare_cpp(rts[va, vm], rts[vb, vm])
         if c:
             cpp[vm] = c
     if cpp:  # fusion des deux VM pour la page (les noms ne se recouvrent pas en pratique)

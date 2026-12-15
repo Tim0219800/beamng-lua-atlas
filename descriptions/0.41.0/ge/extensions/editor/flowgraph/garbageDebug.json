@@ -1,0 +1,105 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/garbageDebug.lua",
+  "module": "\"Garbage Debug\" window (fg_garbage) of the Flowgraph editor: analyzes memory allocation (garbage) per graph and per node of a project after execution, from mgr.garbageData. It computes total, average per active frame, maximum, quantiles (25/50/75/90 %), number of active frames, sorts according to the flowgraph.debug.garbageSort preference and plots curves. Displays \"Info only shows after running.\" as long as there is no data.",
+  "notes": [
+    "Quantile statistics are only computed if there are more than 10 history entries.",
+    "The unit is \"Bytes\" except for activeCount (\"Frames\").",
+    "\"Debug Garbage\" checkbox: preference flowgraph.debug.debugGarbage."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Garbage Debug window class (windowName = 'fg_garbage').",
+      "functions": {
+        "attach": {
+          "desc": "Associates the flowgraph manager.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Manager."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Registers the window and prepares a color palette by magnitude (20 levels).",
+          "params": {},
+          "internal": true
+        },
+        "computeStats": {
+          "desc": "Completes and computes the statistics of an entry (histories, average, quantiles, min/max, activity percentage).",
+          "params": {
+            "entry": {
+              "type": "table",
+              "desc": "garbageData entry (graph, node or sum) with history, totalHistory, total."
+            }
+          },
+          "internal": false
+        },
+        "setSortingValue": {
+          "desc": "Sets entry.value (according to the current sort key) and its magnitude as a power of 2.",
+          "params": {
+            "entry": {
+              "type": "table",
+              "desc": "Entry."
+            }
+          },
+          "internal": false
+        },
+        "computeAllStats": {
+          "desc": "Computes once the stats of all graphs/nodes and their sum, then sorts them by descending value.",
+          "params": {},
+          "internal": false
+        },
+        "drawStats": {
+          "desc": "Draws the statistics block and curves of an entry; skips entries with no value or inactive.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "entry": {
+              "type": "table|nil",
+              "desc": "Entry."
+            }
+          },
+          "internal": false
+        },
+        "handleMeta": {
+          "desc": "Displays a \"View Node\" or \"View Graph\" button that selects and centers the element.",
+          "params": {
+            "e": {
+              "type": "table",
+              "desc": "Entry with e.meta."
+            }
+          },
+          "internal": false
+        },
+        "draw": {
+          "desc": "Draws the window: Debug Garbage checkbox, sort, whole project, graphs then nodes.",
+          "params": {},
+          "internal": false
+        },
+        "_onSerialize": {
+          "desc": "Serialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Deserialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

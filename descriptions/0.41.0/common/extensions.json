@@ -1,0 +1,467 @@
+{
+  "path": "lua/common/extensions.lua",
+  "module": "Extension manager (global `extensions`, present in the GE VM and in the vehicle VM). It loads/unloads Lua modules as extensions, resolves their dependencies (field M.dependencies), exposes them as globals and under extensions.<name>, and broadcasts hooks (extensions.hook('onXxx', ...)) to all modules that define that function. It also handles serialization/deserialization during a Lua VM reload (Ctrl+L). A modder uses it to load their extension, trigger hooks or access an extension by name.",
+  "usage": "extensions.load('myMod_main')        -- loads lua/ge/extensions/myMod/main.lua (name with _ = path with /)\nextensions.myMod_main.doSomething() -- access (loads automatically if absent)\nextensions.hook('onMyEvent', 42)    -- calls onMyEvent(42) in all modules that define it\nextensions.unload('myMod_main')",
+  "notes": [
+    "Naming: the extension name is the path with '/' replaced by '_' and '_' doubled to '__' (luaPathToExtName); extNameToLuaPath does the reverse. Example: 'ui_missionInfo' <-> 'ui/missionInfo'.",
+    "Accessing extensions.<name> for a module that is not loaded loads it automatically (via the metatable's __index), the lookup being case-insensitive for modules already resolved.",
+    "A module must return its table M, otherwise it is rejected (error message). Lifecycle: onPreLoad before dependencies are loaded; onExtensionLoaded(deserializedData) after loading (returning false unloads the module); onInit(data) next, only in the GE VM (vmType == 'game'); onExtensionUnloaded on unload.",
+    "Deprecated functions detected on a module: onLoad and init (replace with onExtensionLoaded), onRaceWaypoint (-> onRaceWaypointReached), onScenarioRaceCountingDone (-> onCountdownEnded), activated (-> onPlayersChanged), onUnload (-> onExtensionUnloaded). They are renamed automatically with a warning in the log.",
+    "Fields set on every loaded module: __extensionName__, __extensionPath__, __manuallyLoaded__ (true if loaded via load/loadAtRoot), __originalExtPath__ (loadAtRoot), __virtual__ (proxy).",
+    "Hooks are called in dependency resolution order (modules sorted by name then dependencies first). Function lists are cached by hook name; the cache is cleared on load/unload.",
+    "extensions.hook is hookProfiled outside the shipping_build version (with profiler events), otherwise hookFast. setProfiler temporarily replaces it.",
+    "Probable bug: hookExcept compares m.__extensionsModulePath__, a field that is never defined (the field set is __extensionPath__); the exception list therefore excludes nothing.",
+    "The fields M.onSerialize, M.onDeserialize and M.onDeserialized are nop (empty function); automatic extraction wrongly reports them as nil, likewise for M.hook.",
+    "A warning is logged if the loading, onExtensionLoaded, onInit or deserialization of an extension takes longer than 50 ms."
+  ],
+  "fields": {
+    "hook": {
+      "type": "function",
+      "desc": "Hook broadcast function: hook(funcName, ...). Profiled variant (hookProfiled) outside the shipping build, fast (hookFast) otherwise, or hookSingleFrameProfiled if a profiler is provided to setProfiler."
+    },
+    "onSerialize": {
+      "type": "function",
+      "desc": "nop: the `extensions` extension itself serializes nothing."
+    },
+    "onDeserialize": {
+      "type": "function",
+      "desc": "nop."
+    },
+    "onDeserialized": {
+      "type": "function",
+      "desc": "nop."
+    }
+  },
+  "functions": {
+    "load": {
+      "desc": "Loads one or more extensions (names in ext_name format or paths containing '/'), marks them as manually loaded, resolves dependencies, then calls onExtensionLoaded (and onInit on the GE side) of the freshly loaded modules.",
+      "params": {
+        "...": {
+          "type": "string|string[]",
+          "desc": "Extension names or paths, or arrays of these strings."
+        }
+      },
+      "internal": false
+    },
+    "loadAtRoot": {
+      "desc": "Loads a Lua file as an extension by choosing a naming root: the name becomes rootName..'_'..fileName (or just the file name if rootName is '').",
+      "params": {
+        "extPath": {
+          "type": "string",
+          "desc": "File path without .lua, containing at least one '/'."
+        },
+        "rootName": {
+          "type": "string",
+          "desc": "Name prefix; must not contain '_' ('' for the global space)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Extension name, nil on error."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Loaded module."
+        }
+      ],
+      "internal": false
+    },
+    "loadModulesInDirectory": {
+      "desc": "Loads at the global root all the .lua files found (recursively) in a folder, with the file name as the extension name (compatibility with old mods).",
+      "params": {
+        "directory": {
+          "type": "string",
+          "desc": "Folder to walk (FS:findFiles)."
+        },
+        "excludeSubdirectories": {
+          "type": "string[]|nil",
+          "desc": "Sub-path patterns to exclude."
+        }
+      },
+      "internal": false
+    },
+    "addModulePath": {
+      "desc": "Prepends directory/?.lua to package.path.",
+      "params": {
+        "directory": {
+          "type": "string",
+          "desc": "Lua modules folder."
+        }
+      },
+      "internal": false
+    },
+    "saveModulePath": {
+      "desc": "Remembers the current package.path.",
+      "params": {},
+      "internal": false
+    },
+    "restoreModulePath": {
+      "desc": "Restores the package.path remembered by saveModulePath.",
+      "params": {},
+      "internal": false
+    },
+    "reload": {
+      "desc": "Unloads then reloads an extension from disk (clears the package.loaded cache).",
+      "params": {
+        "extPath": {
+          "type": "string",
+          "desc": "Extension name or path."
+        }
+      },
+      "internal": false
+    },
+    "refresh": {
+      "desc": "Reapplies the loading processing to an already loaded extension, without rereading the disk (dependencies, deprecated hooks, etc.).",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Name of an already loaded extension."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|false|nil",
+          "desc": "Module, or false if the extension is not loaded."
+        }
+      ],
+      "internal": false
+    },
+    "unload": {
+      "desc": "Unloads an extension and all those that depend on it (and that nothing else requires), calling onExtensionUnloaded. Does nothing if it is not loaded. Virtual extensions are not unloaded unless they are children of an unloaded module.",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "internal": false
+    },
+    "unloadExcept": {
+      "desc": "Unloads all extensions except those listed and their dependencies. Accepts either a single list as argument or several lists.",
+      "params": {
+        "...": {
+          "type": "string[]",
+          "desc": "List(s) of extension names to keep."
+        }
+      },
+      "internal": false
+    },
+    "unloadModule": {
+      "desc": "Deprecated: calls unload with a warning.",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "internal": false
+    },
+    "loadModule": {
+      "desc": "Deprecated: calls load with a warning.",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "internal": false
+    },
+    "reloadModule": {
+      "desc": "Deprecated: calls reload with a warning.",
+      "params": {
+        "modulePath": {
+          "type": "string",
+          "desc": "Name or path."
+        }
+      },
+      "internal": false
+    },
+    "use": {
+      "desc": "Loads the extension then returns it (old syntax; direct access extensions.name already loads automatically).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Loaded module."
+        }
+      ],
+      "internal": false
+    },
+    "isExtensionLoaded": {
+      "desc": "Tells whether an extension is loaded (test: _G[extName] ~= nil).",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if present as a global."
+        }
+      ],
+      "internal": false
+    },
+    "getLoadedExtensionsNames": {
+      "desc": "Returns the sorted list of loaded extension names.",
+      "params": {
+        "excludeVirtual": {
+          "type": "boolean|nil",
+          "desc": "true to omit virtual extensions (proxies)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Sorted names."
+        }
+      ],
+      "internal": false
+    },
+    "hookExcept": {
+      "desc": "Calls the function func of all resolved modules except those listed. See notes: the comparison uses a field that is never defined.",
+      "params": {
+        "exceptionList": {
+          "type": "string[]",
+          "desc": "Module paths to exclude."
+        },
+        "func": {
+          "type": "string",
+          "desc": "Name of the hook function."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed to each module."
+        }
+      },
+      "internal": false
+    },
+    "hookNotify": {
+      "desc": "Calls M.hook(func, ...) then runs and removes the callbacks registered with setCompletedCallback for this hook.",
+      "params": {
+        "func": {
+          "type": "string",
+          "desc": "Hook name."
+        },
+        "...": {
+          "type": "any",
+          "desc": "Arguments."
+        }
+      },
+      "internal": false
+    },
+    "setCompletedCallback": {
+      "desc": "Registers a callback run (once) at the end of the next hookNotify for this hook.",
+      "params": {
+        "funcName": {
+          "type": "string",
+          "desc": "Hook name."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Function called with the hook arguments."
+        }
+      },
+      "internal": false
+    },
+    "hookUpdate": {
+      "desc": "Invalidates a hook's function cache so it is rebuilt on the next call (use when a module dynamically adds or removes a hook function).",
+      "params": {
+        "funcName": {
+          "type": "string",
+          "desc": "Hook name."
+        }
+      },
+      "internal": false
+    },
+    "printHooks": {
+      "desc": "Prints (print) the extensions that define the function funcName.",
+      "params": {
+        "funcName": {
+          "type": "string",
+          "desc": "Hook name."
+        }
+      },
+      "internal": false
+    },
+    "printExtensions": {
+      "desc": "Logs the list of loaded extensions with their dependencies.",
+      "params": {},
+      "internal": false
+    },
+    "disableSerialization": {
+      "desc": "Excludes extensions from serialization during the Lua VM reload.",
+      "params": {
+        "...": {
+          "type": "string|string[]",
+          "desc": "Extension names."
+        }
+      },
+      "internal": false
+    },
+    "getSerializationData": {
+      "desc": "Builds the data table to keep across a reload: the list of loaded extensions (paths) and, for each module with onSerialize/onDeserialize(d), the return value of onSerialize(reason), otherwise M.state, otherwise the whole module. If reason == 'reload', then unloads all extensions.",
+      "params": {
+        "reason": {
+          "type": "string|nil",
+          "desc": "Reason (default 'reload')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Serialization data."
+        }
+      ],
+      "internal": true
+    },
+    "deserialize": {
+      "desc": "Reloads the extensions listed in data then restores their data via onDeserialize(data) or by merging M.state/M (then onDeserialized). The data is also passed to onExtensionLoaded/onInit.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data produced by getSerializationData."
+        },
+        "filter": {
+          "type": "string|nil",
+          "desc": "Extension name: restore only this one."
+        }
+      },
+      "internal": true
+    },
+    "luaPathToExtName": {
+      "desc": "Converts a path ('a/b_c') to an extension name ('a_b__c').",
+      "params": {
+        "filepath": {
+          "type": "string|nil",
+          "desc": "Path without .lua."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Extension name."
+        }
+      ],
+      "internal": false
+    },
+    "extNameToLuaPath": {
+      "desc": "Converts an extension name to a path ('a_b__c' -> 'a/b_c').",
+      "params": {
+        "extName": {
+          "type": "string|nil",
+          "desc": "Extension name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Path."
+        }
+      ],
+      "internal": false
+    },
+    "setProfiler": {
+      "desc": "Enables a profiler (M.hook becomes hookSingleFrameProfiled) or, with nil, goes back to the normal hook.",
+      "params": {
+        "p": {
+          "type": "table|nil",
+          "desc": "Profiler object with methods start and add."
+        }
+      },
+      "internal": false
+    },
+    "wrapAllExtensionsForProfiler": {
+      "desc": "Wraps all functions of all extensions with profilerPushEvent/PopEvent. Extensions loaded afterwards are also wrapped.",
+      "params": {},
+      "internal": false
+    },
+    "newExtensionProxy": {
+      "desc": "GLOBAL function. Creates a virtual extension (ExtensionProxy) that redirects hooks to object instances (OOP); name 'prefix_virtual_N'. If parentExtension is given, the proxy is unloaded along with it.",
+      "params": {
+        "parentExtension": {
+          "type": "table|nil",
+          "desc": "Parent extension (must have __extensionName__)."
+        },
+        "identifierPrefix": {
+          "type": "string|nil",
+          "desc": "Name prefix (default: parent's name or '')."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "ExtensionProxy object."
+        }
+      ],
+      "internal": false
+    }
+  },
+  "classes": {
+    "ExtensionProxy": {
+      "desc": "Object returned by newExtensionProxy. Fields: extName, extPath, __virtual__, __manuallyLoaded__, hookProxies.",
+      "functions": {
+        "submitEventSinks": {
+          "desc": "Registers instances (with their metatables) as recipients: every function whose name starts with 'on' is exposed as a hook that calls m[k](m, ...) on each instance. Updates the proxy's hooks and dependencies.",
+          "params": {
+            "hookableTablesInstances": {
+              "type": "table",
+              "desc": "Object instances receiving the hooks."
+            },
+            "dependencies": {
+              "type": "string[]|nil",
+              "desc": "Proxy dependencies (default {})."
+            }
+          }
+        },
+        "_updateHooks": {
+          "desc": "Re-registers the proxy as a virtual extension (refreshInternal) and clears the hook cache.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Module (hookProxies)."
+            }
+          ],
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Removes the proxy's hooks and unloads it.",
+          "params": {}
+        }
+      }
+    },
+    "MT": {
+      "desc": "Metatable of the `extensions` module.",
+      "functions": {
+        "__index": {
+          "desc": "Resolves extensions.<name>: returns the resolved module (case-insensitive lookup) or loads it with load then returns _G[name].",
+          "params": {
+            "tbl": {
+              "type": "table",
+              "desc": "extensions table."
+            },
+            "key": {
+              "type": "string",
+              "desc": "Extension name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Module."
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/logic/frameDelay.lua",
+  "module": "Flowgraph node 'Frame Delay' (logic category). After the input flow appears, waits 'frames' calls of work before outputting flow. Requires a continuous flow. The impulse pin 'reset' resets the counter to zero. The 'frames' pin is hidden and hard-coded (default 1).",
+  "notes": [
+    "The code's description contains the typo 'inpulse'.",
+    "The output is true from the start if frames <= 0; with frames=1, the output goes to true on the first frame of flow."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes counter=0 and running=false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets counter and running to zero at start.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves data.duration (legacy field, not used elsewhere).",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Reads data.duration back.",
+          "internal": true
+        },
+        "updateCounter": {
+          "desc": "If running, increments the counter and stops when it exceeds 'frames'.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Progress bar counter/frames and Reset button.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Handles reset, starts counting when there is flow, calls updateCounter; output flow = (counter >= frames).",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        }
+      }
+    }
+  }
+}

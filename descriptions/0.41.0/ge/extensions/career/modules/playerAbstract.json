@@ -1,0 +1,99 @@
+{
+  "path": "lua/ge/extensions/career/modules/playerAbstract.lua",
+  "module": "\"Driver abstract\" screen accessible from the garage computer in career. It adds an entry to the computer menu and provides the UI with the data computed by the insurance module (career_modules_insurance_insurance.getPlayerAbstractData).",
+  "notes": [
+    "The computer function is disabled until the starter vehicle is bought (reasons.hasBoughtStarterVehicle).",
+    "The menu only opens via navigate if an originating computer id is provided."
+  ],
+  "functions": {
+    "openPlayerAbstractMenu": {
+      "desc": "Remembers the originating computer and, if it exists, navigates to career.computer.playerAbstract then triggers the onComputerPlayerAbstract hook.",
+      "params": {
+        "_originComputerId": {
+          "type": "string|nil",
+          "desc": "Garage computer id."
+        }
+      },
+      "internal": false
+    },
+    "closePlayerAbstractMenu": {
+      "desc": "Returns to the originating computer's menu, or closes all career menus if there is none.",
+      "params": {},
+      "internal": false
+    },
+    "getPlayerAbstractData": {
+      "desc": "Returns the driver abstract data provided by the insurance module.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Abstract data."
+        }
+      ],
+      "internal": false
+    },
+    "sendPlayerAbstractDataToUI": {
+      "desc": "Pushes fresh data to an already open screen (guihooks playerAbstractData), e.g. after a score reset.",
+      "params": {},
+      "internal": false
+    },
+    "onComputerAddFunctions": {
+      "desc": "Computer hook: adds the playerAbstract function (order 15, category general) if the facility allows it.",
+      "params": {
+        "menuData": {
+          "type": "table",
+          "desc": "Menu data (computerFacility, hasBoughtStarterVehicle)."
+        },
+        "computerFunctions": {
+          "type": "table",
+          "desc": "Function tables to fill."
+        }
+      },
+      "internal": true
+    },
+    "onRouteMount": {
+      "desc": "UI router lifecycle: places the abstract data in data.playerAbstract.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Previous route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData to fill."
+        }
+      },
+      "internal": true
+    },
+    "onRouteLeave": {
+      "desc": "UI router lifecycle: forgets the originating computer when leaving the screen.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Route being left."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData."
+        }
+      },
+      "internal": true
+    }
+  }
+}

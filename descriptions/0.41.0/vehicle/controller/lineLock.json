@@ -1,0 +1,90 @@
+{
+  "path": "lua/vehicle/controller/lineLock.lua",
+  "module": "Dragster \"line lock\" auxiliary controller (type \"auxiliary\", defaultOrder 40): locks the brake pressure of the listed wheels (typically the front) at the current level to allow heating the rear tires. On activation, it stores the current main brake torque of each locked wheel and reapplies it at each step into wd.desiredBrakingTorque as long as the line lock is active. A \"Line Lock\" entry is added to the radial menu.",
+  "usage": "local ll = controller.getControllerSafe('lineLock')\nll.toggleLineLock()",
+  "notes": [
+    "jbeam keys (default): name (controller name, used by the radial menu to find it), lockedLines (list of wheel names), electricsName (\"linelock\").",
+    "electrics.values[electricsName] is 1 when active, 0 otherwise. An interface message indicates the locked wheels and the brake percentage at the time of activation.",
+    "setLineLock(value): value >= 1 activates; any value < 1 deactivates (stored torques reset to 0)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "40."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the wheels to lock, registers the radial menu entry.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Writes the state into electrics.values.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateWheelsIntermediate": {
+      "desc": "Every step: applies the stored brake torques to the locked wheels when the line lock is active.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setLineLock": {
+      "desc": "Enables or disables the line lock and stores the current brake torque of the locked wheels.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "1 to activate, 0 to deactivate."
+        }
+      },
+      "returns": []
+    },
+    "toggleLineLock": {
+      "desc": "Toggles the line lock state.",
+      "params": {},
+      "returns": []
+    },
+    "getState": {
+      "desc": "Returns the active state and the stored torques per wheel.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table (reused)."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the state returned by getState.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": []
+    }
+  }
+}

@@ -1,0 +1,319 @@
+{
+  "path": "lua/ge/extensions/gameplay/drag/saveSystem.lua",
+  "module": "Loading and saving of drag data. Reads the tracks (*.strip.json and *.dragSettings.json files, or old format converted), rebuilds lanes, waypoints, zones and timers, synchronizes the waypoints with the BeamNGWaypoint objects of the scene, precomputes the AI stop point, and spawns/removes the prefabs (tree, signs, decorations, paths). Also manages the player's files: best times per vehicle (dial book) and slip history, in the user's settings/ folder.",
+  "notes": [
+    "Files written: settings/dragDialBest.json (best times per config hash), settings/dragDialHistory.jsonl (one JSON line per race, appended at the end of the file) and settings/dragDialTimes.json (old file, re-read and migrated once). Career backup copy: <save folder>/dragDialTimes.json.",
+    "The book keys are hashes of the vehicle's config file (FS:hashFile on pc_file) or 'vehicle_<id>' if unavailable; time_1_4 serves as the fallback value (10 s by default).",
+    "DEFAULT_TIMERS: reactionTime (0.178 m), time_60 (60 ft), time_330, time_1_8, time_1000, time_1_4 (important), velAt_1_8, velAt_1_4; distances in meters (402.336 m = 1/4 mile).",
+    "The lane waypoints are named <stripId>_wp_<type>_<lane> in the scene; those of the track <stripId>_<type>. They must exist in the level (prefab): the module does not create them, it renames them if needed and re-reads their transform.",
+    "Default phases of a track: stage (dependency), countdown (dependency), race, stop. Default values: dragType 'headsUpRace', context 'freeroam', tree '.500'.",
+    "normalizeTimersConfig does not keep shortLabel: the timers supplied by a dragSettings file lose this field (used by the slip), unlike DEFAULT_TIMERS.",
+    "The AI's automatic stop point (autoStopName) is searched in the navigation graph more than 350 m from the finish line, unless the track defines a drag_stop waypoint.",
+    "onCareerActive does nothing."
+  ],
+  "fields": {
+    "DEFAULT_TIMERS": {
+      "type": "table[]",
+      "desc": "Default timers of a track: {id, label, labelKey, shortLabel, type = 'distanceTimer'|'velocity', distance (m), important}."
+    }
+  },
+  "functions": {
+    "convertLegacyData": {
+      "desc": "Converts the old track format (stripInfo, strip.lanes) into the current structure (strip, lanes, waypoints), adds the default timers and synchronizes the waypoints with the scene.",
+      "params": {
+        "legacyData": {
+          "type": "table",
+          "desc": "Data in the old format."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Converted data, nil if legacyData is nil."
+        }
+      ]
+    },
+    "ensureDialCache": {
+      "desc": "Loads the dial book once per session (settings/dragDialTimes.json, .jsonl history, best times overlay) and migrates the old history out of the main JSON.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Cache keyed by vehicle config hash ({time_1_4, ..., history})."
+        }
+      ]
+    },
+    "generateHashFromFile": {
+      "desc": "Stable hash of the vehicle's config (hash of the .pc file) serving as the key for dial and history; cached. Returns 'vehicle_<id>' if the details or the file are unavailable.",
+      "params": {
+        "vehicleId": {
+          "type": "integer|nil",
+          "desc": "Vehicle ID (default: player 0's vehicle)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Hash or fallback key."
+        }
+      ]
+    },
+    "getAllLanes": {
+      "desc": "All the lanes of all the tracks (*.strip.json) of the current level, with _stripId and _stripName added.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Lanes."
+        }
+      ]
+    },
+    "getAllStrips": {
+      "desc": "Raw data of all the *.strip.json tracks of the current level's dragstrips folder (with _filePath).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Tracks."
+        }
+      ]
+    },
+    "getCurrentLevelDragPath": {
+      "desc": "Path /levels/<level>/dragstrips/ of the current level.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Path, nil (E log) if the level is unknown."
+        }
+      ]
+    },
+    "getCurrentSavePath": {
+      "desc": "Current career save path.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path, empty string outside career."
+        }
+      ]
+    },
+    "getDialTimes": {
+      "desc": "Best times per config hash, without the history; time_1_4 is at least 10 by default.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Table hash to {time_1_4, other timers}."
+        }
+      ]
+    },
+    "getHistory": {
+      "desc": "History of the recorded slips. With id, filters on the matching track of the current level (by dragSettings id, file name or strip id).",
+      "params": {
+        "id": {
+          "type": "string|nil",
+          "desc": "Track/facility identifier; nil = whole history."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{history = tickets[]}."
+        }
+      ]
+    },
+    "getRecentHistory": {
+      "desc": "The last count slips across all tracks, from most recent to oldest (stripInfo.timestamp).",
+      "params": {
+        "count": {
+          "type": "integer",
+          "desc": "Maximum number of slips."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Slips."
+        }
+      ]
+    },
+    "laneWaypointSceneName": {
+      "desc": "Canonical name in the scene of a lane waypoint: <stripId>_wp_<type>_<lane> (the \"_wp_\" avoids collision with the tree lights).",
+      "params": {
+        "stripId": {
+          "type": "string",
+          "desc": "Track identifier."
+        },
+        "wpType": {
+          "type": "string",
+          "desc": "Waypoint type (stage, endLine...)."
+        },
+        "laneIndex": {
+          "type": "integer",
+          "desc": "Lane index."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Object name."
+        }
+      ]
+    },
+    "loadCompleteDragRaceData": {
+      "desc": "Loads a full track from a .strip.json file: lanes (waypoints, boundary, zone, stageToEndNormalized), track waypoints, track zone, default phases/prefabs/timers; then synchronizes with the scene.",
+      "params": {
+        "stripId": {
+          "type": "string",
+          "desc": "Path of the strip JSON file."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Full data, nil (E log) on read failure."
+        }
+      ]
+    },
+    "loadDragStripData": {
+      "desc": "Loads a track settings file: modular format (stripId field pointing to a .strip.json, plus dragType, context, phases, prefabs, timers) or old format converted by convertLegacyData.",
+      "params": {
+        "filepath": {
+          "type": "string",
+          "desc": "Path of the JSON file (.dragSettings.json)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Track data or nil."
+        }
+      ]
+    },
+    "loadPrefabs": {
+      "desc": "Spawns in the scene the prefabs in use from data.prefabs (christmasTree, displaySign, decorations, paths) at the origin and stores their prefabId.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Track data with prefabs[key] = {isUsed, path, treeType}."
+        }
+      },
+      "returns": []
+    },
+    "onCareerActive": {
+      "desc": "Career activated hook; does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Hook: when the profile is saved, copies the dial book into the save folder (saveDialFile).",
+      "params": {
+        "currentSavePath": {
+          "type": "string|nil",
+          "desc": "Current save folder."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resolveAutoStopWaypoints": {
+      "desc": "Precomputes for each lane the name of the navigation node where the AI must stop (lane.autoStopName), more than 350 m from the finish line. Does nothing if the track has a drag_stop waypoint or if the graph does not exist.",
+      "params": {
+        "dragData": {
+          "type": "table",
+          "desc": "Track data."
+        }
+      },
+      "returns": []
+    },
+    "saveDialFile": {
+      "desc": "Writes the dial book to <dir>/dragDialTimes.json.",
+      "params": {
+        "dir": {
+          "type": "string",
+          "desc": "Target folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Write success."
+        }
+      ]
+    },
+    "saveDialTimes": {
+      "desc": "For each playable racer, updates its best time (important timer) if beaten, and adds the slip to the history (memory and .jsonl file, with configHash per driver). Writes settings/dragDialBest.json if a record changes.",
+      "params": {
+        "dragData": {
+          "type": "table",
+          "desc": "Current race data."
+        },
+        "timeslip": {
+          "type": "table|nil",
+          "desc": "Slip to record in the history."
+        }
+      },
+      "returns": []
+    },
+    "saveLane": {
+      "desc": "Writes a lane as JSON (human-readable formatting).",
+      "params": {
+        "lane": {
+          "type": "table",
+          "desc": "Lane."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Target file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ]
+    },
+    "saveStrip": {
+      "desc": "Writes a track as JSON after renaming each lane's waypoints according to laneWaypointSceneName.",
+      "params": {
+        "strip": {
+          "type": "table",
+          "desc": "Track (id, lanes with waypoints[] having a type)."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Target file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ]
+    },
+    "syncDragStripWaypointsWithSceneTree": {
+      "desc": "For each lane and track waypoint, finds the scene's BeamNGWaypoint by its canonical name, renames it if needed, re-reads its position/rotation/scale, and computes lane.stageToEndNormalized. Rebuilds the navigation graph (map.reset) if a rename took place.",
+      "params": {
+        "dragData": {
+          "type": "table",
+          "desc": "Track data (strip.id required)."
+        }
+      },
+      "returns": []
+    },
+    "unloadPrefabs": {
+      "desc": "Removes the prefabs in use from the scene (by prefabId) and clears prefabId.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Track data with prefabs."
+        }
+      },
+      "returns": []
+    }
+  }
+}

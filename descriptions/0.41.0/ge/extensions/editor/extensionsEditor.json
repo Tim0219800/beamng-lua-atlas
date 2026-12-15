@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/editor/extensionsEditor.lua",
+  "module": "\"Extensions Editor\" window of the editor: lists all editor extensions (editor.allExtensionNames) and lets you enable/disable their loading by clicking the icon. The state is stored in editor.extensionsSettings[name].disabled then saved by editor.saveExtensionsSettings(). A Lua reload (Ctrl+L) is needed to apply the change; the editor's safe mode (Ctrl+F11) lets you disable a faulty extension.",
+  "functions": {
+    "onEditorGui": {
+      "desc": "Draws the window: help text and a one-column table with an icon button per extension (check mark = enabled, red \"do_not_disturb\" icon = disabled). A click toggles the disabled flag and saves the settings.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Registers the \"extensionsEditor\" window (size 915x600) and the \"Extensions Editor\" menu entry.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorPreferenceValueChanged": {
+      "desc": "Empty hook (no preference handled).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Path of the modified preference"
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value"
+        }
+      },
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Empty hook: registers no preference.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry"
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/trackir.lua",
+  "module": "Global filter (runningOrder 0.5) that applies TrackIR head tracking: shifts the position (nx, ny, nz * 0.00005) and rotates the camera (yaw, pitch, roll * 0.01 degree). Initializes via TrackIR.init()/start(); without TrackIR available, it does nothing. Disabled during an OpenXR session. Returns a constructor.",
+  "classes": {
+    "C": {
+      "desc": "TrackIR filter. Field working: true if TrackIR could start.",
+      "functions": {
+        "init": {
+          "desc": "Marks the mode as global/filter/hidden and starts TrackIR if available."
+        },
+        "update": {
+          "desc": "Reads TrackIR.getData and applies translation and rotation to data.res.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true; nil if TrackIR is not active"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

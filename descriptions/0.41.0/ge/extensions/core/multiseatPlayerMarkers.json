@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/core/multiseatPlayerMarkers.lua",
+  "module": "GE extension `core_multiseatPlayerMarkers`: reads and writes the 'multiseatTags' setting that controls the display of player markers (tags) in local multiplayer. Three modes: 'always', 'smart' (default) and 'never'. Old boolean values are converted (true becomes 'smart', false becomes 'never').",
+  "usage": "local mode = core_multiseatPlayerMarkers.getMode()  -- 'smart' by default\ncore_multiseatPlayerMarkers.setMode('always')",
+  "notes": [
+    "getMode rewrites the setting in settings if the stored value was not already normalized (boolean migration)."
+  ],
+  "fields": {},
+  "functions": {
+    "normalize": {
+      "desc": "Converts a setting value into a valid mode: true becomes 'smart', false becomes 'never', 'always'/'smart'/'never' stay, any other value becomes 'smart'.",
+      "params": {
+        "mode": {
+          "type": "string|boolean|nil",
+          "desc": "Value to normalize."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'always', 'smart' or 'never'."
+        }
+      ],
+      "internal": false
+    },
+    "getMode": {
+      "desc": "Returns the current mode of the multiseatTags setting (default 'smart'), normalizing it and fixing the setting if needed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'always', 'smart' or 'never'."
+        }
+      ],
+      "internal": false
+    },
+    "setMode": {
+      "desc": "Normalizes then saves the mode in the multiseatTags setting.",
+      "params": {
+        "mode": {
+          "type": "string|boolean|nil",
+          "desc": "Desired mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "The mode actually saved."
+        }
+      ],
+      "internal": false
+    },
+    "isEnabled": {
+      "desc": "Indicates whether markers are active, i.e. whether the normalized mode is not 'never'.",
+      "params": {
+        "mode": {
+          "type": "string|boolean|nil",
+          "desc": "Mode to test."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true except for 'never'."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

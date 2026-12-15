@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/gameplay/crashTest/crashTestCountdown.lua",
+  "module": "Countdown displayed during the crash test scenario. Each whole second crossed, it sends a message to the UI (ScenarioFlashMessage event) with the remaining digit and a countdown sound, then \"Go!\" with a start sound when the time is up, and then calls the given callback.",
+  "usage": "gameplay_crashTest_crashTestCountdown.startNewCountdown(3, function() print('go') end)",
+  "notes": [
+    "The time decreases with dtSim (simulation time), so it stops when paused.",
+    "The message has the form {{text, 0.95, luaCall, true}}; the third element is a Lua call played by the UI (Engine.Audio.playOnce).",
+    "The name of the internal function updateCoundown contains a typo (no effect)."
+  ],
+  "functions": {
+    "startNewCountdown": {
+      "desc": "Starts a countdown of duration seconds. The callback is called when the count reaches 0 (at the time of \"Go!\").",
+      "params": {
+        "duration": {
+          "type": "number",
+          "desc": "Duration in seconds."
+        },
+        "callback_": {
+          "type": "function|nil",
+          "desc": "Function called at the end of the countdown."
+        }
+      },
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame: advances the countdown if one is in progress.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real delta time (s), unused."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

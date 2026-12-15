@@ -1,0 +1,77 @@
+{
+  "path": "lua/common/jbeam/expressionParser.lua",
+  "module": "Evaluates JBeam expressions of the form \"$=...\" (computed values in jbeam files). The expression is transformed into Lua code (the '$=' prefix is removed, each '$' becomes 'var_'), compiled in a restricted environment (math functions, round, square, clamp, smoothstep, case, vec3, quat, include...) then executed. The jbeam variables ($name) are read from the provided vars table. Used by the jbeam loader, not by mods directly.",
+  "usage": "local ep = require('jbeam/expressionParser')\nlocal v = ep.parseSafe('$=$width * 2 + sin(0.5)', {['$width'] = 1.5})\nlocal f, vars = ep.compileSafe('$=$a + 1')\nvars['$a'] = 4\nprint(f())  -- 5",
+  "notes": [
+    "Assignments (an isolated '=') are rejected; the operators >=, <=, == and ~= remain allowed.",
+    "Expression environment: all math functions, round, square, clamp, smoothstep, smootherstep, smoothmin, sign, case, vec3, quat, concat (table.concat), include, print(val, label) (prints and returns val), var(name) (returns '$name'), and reading variables via var_name. The table is read-only (any write raises an error).",
+    "Jbeam variables: a value of vars that is a table is read via its val field.",
+    "case(selector, ...): with a boolean, returns the 1st following argument if the selector is true, the 2nd if false; with a number n, returns the n-th argument (1-based index over the arguments after the selector, truncated), and the last one if n is out of range or 0. The code comment mentions n+1 but the code indexes arg[floor(n)] directly.",
+    "include(uri, sheet, cell) reads a .csv (csvlib.readFileCSV) or .xlsx (libs/xlsxlib) file; other extension: error logged and returns nil, message.",
+    "parse has no protection: an expression that does not compile causes a call on nil (Lua error) and a runtime error is not caught. Prefer parseSafe or compileSafe.",
+    "In compileSafe, the context is recreated on each call; the returned variables table is the one to fill before calling the compiled function."
+  ],
+  "fields": {},
+  "functions": {
+    "parseSafe": {
+      "desc": "Evaluates the expression in a pcall: on a forbidden assignment, invalid syntax or runtime error, logs an error and returns nil.",
+      "params": {
+        "expr": {
+          "type": "string",
+          "desc": "Expression starting with '$='."
+        },
+        "vars": {
+          "type": "table<string, any>",
+          "desc": "Jbeam variables (keys '$name')."
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Result of the expression, nil on error."
+        }
+      ],
+      "internal": false
+    },
+    "parse": {
+      "desc": "Evaluates the expression without protection (see notes). Assignments are rejected and return nil.",
+      "params": {
+        "expr": {
+          "type": "string",
+          "desc": "Expression starting with '$='."
+        },
+        "vars": {
+          "type": "table<string, any>",
+          "desc": "Jbeam variables."
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "compileSafe": {
+      "desc": "Compiles an expression for reuse without recompiling: returns the function and the variables table it will read.",
+      "params": {
+        "expr": {
+          "type": "string",
+          "desc": "Expression starting with '$='."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "Function with no arguments that evaluates the expression; nil on error."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Variables table (keys '$name') to fill before the call."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

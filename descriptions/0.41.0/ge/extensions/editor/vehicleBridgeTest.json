@@ -1,0 +1,29 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleBridgeTest.lua",
+  "module": "Small test window for `core_vehicleBridge` in the editor (menu Window > Vehicles > 'Vehicle Bridge Test'). You choose a vehicle (ID or list of BeamNGVehicle), enter a key (default 'ignition') and the 'Get Value!' button calls core_vehicleBridge.requestValue; the asynchronous reply is displayed with dumps().",
+  "usage": "extensions.load(\"editor_vehicleBridgeTest\")",
+  "notes": [
+    "The reply is not immediate: the text 'Waiting for Reply...' stays until the callback M.callback receives the arguments.",
+    "The callback is called via editor_vehicleBridgeTest.callback(...) (global), so the extension must be loaded under this name."
+  ],
+  "functions": {
+    "onEditorGui": {
+      "desc": "Editor GUI render hook: draws the window (vehicle ID input, vehicle combo, key, Get Value! button, result).",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Registers the 'Vehicle Bridge Test' window (400x600), adds its menu entry (Vehicles group) and loads the core_vehicleBridge extension.",
+      "internal": true
+    },
+    "callback": {
+      "desc": "Receives the reply of core_vehicleBridge.requestValue and stores all its arguments in a table displayed in the window.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Values returned by the bridge for the requested key."
+        }
+      },
+      "internal": false
+    }
+  }
+}

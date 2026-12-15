@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/setLights.lua",
+  "module": "Node \"Set Lights\" (category `repeat_instant`). Sets the state of the headlights: `core_vehicleBridge.executeAction(veh,'setLightMode', mode)`. `mode`: 0 off, 1 on, 2 high beams. Input pins: `vehId`, `mode`.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "init": {
+          "desc": "Empty constructor.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Defines the templates of `mode` (Off, On, Highbeams).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Sends `setLightMode` to the vehicle.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

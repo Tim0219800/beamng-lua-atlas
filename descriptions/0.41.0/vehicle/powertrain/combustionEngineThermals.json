@@ -1,0 +1,294 @@
+{
+  "path": "lua/vehicle/powertrain/combustionEngineThermals.lua",
+  "module": "Thermal and wear submodule of a combustion engine. It is NOT an independent powertrain component: it does not export `new` and is not listed in the jbeam. It is loaded by powertrain/combustionEngine.lua with rerequire (so one instance per engine; the file name can be overridden by the jbeam key `thermalsLuaFileName`) and stored in `device.thermals`. It simulates the temperatures of the block, cylinder walls, oil, coolant and exhaust, the radiator and its fans, coolant and oil leaks, oil starvation, damage (head gasket, rings, connecting rods, melting), the exhaust tree (isExhaust nodes and beams), backfires (afterfire), smoke, steam, cooling sounds.",
+  "usage": "local engine = powertrain.getDevice(\"mainEngine\")\nlocal t = engine.thermals\nprint(t.coolantTemperature, t.oilTemperature, t.engineBlockTemperature, t.headGasketBlown) -- °C, boolean",
+  "notes": [
+    "Temperature in °C everywhere (the environment comes from obj:getEnvTemperature() converted from K to °C). Energies are in J per time step, masses in kg, leak rates in kg/s.",
+    "Everything is disabled unless the engine jbeam contains thermalsEnabled = true. Without it, init exits early, the update functions stay nop and only the initial temperatures are set (reset sets them to 80 °C or to the ambient temperature). An error (unknown material, no engineBlock node group, exhaust tree that cannot be built) also disables the thermals with a message in the log.",
+    "Engine jbeam keys read (initThermals): thermalsEnabled, headGasketBlownOverride, pistonRingsDamagedOverride, connectingRodBearingsDamagedOverride, particulates, idleParticulates, coolantVolume (kg, minimum 1.5), oilVolume (L, default 5, converted x0.87), oilMinimumSafeVolume, oilMaximumSafeVolume, oilpanNodes_nodes ({bottom, top}), oilpanMaximumSafeG (1.2), engineBlockMaterial ('iron' or 'aluminium'/'aluminum'), engineBlockAirCoolingEfficiency (50), engineBlockAirflowCoef (1), blockFanMaxAirSpeed (0), radiatorFanType ('electric' or 'mechanical'), electricRadiatorFanOverrideIgnitionLevel (-1), radiatorArea, radiatorEffectiveness, radiatorFanMaxAirSpeed, mechanicalFanRPMCoef (0.5), radiatorFanTemperature (110), thermostatTemperature (90), airRegulatorClosedCoef (0.1), oilThermostatTemperature (110), oilRadiatorArea, oilRadiatorEffectiveness, isAirCooledOnly, cylinderWallTemperatureDamageThreshold (160), engineBlockTemperatureDamageThreshold (140), headGasketDamageThreshold / pistonRingDamageThreshold / connectingRodDamageThreshold (2000000), radiatorDeformThreshold (0.015), radiatorDamageDeformGroup ('radiator_damage'), hasOilStarvingDamage (true), node groups engineBlock._engineGroup_nodes and radiator._engineGroup_nodes (required if radiator).",
+    "Sound/effect jbeam keys read in initSounds/initThermals: radiatorHissLoopEvent, radiatorFanLoopEvent, radiatorFanVolume (0.5), engineTick* and exhaustTick* (PeriodGain, MinRate, MaxRate, MinTemperature, Pitch, SizeBias, Volume, StartDelay, EventName) for the cooling ticks, instant/sustained/shiftAfterFireSound, ...AfterFireVolumeCoef, afterFireAudibleThreshold*, afterFireVisualThreshold*.",
+    "Public fields of the module: engineBlockTemperature, cylinderWallTemperature, coolantTemperature, oilTemperature, exhaustTemperature (°C), radiatorFanSpin (degrees, 0..360), additionalCoolantEnergyPerStep (J added to the coolant at the next step, then reset to 0, usable by other components e.g. turbo/intercooler), exhaustEndNodes (list of exhaust outlets {start, finish, ...}), engineBlockOverheatDamage, oilOverheatDamage, cylinderWallOverheatDamage (damage accumulators in J, capped by the thresholds), headGasketBlown, pistonRingsDamaged, connectingRodBearingsDamaged, engineBlockMelted, cylinderWallsMelted (booleans), debugData.engineThermalData (table sent to the GUI stream 'engineThermalData').",
+    "Damage consequences: head gasket and rings = scaleOutputTorque(0.8) and leaks; block or wall melting = scaleFriction(10000) (engine nearly locked); oil > 150 °C = increased friction; oil starvation = increasing scaleFrictionInitial; rods = knocking sound. The parent engine must therefore provide scaleOutputTorque, scaleFriction, scaleFrictionInitial, exhaustEndNodesChanged, engineWorkPerUpdate, pumpingLossPerUpdate, frictionLossPerUpdate, engineLoad, invBurnEfficiencyTable, etc.",
+    "Water cooling (default): the coolant is clamped to 130 °C; above 120 °C a leak of 0.01 kg/s (overpressure) starts. Air cooling (isAirCooledOnly): updateAirCoolingGFX sets M.coolantTemperature = nil at each step; do not read coolantTemperature on an air-cooled engine (engineThermalData.coolantTemperature then takes the oil value).",
+    "GUI stream 'engineThermalData' sent only if streams.willSend('engineThermalData'). UI event 'ExhaustTreeDataChanged' sent by requestExhaustTreeData.",
+    "Inconsistencies: setPartConditionExhaust does nothing and getPartConditionExhaust always returns 1. updateGFX calls updateHeatTicksGFX even if the thermals are disabled (the function then ends up using empty node lists but the temperature condition protects it)."
+  ],
+  "fields": {
+    "engineBlockTemperature": {
+      "type": "number",
+      "desc": "Engine block temperature in °C."
+    },
+    "cylinderWallTemperature": {
+      "type": "number",
+      "desc": "Cylinder wall temperature in °C."
+    },
+    "coolantTemperature": {
+      "type": "number|nil",
+      "desc": "Coolant temperature in °C. nil on an active air-cooled engine."
+    },
+    "oilTemperature": {
+      "type": "number",
+      "desc": "Oil temperature in °C (also used for the temperature gauge on air-cooled engines)."
+    },
+    "exhaustTemperature": {
+      "type": "number",
+      "desc": "Exhaust temperature in °C."
+    },
+    "radiatorFanSpin": {
+      "type": "number",
+      "desc": "Rotation angle of the radiator fan in degrees (0..360), for the animation."
+    },
+    "debugData": {
+      "type": "table",
+      "desc": "{engineThermalData = table}: same values as the GUI stream 'engineThermalData' (temperatures, exchanged energies, masses, leak rates, damage)."
+    },
+    "exhaustEndNodes": {
+      "type": "table",
+      "desc": "List of current exhaust outlets (elements {start, finish, afterFireAudioCoef, afterFireVisualCoef, afterFireVolumeCoef, afterFireMufflingCoef…}). Updated when an exhaust beam breaks or on reset."
+    },
+    "additionalCoolantEnergyPerStep": {
+      "type": "number",
+      "desc": "Extra energy (J) added to the coolant at the next physics step, then reset to 0."
+    },
+    "engineBlockOverheatDamage": {
+      "type": "number",
+      "desc": "Accumulated block overheat damage; reaching the headGasketDamageThreshold threshold blows the head gasket."
+    },
+    "oilOverheatDamage": {
+      "type": "number",
+      "desc": "Accumulated oil overheat damage; at the connectingRodDamageThreshold threshold the connecting rod bearings are damaged."
+    },
+    "cylinderWallOverheatDamage": {
+      "type": "number",
+      "desc": "Accumulated wall overheat damage; at the pistonRingDamageThreshold threshold the rings are damaged."
+    },
+    "headGasketBlown": {
+      "type": "boolean",
+      "desc": "Head gasket blown."
+    },
+    "pistonRingsDamaged": {
+      "type": "boolean",
+      "desc": "Rings damaged."
+    },
+    "connectingRodBearingsDamaged": {
+      "type": "boolean",
+      "desc": "Connecting rod bearings damaged (knocking noise)."
+    },
+    "engineBlockMelted": {
+      "type": "boolean",
+      "desc": "Block melted (engine locked)."
+    },
+    "cylinderWallsMelted": {
+      "type": "boolean",
+      "desc": "Cylinder walls melted (engine locked)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Initializes the module for an engine: stores the parent engine then reads the thermal configuration from the jbeam (initThermals). Called by combustionEngine.new with device.thermals.init(device, jbeamData).",
+      "params": {
+        "engine": {
+          "type": "table",
+          "desc": "Parent engine device (combustionEngine), used for RPM, load, work, etc."
+        },
+        "engineJbeamData": {
+          "type": "table",
+          "desc": "Engine jbeam data (thermal keys listed in the notes)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSounds": {
+      "desc": "Creates the sound sources (radiator hiss, fan) and reads the parameters of the block and exhaust cooling ticks. Called by combustionEngine.initSounds.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data of the engine."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetSounds": {
+      "desc": "Stops the radiator sounds; restarts the mechanical fan. Called by combustionEngine.resetSounds.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the temperatures to the preheated temperature (thermostat - 10 °C) or ambient depending on the startThermalsPreHeated setting, clears the damage, leaks, fluid masses, timers, repairs the exhaust tree and resets the damageTracker entries. Only sets the temperatures if the thermals are disabled.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Engine jbeam data (reads the overrides headGasketBlownOverride, pistonRingsDamagedOverride, connectingRodBearingsDamagedOverride)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Per-frame update: cooling (water or air) and integration of the temperatures, damage, exhaust smoke and backfires, oil mechanics and oil starvation, cooling ticks. Called by combustionEngine.updateGFX.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Frame duration in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroke": {
+      "desc": "Called when a beam breaks. If it is an exhaust beam (isExhaust), cuts the branch of the exhaust tree, recomputes the outlets, notifies the engine (exhaustEndNodesChanged), updates the interface and shows an 'exhaustDamaged' message.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "cid of the broken beam."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "requestExhaustTreeData": {
+      "desc": "Builds a graph of the exhaust (roots, nodes, edges, broken beams) and sends it to the interface via guihooks.trigger('ExhaustTreeDataChanged', data).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "applyDeformGroupDamageRadiator": {
+      "desc": "Adds damage to the radiator (radiatorDamage), which produces a coolant leak beyond the radiatorDeformThreshold threshold. Called by the engine for the 'radiator' deformation group.",
+      "params": {
+        "damageAmount": {
+          "type": "number",
+          "desc": "Amount of damage of the deformation group."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "applyDeformGroupDamageOilpan": {
+      "desc": "Increases the oil leak of the oil pan (damageAmount * 10 kg/s, capped at 1) and signals 'oilpanLeak' in the damageTracker. Called for the 'oilPan' group.",
+      "params": {
+        "damageAmount": {
+          "type": "number",
+          "desc": "Amount of damage of the deformation group."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "applyDeformGroupDamageOilRadiator": {
+      "desc": "Increases the oil leak of the oil radiator (damageAmount * 0.1 kg/s, capped at 0.1) and signals 'oilRadiatorLeak'. Called for the 'oilRadiator' group.",
+      "params": {
+        "damageAmount": {
+          "type": "number",
+          "desc": "Amount of damage of the deformation group."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPartConditionRadiator": {
+      "desc": "Restores the radiator state (damage, coolant mass) from an integrity number 0..1 or a table {radiatorDamage, coolantMass}.",
+      "params": {
+        "odometer": {
+          "type": "number",
+          "desc": "Distance traveled in meters (unused)."
+        },
+        "integrity": {
+          "type": "number|table",
+          "desc": "Number 0..1 or table {radiatorDamage, coolantMass}."
+        },
+        "visual": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPartConditionExhaust": {
+      "desc": "Does nothing: the exhaust state is not restored (empty body apart from the creation of a local table).",
+      "params": {
+        "odometer": {
+          "type": "number",
+          "desc": "Not used."
+        },
+        "integrity": {
+          "type": "number|table",
+          "desc": "Not used."
+        },
+        "visual": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPartConditionThermals": {
+      "desc": "Restores the engine damage: from a number 0..1 (gasket < 0.3, rings < 0.2, rods < 0.1) or a table {headGasketBlown, pistonRingsDamaged, connectingRodBearingsDamaged, engineBlockMelted, cylinderWallsMelted}. Applies the consequences (reduced torque, friction, leaks).",
+      "params": {
+        "odometer": {
+          "type": "number",
+          "desc": "Distance traveled in meters (unused)."
+        },
+        "integrity": {
+          "type": "number|table",
+          "desc": "Number 0..1 or state table."
+        },
+        "visual": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getPartConditionRadiator": {
+      "desc": "Returns the radiator integrity 0..1 (minimum of the radiator state and the remaining coolant mass) and the table {radiatorDamage, coolantMass}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Integrity 0..1."
+        },
+        {
+          "type": "table",
+          "desc": "{radiatorDamage, coolantMass}."
+        }
+      ],
+      "internal": true
+    },
+    "getPartConditionExhaust": {
+      "desc": "Always returns an integrity of 1 and an empty table (the exhaust state is not modeled).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Always 1."
+        },
+        {
+          "type": "table",
+          "desc": "Empty table."
+        }
+      ],
+      "internal": true
+    },
+    "getPartConditionThermals": {
+      "desc": "Returns the integrity 0..1 (minimum: gasket 0.3, rings 0.2, rods 0.1, melting 0) and the table {headGasketBlown, pistonRingsDamaged, connectingRodBearingsDamaged, engineBlockMelted, cylinderWallsMelted}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Integrity 0..1."
+        },
+        {
+          "type": "table",
+          "desc": "Damage state table."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

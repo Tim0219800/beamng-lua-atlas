@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/ui/cameraDistanceApp.lua",
+  "module": "\"Camera distance\" debug UI app. Every frame, measures the distance between the player vehicle and the camera, pushes it to the UI via guihooks.trigger('cameraDistance', distance) and draws in the world a red sphere of radius 0.5 m on the vehicle with the label \"camera distance target\".",
+  "notes": [
+    "Without a player vehicle, sends cameraDistance(-1, \"no vehicle\") and draws nothing.",
+    "Distance in meters. A TODO in the code plans to replace the guihooks.trigger with a stream."
+  ],
+  "functions": {
+    "onUpdate": {
+      "desc": "Hook called every frame: draws the sphere and the debug text on the player vehicle and sends the vehicle-camera distance to the UI.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Elapsed real time (s), unused."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Elapsed simulation time (s), unused."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Elapsed raw time (s), unused."
+        }
+      },
+      "internal": true
+    }
+  }
+}

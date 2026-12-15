@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/math/smoothers/spring.lua",
+  "module": "Flowgraph node 'Spring Smoother' (simple category). Should smooth a signal with a damped spring (upSpring/downSpring, upDamp/downDamp depending on direction; 'set' forces the state). Output 'value'.",
+  "notes": [
+    "BUG: the node creates a sigmoid smoother (newTemporalSigmoidSmoothing) whereas getWithSpringDamp only exists on temporalSpring (newTemporalSpring in common/filters.lua): calling the node with a value raises an 'attempt to call a nil value' error.",
+    "The smoother is shared between instances (C.smoother)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Sets C.oldSet=0 and C.smoother (class) via newTemporalSigmoidSmoothing().",
+          "internal": true
+        },
+        "checkSetValue": {
+          "desc": "If 'set' changed, forces the smoother state.",
+          "internal": true
+        },
+        "work": {
+          "desc": "With no input, outputs the state; otherwise calls smoother:getWithSpringDamp(sample, dt, spring, damp).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the smoother state.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

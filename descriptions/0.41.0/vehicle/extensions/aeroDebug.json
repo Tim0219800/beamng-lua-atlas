@@ -1,0 +1,91 @@
+{
+  "path": "lua/vehicle/extensions/aeroDebug.lua",
+  "module": "Aerodynamic debug extension for the workbench: measures the total aerodynamic force and moment of the vehicle around its center of gravity, expresses them in the vehicle frame (right, forward, up) and estimates the distribution of lift (downforce) between front and rear axle from the provided wheel names.",
+  "usage": "extensions.aeroDebug.setWheelNames('wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR')\nextensions.aeroDebug.enable()\nlocal d = extensions.aeroDebug.getAeroData()\nprint(d.frontDownForce, d.rearDownForce, d.percentFront)",
+  "notes": [
+    "Fields of aeroData (returned by getAeroData): vehID, totalAeroForce, totalAeroTorque (physical moment, sign inverted relative to calcTotalAeroTorque), totalAeroForceVehicle/afX/afY/afZ (force in the vehicle frame), totalAeroTorqueVehicle/aTX/aTY/aTZ ((pitch, roll, yaw): positive pitch nose up), frontDownForce, rearDownForce (downforce per axle, positive = downforce, in N), percentFront, percentRear, wheelNameStrings (list of wheels after enable), wheelNameFL/FR/RL/RR, test (=100, test value).",
+    "The per-axle downforce computation assumes free rolling (no horizontal tire force): heights vanish, only the longitudinal distance to the CoG matters. The percentages stay at 0 if the sum of the downforces is <= 1 N.",
+    "Anomaly: rearLeftWheelPos is assigned to the wheel named wheelNameRR and rearRightWheelPos to wheelNameRL (swapped); without effect since only the average of the two is used.",
+    "M.directionVector, M.directionVectorUp and M.directionVectorRight are rewritten every frame by updateGFX (forward, up and right vectors).",
+    "The extension does nothing until enable() has been called."
+  ],
+  "fields": {
+    "directionVector": {
+      "type": "vec3",
+      "desc": "Forward vector of the vehicle (obj:getDirectionVector), updated by updateGFX."
+    },
+    "directionVectorUp": {
+      "type": "vec3",
+      "desc": "Up vector of the vehicle."
+    },
+    "directionVectorRight": {
+      "type": "vec3",
+      "desc": "Right vector (forward x up)."
+    }
+  },
+  "functions": {
+    "onInit": {
+      "desc": "Initialization hook: disables the computation.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Called every frame: if enabled, computes aerodynamic forces and moments and the front/rear downforce distribution.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getAeroData": {
+      "desc": "Returns the current aeroData table (see notes for its fields).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Aerodynamic data."
+        }
+      ],
+      "internal": false
+    },
+    "setWheelNames": {
+      "desc": "Specifies the names of the four wheels for the per-axle distribution.",
+      "params": {
+        "FL": {
+          "type": "string",
+          "desc": "Name of the front left wheel."
+        },
+        "FR": {
+          "type": "string",
+          "desc": "Front right wheel."
+        },
+        "RL": {
+          "type": "string",
+          "desc": "Rear left wheel."
+        },
+        "RR": {
+          "type": "string",
+          "desc": "Rear right wheel."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "enable": {
+      "desc": "Enables the computation and fills wheelNameStrings with the names of all wheels if not already done.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "disable": {
+      "desc": "Disables the computation and clears wheelNameStrings.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

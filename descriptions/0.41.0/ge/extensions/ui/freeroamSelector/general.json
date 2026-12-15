@@ -1,0 +1,616 @@
+{
+  "path": "lua/ge/extensions/ui/freeroamSelector/general.lua",
+  "module": "\"freeroamSelector\" backend of the grid selector (gridSelector): the screen where you choose a level and a spawn point for freeroam mode. It collects the tiles via the hook onGameplaySelectorGetTiles (keeping those whose validBackends contains freeroamSelector), handles filters (source, map size, region), search, favorites, recents and display options (saved in /settings/freeroamSelectorData.json), builds the tile details via onGameplaySelectorGetDetails and sends snapshots back to the interface by guihooks. It also knows the routes of the freeroam wizard (level, vehicle, options, multiplayer) in the menu and in pause.",
+  "usage": "-- open the selector to choose a spawn point and receive the choice\nui_freeroamSelector_general.openFreeroamSelectorForFreeroamConfigurator(function(levelName, spawnPointName)\n  log('I', 'mod', levelName .. ' / ' .. tostring(spawnPointName))\nend)",
+  "notes": [
+    "The tiles and filters are recomputed on next access when gameplayDataChanged is true: this happens on onModActivated, onModDeactivated, onModManagerReady, onModManagerStateChanged, onSettingsChanged and onLanguageChanged.",
+    "Filters defined: source (official, mod), mapSize (steps 0, 1024², 2048², 4096², 8192², 16384²; the level's area is compared to the steps) and region. The text search covers the name, the level, the translated property values and the tile's optional filter hook (item.filterHook).",
+    "Display options: groupMode, clusterMode, displaySize (list, tiny, small, medium, large, huge; saved), showAuxContent (saved), sorting, showRecentMode, showFavouritesMode and defaultFreeroamAction (\"startFreeroam\" or \"configureFreeroam\", default \"configureFreeroam\", saved). The data version is 13.",
+    "Several functions accept an optional requestId: if provided, a snapshot is emitted via freeroamSelectorDisplayDataSnapshot so that the Vue interface ignores stale responses.",
+    "The default root path is { keys = {\"allFreeroam\"} }, whereas the breadcrumbs use \"allGameplay\": tiles.getTiles treats any unknown path as allGameplay, so the result is identical.",
+    "getDisplayDataOptions, setDisplayDataOption, resetDisplayDataToDefaults and updateFilterData do not call ensureInstances: they assume the instances have already been created (by getGameplayData, getDisplayData…), otherwise an error on nil.",
+    "exploreFolder and goToMod only log (TODO); getManagementDetails always returns { buttons = {} } and profilerFinish does nothing.",
+    "In getScreenHeaderTitleAndPath, string.format(\"%s\", clusterKey, groupKey, groupName) receives extra arguments (ignored).",
+    "The field M.displayDataInstance is also exposed after the first initialization."
+  ],
+  "fields": {
+    "backendName": {
+      "type": "string",
+      "desc": "Backend name: \"freeroamSelector\"."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before this one: ui_gameplaySelector_tiles and core_locales."
+    }
+  },
+  "functions": {
+    "getUiData": {
+      "desc": "Returns the selector data: items, displayData, filterList, activeFilters, lockedFiltersByProp and backendName. Loads the tiles if needed.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Interface data table."
+        }
+      ],
+      "internal": false
+    },
+    "getGameplayData": {
+      "desc": "Returns the selector data (tiles filtered by validBackends, filters, display options), recomputes them if the mods, settings or language have changed, and creates them on first request.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table items, filterList, activeFilters, lockedFiltersByProp, displayData."
+        }
+      ],
+      "internal": false
+    },
+    "getTiles": {
+      "desc": "Returns the tile groups for a path, via ui_gameplaySelector_tiles.getTiles. Clears the first group's label if it is \"freeroam\".",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Navigation path { keys = {...} }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Tile groups."
+        }
+      ],
+      "internal": false
+    },
+    "passesFilters": {
+      "desc": "Indicates whether a tile passes the filters, the search and the showAuxContent option; an isCareerOnly tile is refused as long as displayData.showCareerContent is false.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Tile tested."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the tile is displayed."
+        }
+      ],
+      "internal": false
+    },
+    "getDisplayData": {
+      "desc": "Returns the current display options (creates the instances if needed).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Option values by key."
+        }
+      ],
+      "internal": false
+    },
+    "updateDisplayData": {
+      "desc": "Changes a display option (displayDataInstance.setDisplayDataOption).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Option key."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        }
+      },
+      "internal": false
+    },
+    "updateFilterData": {
+      "desc": "Updates an internal datum of the filters module (filterInstance.updateData).",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Data key."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Value."
+        }
+      },
+      "internal": false
+    },
+    "clearAllFilters": {
+      "desc": "Clears all filters. Emits a snapshot if requestId is provided.",
+      "params": {
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Interface request identifier."
+        }
+      },
+      "internal": false
+    },
+    "isFavourite": {
+      "desc": "Indicates whether a tile is a favorite.",
+      "params": {
+        "itemKey": {
+          "type": "string",
+          "desc": "Tile key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if favorite."
+        }
+      ],
+      "internal": false
+    },
+    "toggleFavourite": {
+      "desc": "Toggles a tile's favorite status and returns the new state.",
+      "params": {
+        "itemDetails": {
+          "type": "table",
+          "desc": "Table with the field key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "New favorite state."
+        }
+      ],
+      "internal": false
+    },
+    "isRecent": {
+      "desc": "Indicates whether a tile is among the recent items.",
+      "params": {
+        "itemKey": {
+          "type": "string",
+          "desc": "Tile key."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if recent."
+        }
+      ],
+      "internal": false
+    },
+    "trackRecent": {
+      "desc": "Records a tile as recently used.",
+      "params": {
+        "itemKey": {
+          "type": "string",
+          "desc": "Tile key."
+        }
+      },
+      "internal": false
+    },
+    "getFilters": {
+      "desc": "Returns the filter definition (list, locked filters) after loading the data.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Result of filterInstance.getFilters()."
+        }
+      ],
+      "internal": false
+    },
+    "getActiveFilters": {
+      "desc": "Returns the active filters.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Active filters."
+        }
+      ],
+      "internal": false
+    },
+    "updateFilters": {
+      "desc": "Directly applies a complete filterByProp table, for example to restore the wizard's saved state without replaying the clicks. Locked filters are kept.",
+      "params": {
+        "newFilters": {
+          "type": "table",
+          "desc": "filterByProp form."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.updateFilters."
+        }
+      ],
+      "internal": false
+    },
+    "toggleFilter": {
+      "desc": "Enables or disables a filter value. Emits a snapshot if requestId is provided.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Option value."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.toggleFilter."
+        }
+      ],
+      "internal": false
+    },
+    "updateRangeFilter": {
+      "desc": "Sets the bounds of a range filter. Emits a snapshot if requestId is provided.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "min": {
+          "type": "number",
+          "desc": "Bottom bound."
+        },
+        "max": {
+          "type": "number",
+          "desc": "Top bound."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.updateRangeFilter."
+        }
+      ],
+      "internal": false
+    },
+    "resetRangeFilter": {
+      "desc": "Resets a range filter. Emits a snapshot if requestId is provided.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.resetRangeFilter."
+        }
+      ],
+      "internal": false
+    },
+    "resetSetFilter": {
+      "desc": "Resets a multiple-choice filter. Emits a snapshot if requestId is provided.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.resetSetFilter."
+        }
+      ],
+      "internal": false
+    },
+    "getSearchText": {
+      "desc": "Returns the current search text.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Entered text."
+        }
+      ],
+      "internal": false
+    },
+    "setSearchText": {
+      "desc": "Sets the search text. Emits a snapshot if requestId is provided.",
+      "params": {
+        "text": {
+          "type": "string",
+          "desc": "Search text."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of filterInstance.setSearchText."
+        }
+      ],
+      "internal": false
+    },
+    "getDisplayDataOptions": {
+      "desc": "Returns the display options definition. The instances must already exist.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display options."
+        }
+      ],
+      "internal": false
+    },
+    "setDisplayDataOption": {
+      "desc": "Sets a display option and returns the updated display data. Emits a snapshot if requestId is provided. Used for example by levelTiles.setAlwaysShowDialogue.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Option key."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Value."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display data."
+        }
+      ],
+      "internal": false
+    },
+    "resetDisplayDataToDefaults": {
+      "desc": "Resets the display options to their default values. Emits a snapshot if requestId is provided.",
+      "params": {
+        "requestId": {
+          "type": "any|nil",
+          "desc": "Request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display data."
+        }
+      ],
+      "internal": false
+    },
+    "getScreenHeaderTitleAndPath": {
+      "desc": "Builds the screen title and the breadcrumb (menu, freeroam selector, optional filters or search segment, current level or group). Uses customRootPath if it was set by openFreeroamSelectorForFreeroamConfigurator.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Current path { keys = {...} }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table title, isFiltered, pathSegments."
+        }
+      ],
+      "internal": false
+    },
+    "profilerFinish": {
+      "desc": "Does nothing (TODO in the code).",
+      "internal": true
+    },
+    "closedFromUI": {
+      "desc": "Called when the interface closes the selector: clears the custom details buttons and the custom root path, then emits the hook onFreeroamSelectorClosed.",
+      "internal": true
+    },
+    "getDetails": {
+      "desc": "Builds a tile's details by emitting the hook onGameplaySelectorGetDetails (the tile generators add their block to it) and returns the first block.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "The tile's showDetails data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Details block, nil if no generator responded."
+        }
+      ],
+      "internal": false
+    },
+    "requestDetails": {
+      "desc": "Builds a tile's details and sends them to the interface via the event freeroamSelectorDetails, with backendName, requestId, item and details.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "The tile's showDetails data."
+        },
+        "requestId": {
+          "type": "any",
+          "desc": "Interface request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The payload sent."
+        }
+      ],
+      "internal": false
+    },
+    "setCurrentSelectorPath": {
+      "desc": "Stores the path of the visible view, so that emitDisplayDataSnapshot rebuilds the snapshot on the right path. An invalid path is ignored; nil goes back to the root path.",
+      "params": {
+        "path": {
+          "type": "table|nil",
+          "desc": "Path { keys = {...} } (non-empty string keys)."
+        }
+      },
+      "internal": false
+    },
+    "resolveCurrentSelectorPath": {
+      "desc": "Returns the current view's path, or the default root path { keys = {\"allFreeroam\"} } if none was stored.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy of the path."
+        }
+      ],
+      "internal": false
+    },
+    "emitDisplayDataSnapshot": {
+      "desc": "Rebuilds the current view's snapshot (ui_gridSelector.getSelectorSnapshot, under pcall) and sends it to the interface via the event freeroamSelectorDisplayDataSnapshot with the requestId. Logs an error and returns false on failure.",
+      "params": {
+        "requestId": {
+          "type": "any",
+          "desc": "Interface request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the event was sent."
+        }
+      ],
+      "internal": false
+    },
+    "setCustomDetailsButtons": {
+      "desc": "Replaces the details buttons with a custom list (nil empties it). Each button has callback(levelName, spawnPointName, key) and meta (label, icon, primary, isDoubleClickAction, trackRecent).",
+      "params": {
+        "buttons": {
+          "type": "table|nil",
+          "desc": "List of buttons."
+        }
+      },
+      "internal": false
+    },
+    "getCustomDetailsButtons": {
+      "desc": "Returns the custom details buttons (used by levelTiles).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of buttons, empty by default."
+        }
+      ],
+      "internal": false
+    },
+    "executeButton": {
+      "desc": "Runs the details button with the given identifier via the buttonModule.",
+      "params": {
+        "buttonId": {
+          "type": "any",
+          "desc": "Button identifier."
+        },
+        "additionalData": {
+          "type": "any",
+          "desc": "Extra data passed to the callback."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of buttonInstance.executeButton."
+        }
+      ],
+      "internal": false
+    },
+    "getManagementDetails": {
+      "desc": "Always returns { buttons = {} } (TODO in the code).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table with empty buttons."
+        }
+      ],
+      "internal": false
+    },
+    "exitCallback": {
+      "desc": "Does nothing.",
+      "internal": true
+    },
+    "executeDoubleClick": {
+      "desc": "Runs the button marked isDoubleClickAction in a tile's details (or the only button if there is just one).",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "The tile's showDetails data."
+        }
+      },
+      "internal": false
+    },
+    "exploreFolder": {
+      "desc": "Only logs the path (not implemented).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Folder path."
+        }
+      },
+      "internal": false
+    },
+    "goToMod": {
+      "desc": "Only logs the mod id (not implemented).",
+      "params": {
+        "modId": {
+          "type": "string",
+          "desc": "Mod identifier."
+        }
+      },
+      "internal": false
+    },
+    "openFreeroamSelector": {
+      "desc": "Clears the filters, sets groupMode to \"system\" and clusterMode to \"automatic\", enables the \"freeroam\" system filter and navigates to the route \"menu.gameplay\".",
+      "internal": false
+    },
+    "openFromPause": {
+      "desc": "Opens the freeroam wizard from the pause menu, on the step configured in the setting freeroamSetupDefaultStep (level by default; level, vehicle, options or multiplayer), with returnRoute = \"pause\".",
+      "internal": false
+    },
+    "openFreeroamSelectorForFreeroamConfigurator": {
+      "desc": "Opens the selector to choose a spawn point: installs a \"Select spawnpoint\" button whose callback receives (levelName, spawnPointName), sets its own breadcrumb, navigates to \"menu.freeroamselector\" and emits the hook onFreeroamSelectorOpen.",
+      "params": {
+        "callback": {
+          "type": "function",
+          "desc": "Function called with levelName and spawnPointName on selection."
+        }
+      },
+      "internal": false
+    },
+    "onModDeactivated": {
+      "desc": "Hook called when a mod is deactivated: marks the data as needing recomputation.",
+      "internal": true
+    },
+    "onModActivated": {
+      "desc": "Hook called when a mod is activated: marks the data as needing recomputation.",
+      "internal": true
+    },
+    "onModManagerReady": {
+      "desc": "Hook called when the mod manager is ready: marks the data as needing recomputation.",
+      "internal": true
+    },
+    "onModManagerStateChanged": {
+      "desc": "Hook called when the mod manager state changes: marks the data as needing recomputation.",
+      "internal": true
+    },
+    "onSettingsChanged": {
+      "desc": "Hook called when the settings change: marks the data as needing recomputation.",
+      "internal": true
+    },
+    "onLanguageChanged": {
+      "desc": "Hook called when the language changes: marks the data as needing recomputation.",
+      "internal": true
+    }
+  }
+}

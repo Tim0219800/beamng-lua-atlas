@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/recoveryPrompt/setRecoveryPromptLimit.lua",
+  "module": "Flowgraph node \"Set Recovery Prompt Limits\" (category once_instant). Limits the number of uses of each recovery prompt button (-1 = unlimited); with no use remaining the button is no longer selectable. Number input pins: flipMission (5), recoverMission (5), submitMission (-1), restartMission (-1); custom number pins are allowed and saved. Depends on gameplay_walk.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the flowgraph editor (ImGui).",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Builds the limits table from the non-nil number pins, calls core_recoveryPrompt.setButtonLimits(limits) then resetButtonLimitCounters(counts) to reset the counters to zero.",
+          "internal": true,
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "arguments passed by the engine (unused)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

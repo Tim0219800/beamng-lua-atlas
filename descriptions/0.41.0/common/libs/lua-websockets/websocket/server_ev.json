@@ -1,0 +1,103 @@
+{
+  "path": "lua/common/libs/lua-websockets/websocket/server_ev.lua",
+  "module": "WebSocket server backend of lua-websockets for the lua-ev event loop ('ev' module, not provided by the game). listen accepts connections asynchronously, performs the handshake, then creates a callback-driven client object (on_message, on_close, on_error).",
+  "usage": "local srv = require('libs/lua-websockets/websocket/server_ev').listen({\n  port = 8080,\n  default = function(client)\n    client:on_message(function(c, msg, opcode) c:send(msg) end)\n  end\n})",
+  "notes": [
+    "Requires the 'ev' module (lua-ev); without it the require fails. Probably not used in the game (inferred from code).",
+    "Several error messages are displayed with print() rather than passed up to the callback."
+  ],
+  "functions": {
+    "listen": {
+      "desc": "Starts an asynchronous WebSocket server on the ev loop. Raises an error if the bind fails.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "port (default 80), interface (default '*'), loop (default ev.Loop.default), protocols (subprotocol -> function(client)), default (function(client)). protocols or default is required."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Server object: on_error(self, f), sock() (listening socket), close(keep_clients)."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "client": {
+      "desc": "Client object passed to the handler (state 'OPEN'). Callbacks are set with the on_* methods.",
+      "functions": {
+        "send": {
+          "desc": "Sends a message asynchronously (write buffer).",
+          "params": {
+            "message": {
+              "type": "string",
+              "desc": "Data."
+            },
+            "opcode": {
+              "type": "integer",
+              "desc": "Frame opcode (TEXT by default)."
+            }
+          }
+        },
+        "on_message": {
+          "desc": "Sets the receive callback.",
+          "params": {
+            "on_message": {
+              "type": "function",
+              "desc": "function(client, message, opcode)."
+            }
+          }
+        },
+        "on_close": {
+          "desc": "Sets the close callback.",
+          "params": {
+            "on_close": {
+              "type": "function",
+              "desc": "function(client, ...) ."
+            }
+          }
+        },
+        "on_error": {
+          "desc": "Sets the error callback.",
+          "params": {
+            "on_error": {
+              "type": "function",
+              "desc": "function(client, error)."
+            }
+          }
+        },
+        "broadcast": {
+          "desc": "Sends to all the clients of the same subprotocol.",
+          "params": {
+            "...": {
+              "type": "any",
+              "desc": "Arguments of send."
+            }
+          }
+        },
+        "close": {
+          "desc": "Closes the connection cleanly (CLOSE frame) with an expiry timeout.",
+          "params": {
+            "code": {
+              "type": "integer",
+              "desc": "Close code (default 1000)."
+            },
+            "reason": {
+              "type": "string",
+              "desc": "Reason."
+            },
+            "timeout": {
+              "type": "number",
+              "desc": "Seconds before forced close (default 3)."
+            }
+          }
+        },
+        "start": {
+          "desc": "Starts asynchronous reading of the messages; called by listen after the handler is called.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "path": "lua/ge/extensions/ui/photomode/effects.lua",
+  "module": "Photo mode post-processing effects: depth of field (DOF, with autofocus), SSAO, specular occlusion, screen-space shadows, SSR reflections, motion blur, dynamic reflections and mirror quality, occupant visibility, plus the flash state (delegated to ui_photomode_flash). The module reads and writes these values via the scenetree postFX objects, the $DOFPostFx::* variables and the graphics settings, saves the session's starting state (including to disk with ui_photomode_postFxPersistence) and restores it at the end.",
+  "usage": "local res = ui_photomode_effects.setEffectsState({dofEnabled = true, dofAutofocus = true, ssrQualityMode = \"High\"})\nif not res.ok then log('W', 'x', res.reason) end",
+  "notes": [
+    "The write functions require an active photo mode session (ui_photomode_shared.S.sessionActive), otherwise they return {ok = false, reason = \"session_inactive\"}.",
+    "Possible failure reasons: effects_state_invalid, effects_patch_empty, effect_unavailable, effect_set_failed, ssao_quality_invalid, ssr_quality_invalid, reflection_quality_invalid, mirrors_quality_invalid, screen_space_shadows_set_failed, effects_defaults_unavailable, preset_part_invalid, flash_set_failed.",
+    "Bounds applied by clamping (default on invalid value): dofMaxBlurNear 0 to 1 (0), dofMaxBlurFar 0 to 1 (0.15), dofFocusRange -100 to 250 (50), dofAperture 0.1 to 100 (8), dofFalloffSharpness 0.1 to 100 (1), motionBlurStrength 0 to 2 (0.5).",
+    "Mapping to engine variables: dofMaxBlurNear = $DOFPostFx::BlurMin, dofMaxBlurFar = BlurMax, dofFocusRange = FocusRangeMax, dofAperture = BlurCurveFar, dofFalloffSharpness = FocusRangeMin.",
+    "With dofAutofocus active and no dofFocusRange provided, the manual range is stored then FocusRangeMax is set to 0; it is restored when autofocus is disabled.",
+    "Accepted modes: reflectionQualityMode and mirrorsQualityMode = Disabled, Lowest, Low, Normal, High, Ultra; ssrQualityMode = Off, Low, Medium, High; ssaoQualityMode = Off, Normal, High (Low is mapped to Normal; a sample count >= 64 gives High).",
+    "applyPresetState accepts options.part (all, dof, ssao, specularOcclusion, screenSpaceShadows, ssr, motionBlur, reflections, occupants, flash) to apply only part of a preset; in this split, mirrorsQualityMode is part of \"reflections\".",
+    "In resetEffectsToDefaults, the results of applyEffectsStatePatch and restoreDofEffectsState are not checked: the function returns ok = true even if a step failed."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "ui_photomode_shared, ui_photomode_postFxPersistence, ui_photomode_flash, core_settings_graphic"
+    }
+  },
+  "functions": {
+    "setEffectsState": {
+      "desc": "Applies a partial effects patch: dofEnabled, dofAutofocus, dofMaxBlurNear, dofMaxBlurFar, dofFocusRange, dofAperture, dofFalloffSharpness, ssaoQualityMode (aliases ssaoQuality, ssaoSamples, ssaoEnabled), screenSpaceShadowsEnabled, specularOcclusionEnabled, ssrQualityMode, motionBlurEnabled, motionBlurStrength, reflectionQualityMode, mirrorsQualityMode, occupantsVisible. Numeric values clamped, modes validated. Stops at the first error (fields already applied stay applied).",
+      "params": {
+        "partialState": {
+          "type": "table",
+          "desc": "Fields to change"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state}"
+        }
+      ],
+      "internal": false
+    },
+    "getEffectsState": {
+      "desc": "Returns the current effects state (values, availability, defaults, defaultsAvailable, sessionActive, flash) with ok = session active, and reason = session_inactive otherwise.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display state"
+        }
+      ],
+      "internal": false
+    },
+    "resetEffectsToDefaults": {
+      "desc": "Reapplies the state captured at the start of the session, including the flash.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok, reason?, state?}"
+        }
+      ],
+      "internal": false
+    },
+    "buildState": {
+      "desc": "Builds the effects display state (same function as the local buildEffectsState).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State with values, availability, defaults, sessionActive, flash"
+        }
+      ],
+      "internal": false
+    },
+    "buildMetadataState": {
+      "desc": "Subset of the state to write into a photo's metadata: the 16 effect settings plus flash.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Settings"
+        }
+      ],
+      "internal": false
+    },
+    "captureSerializableState": {
+      "desc": "Reads the current values directly from the engine (postFX objects, $DOFPostFx::* variables, graphics settings) and returns them in raw form; unreadable values are nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Raw state"
+        }
+      ],
+      "internal": false
+    },
+    "captureRestoreState": {
+      "desc": "Captures the session's starting state and saves it via ui_photomode_postFxPersistence.saveRestoreState (merged with the persisted version), for restoration at the end. Called at the start of a photo mode session.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "restoreState": {
+      "desc": "Restores the starting state (re-read from persistence if it succeeded, otherwise from memory): first the non-DOF effects, then the DOF. Called at the end of a session.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "capturePresetState": {
+      "desc": "State to save in a preset (same as buildMetadataState).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Settings"
+        }
+      ],
+      "internal": false
+    },
+    "captureDefaultPresetState": {
+      "desc": "Default state for a preset (the session's starting state, with the default flash), or nil if the starting state was not captured.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Initial settings"
+        }
+      ],
+      "internal": false
+    },
+    "applyPresetState": {
+      "desc": "Applies an effects preset, in full or for a part (options.part), then delegates the flash sub-table to ui_photomode_flash.applyPresetState.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Preset state"
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "{part = part name} (optional)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{state} on success, otherwise {ok = false, reason}"
+        }
+      ],
+      "internal": false
+    }
+  }
+}

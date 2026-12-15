@@ -1,0 +1,100 @@
+{
+  "path": "lua/ge/extensions/editor/shapeEditor.lua",
+  "module": "World editor Shape Editor: a window that previews a 3D model (.dae and others) through the C++ ShapePreview object, with an orbital camera and several tabs (Details, Render, Nodes, Sequence, Material, Imposter, and LOD WIP if createMeshLOD exists). It can export to Collada or Wavefront obj, read the nodes, animation sequences and materials, manage the imposter and generate LODs. The mesh constructor settings are stored in a .cs file next to the model ('//JSON:' prefix). A modder uses it to inspect a TSStatic or an asset.",
+  "usage": "extensions.editor_shapeEditor.showShapeEditorLoadFile('/levels/GridMap/art/shapes/buildings/busstop_grid.dae')",
+  "notes": [
+    "The window menu is in the 'Assets' group; the window shows 'too small' if its render area is smaller than 150 px.",
+    "The 'Open in Shape Editor' button is added to the inspector header for a selected TSStatic.",
+    "Preference shapeEditor.general.autoOpenSelectedObject (bool, true by default): automatically loads the model of the selected TSStatic if the window is visible.",
+    "showShapeEditorLoadFile does not stop when the file does not exist: it logs 'File doesn't exist' then keeps loading.",
+    "Some buttons (dumpShapeInfo, getTSShapeInfo) only appear if beamng_buildtype equals INTERNAL.",
+    "onPreRender is commented out in the public interface: rendering is done in onEditorGui when the area is marked dirty."
+  ],
+  "functions": {
+    "showShapeEditorLoadFile": {
+      "desc": "Loads a model into the preview: sets it in ShapePreview, resets the orbit, shows the window, reads the shape info (details/LODs, sequences), the mesh constructor .cs file and the imposter settings.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Path of the 3D model, e.g. /levels/.../x.dae."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onEditorInitialized": {
+      "desc": "Editor initialization hook: creates ShapePreview, adds the 'Shape Editor' menu entry (Assets group) and registers the window (800x600).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Draw hook called every frame: draws the window, the 3D render and the tabs.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorInspectorHeaderGui": {
+      "desc": "Hook called to draw the inspector header: adds the 'Open in Shape Editor' button for the first selected object if it is of class TSStatic.",
+      "params": {
+        "inspectorInfo": {
+          "type": "table",
+          "desc": "Inspector info; its selection.object key contains the selected ids."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onEditorObjectSelectionChanged": {
+      "desc": "Hook called when the selection changes: if the window is visible and the autoOpenSelectedObject preference is enabled, loads the model of the selected TSStatic.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Hook: registers the shapeEditor category and the general.autoOpenSelectedObject preference.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onEditorExitLevel": {
+      "desc": "Hook called when leaving the level: clears the preview shape.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Hook called when the editor is deactivated: restores the preview material and removes the highlight material.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Serialization hook (Lua reload): returns meshFile and highlightMaterialName.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{meshFile, highlightMaterialName}."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restore hook after a Lua reload: recreates ShapePreview, reloads the model and the highlight material.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

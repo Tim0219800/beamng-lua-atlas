@@ -1,0 +1,386 @@
+{
+  "path": "lua/ge/extensions/editor/decalSpline/splineMgr.lua",
+  "module": "Spline manager of the editor's Decal Spline tool (prefix \"Decal Spline\", edit mode decalSplineEditMode): a decal spline follows a path (nodes, widths, normals) on which decals are distributed (spacing, jitter, rotation, atlas rows/columns, scale, frame, up to 4 components). The module keeps the list of splines and an id to index table, creates/deletes/splits/joins splines, handles undo/redo, profile copy, serialization (binary buffer or session JSON table), links with master splines, and rebuilds the geometry and decals of splines marked isDirty.",
+  "notes": [
+    "A spline is a table: name, id (UUID), isDirty, isLoop, isLink/linkId, nodes (vec3), widths, nmls, divPoints/divWidths/tangents/binormals/normals/discMap (recomputed derived geometry), isEnabled, isAliasRoundRobin, roadLength, spacing, jitter, randomSeed, and per component n (1 to 4): rotN, numRowsN, numColsN, scaleN, frameN.",
+    "Slider default values: spacing 0, jitter 0, rot 1, randomSeed 41225, numRows 4, numCols 2, scale 1, frame 3, default material asphalt_patches; minimum 100 subdivisions; minimum path import size 10 m.",
+    "Any modification of a spline goes through isDirty = true: updateDirtyDecalSplines (called every frame by the tool) then rebuilds the geometry (catmullRomRaycast) and the decals (pop.populateDecalSpline). Fewer than 2 nodes: decals and derived geometry deleted.",
+    "A disabled spline (isEnabled = false) whose decals already exist is not rebuilt.",
+    "convertPathsToDecalSplines creates a spline for each path even if the path is too small (the spline then stays empty), and the log message counts #paths - #decalSplines (wrong if splines already existed).",
+    "deepCopyDecalSplineState is listed twice in the public interface (same function)."
+  ],
+  "functions": {
+    "getToolPrefixStr": {
+      "desc": "Returns the tool prefix (\"Decal Spline\").",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "prefix"
+        }
+      ]
+    },
+    "getEditModeKey": {
+      "desc": "Returns the edit mode key (\"decalSplineEditMode\").",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "key"
+        }
+      ]
+    },
+    "getDecalSplines": {
+      "desc": "Returns the splines table (reference, not copied).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array of splines"
+        }
+      ]
+    },
+    "getSplineMap": {
+      "desc": "Returns the spline id to index table.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, integer>",
+          "desc": "id to index"
+        }
+      ]
+    },
+    "setDecalSpline": {
+      "desc": "Places a spline at the given index and marks it isDirty.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "spline"
+        },
+        "idx": {
+          "type": "integer",
+          "desc": "index (1-based)"
+        }
+      }
+    },
+    "setDecalSplines": {
+      "desc": "Places all splines of an array at the same indices (each marked isDirty); does not delete the others.",
+      "params": {
+        "splines": {
+          "type": "table",
+          "desc": "array of splines"
+        }
+      }
+    },
+    "getDefaultSliderParams": {
+      "desc": "Returns the default slider values of the interface.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "spacing, jitter, rot, randomSeed, numRows, numCols, scale, frame..."
+        }
+      ]
+    },
+    "addNewDecalSpline": {
+      "desc": "Adds a new empty spline at the end with a unique name (\"Decal Spline N\"), an Engine.generateUUID() UUID and the default parameters.",
+      "params": {}
+    },
+    "splitDecalSpline": {
+      "desc": "Splits a spline at the given node into two splines. A loop is opened in place, starting at the chosen node.",
+      "params": {
+        "selectedSplineIdx": {
+          "type": "integer",
+          "desc": "spline index"
+        },
+        "selectedNodeIdx": {
+          "type": "integer",
+          "desc": "index of the split node"
+        }
+      }
+    },
+    "joinDecalSplines": {
+      "desc": "Joins two non-looped splines: the concatenated geometry is applied to the first, the second is deleted. No effect if the node indices are invalid.",
+      "params": {
+        "splineIdx1": {
+          "type": "integer",
+          "desc": "index of the first spline (kept)"
+        },
+        "nodeIdx1": {
+          "type": "integer",
+          "desc": "end node of the first"
+        },
+        "splineIdx2": {
+          "type": "integer",
+          "desc": "index of the second spline (deleted)"
+        },
+        "nodeIdx2": {
+          "type": "integer",
+          "desc": "end node of the second"
+        }
+      }
+    },
+    "removeDecalSpline": {
+      "desc": "Deletes a spline, removes its decals from the scene, updates the index table, and deletes the decal folder if no spline remains.",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "index (1-based)"
+        }
+      }
+    },
+    "removeLinkedDecalSpline": {
+      "desc": "Deletes a spline from its id (called when the master layer is deleted). No effect if the id is unknown.",
+      "params": {
+        "splineId": {
+          "type": "string",
+          "desc": "spline id"
+        }
+      }
+    },
+    "removeAllDecalSplines": {
+      "desc": "Deletes the splines. With isIncludeDisabled true, all of them; otherwise only those enabled and not linked.",
+      "params": {
+        "isIncludeDisabled": {
+          "type": "boolean",
+          "desc": "include disabled (and linked) splines"
+        }
+      }
+    },
+    "deepCopyDecalSpline": {
+      "desc": "Deep copy (string.buffer encode/decode) of a spline, with the derived geometry cleared.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "spline"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "copy"
+        }
+      ]
+    },
+    "deepCopyDecalSplineState": {
+      "desc": "Deep copy of all splines (for the undo history).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array of copies"
+        }
+      ]
+    },
+    "singleSplineEditUndo": {
+      "desc": "Undoes a single-spline edit with decalSplineData.old (if present).",
+      "params": {
+        "decalSplineData": {
+          "type": "table",
+          "desc": "{old, new}"
+        }
+      },
+      "internal": true
+    },
+    "singleSplineEditRedo": {
+      "desc": "Redoes a single-spline edit with decalSplineData.new (if present).",
+      "params": {
+        "decalSplineData": {
+          "type": "table",
+          "desc": "{old, new}"
+        }
+      },
+      "internal": true
+    },
+    "transSplineEditUndo": {
+      "desc": "Undoes a global edit: deletes all splines, restores data.old, marks everything isDirty and recomputes the index table.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{old, new} with arrays of splines"
+        }
+      },
+      "internal": true
+    },
+    "transSplineEditRedo": {
+      "desc": "Redoes a global edit with data.new.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{old, new} with arrays of splines"
+        }
+      },
+      "internal": true
+    },
+    "copyDecalSplineProfile": {
+      "desc": "Copies the profile (decal distribution parameters) of a spline, without nodes, widths, nmls or derived geometry.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "source spline"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "profile"
+        }
+      ]
+    },
+    "pasteDecalSplineProfile": {
+      "desc": "Applies a profile to a spline: deletes its decals, copies the parameters (spacing, jitter, rotN, numRowsN, numColsN, scaleN, frameN...) and marks it isDirty.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "target spline"
+        },
+        "profile": {
+          "type": "table",
+          "desc": "profile from copyDecalSplineProfile"
+        }
+      }
+    },
+    "serializeDecalSpline": {
+      "desc": "Serializes a spline into a binary blob (string.buffer) for the editor.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "spline"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "encoded data"
+        }
+      ]
+    },
+    "serializeDecalSplineToTable": {
+      "desc": "Serializes a spline into a portable table for a session file: derived geometry cleared, scene handle removed, the live spline is not modified.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "spline"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "simple table"
+        }
+      ]
+    },
+    "deserializeDecalSpline": {
+      "desc": "Deserializes a spline from the editor blob (string) or a session JSON table. On the JSON path, the derived tables are empty and the positions rehydrated as vec3 before the first build.",
+      "params": {
+        "data": {
+          "type": "string|table",
+          "desc": "blob or table"
+        },
+        "isCreateObject": {
+          "type": "boolean|nil",
+          "desc": "(inferred from code) indicates whether the object must be created"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "spline"
+        }
+      ]
+    },
+    "recomputeIdMap": {
+      "desc": "Recomputes the id to index table (called by the session utility after a load).",
+      "params": {}
+    },
+    "updateDirtyDecalSplines": {
+      "desc": "Rebuilds the isDirty splines: vertical raycasts of the nodes, Catmull-Rom geometry, decals, length; marks the edit in the session if at least one was rebuilt. Called every frame by the tool.",
+      "params": {},
+      "internal": true
+    },
+    "convertPathsToDecalSplines": {
+      "desc": "Converts paths from an image (points in terrain grid) into splines: world coordinates via the terrain editor, terrain normals. Paths whose smallest dimension is at most 10 m are not imported (see notes).",
+      "params": {
+        "paths": {
+          "type": "table",
+          "desc": "array of {points, widths}"
+        }
+      }
+    },
+    "getCurrentDecalSplineList": {
+      "desc": "List of enabled splines as {name, id, type} (type = tool prefix), for the selectors of other tools.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "array of {name, id, type}"
+        }
+      ]
+    },
+    "isLinked": {
+      "desc": "Indicates whether the spline with the given id is linked to a master spline.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "spline id"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if linked"
+        }
+      ]
+    },
+    "setLink": {
+      "desc": "Enables or disables the link of a spline with a group, deletes its decals and marks it isDirty.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "spline id"
+        },
+        "groupId": {
+          "type": "string|nil",
+          "desc": "link group id"
+        },
+        "isLink": {
+          "type": "boolean",
+          "desc": "link or unlink"
+        }
+      }
+    },
+    "updateLinkedDecalSpline": {
+      "desc": "Updates a linked spline with the geometry of the master spline (nodes, widths, normals, loop). If fewer than 2 points, clears the derived geometry and deletes the decals.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "spline id"
+        },
+        "points": {
+          "type": "table",
+          "desc": "vec3 nodes"
+        },
+        "widths": {
+          "type": "table",
+          "desc": "widths"
+        },
+        "nmls": {
+          "type": "table",
+          "desc": "normals"
+        },
+        "isLoop": {
+          "type": "boolean",
+          "desc": "loop"
+        },
+        "isConformToTerrain": {
+          "type": "boolean",
+          "desc": "(not used in the function)"
+        }
+      }
+    },
+    "unlinkAll": {
+      "desc": "Unlinks all linked splines and marks all splines isDirty.",
+      "params": {}
+    }
+  }
+}

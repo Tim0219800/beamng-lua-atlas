@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/getVehicleData.lua",
+  "module": "Flowgraph node \"Get Traffic Vehicle Data\" (repeat_instant). Reads the parameters of an active traffic vehicle (gameplay_traffic.getTrafficData): role (role name), state, camVisible, crashDamage, respawnCount.",
+  "notes": [
+    "If the vehicle is not in traffic, the outputs keep their old values."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "work": {
+          "desc": "Copies the data of traffic vehicle vehId to the outputs.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "path": "lua/vehicle/controller/couplings/containerLockFollow.lua",
+  "module": "\"Follower\" side of the container locking system (twist-locks): placed on the receiving vehicle (for example the container), it responds to the `containerLockLead` controller of another vehicle. It provides the position of its lock sites, receives an alignment force from the leader, enables or disables its couplers according to an electrics, and stiffens or softens the lock beams when all sites are locked. Exchanges between vehicles go through `obj:queueObjectLuaCommand` to `controller.getControllersByType('couplings/containerLockFollow')`.",
+  "notes": [
+    "Jbeam keys: `lockSites` (header table) with `name`, `feelerCouplerNodeName`, `lockCouplerNodeName`, `aligningForceNodeName`, `couplerLockBeamsTag`, `couplerLockBeamsUnlockedSpring`, `couplerLockBeamsLockedSpring`, `couplerLockBeamsUnlockedDamp`, `couplerLockBeamsLockedDamp`, `needsVisualLockProp` (true by default), `isEnabledElectricsName` and `isEnabledElectricsValue` (1 by default).",
+    "Sites are keyed by the id (cid) of the feeler node, which also serves as the `lockSiteId` identifier on the leader side.",
+    "When a site is disabled (electrics different from the expected value), the tags of its feeler and lock nodes receive the suffix `_disabled`, which prevents coupling.",
+    "Electrics written: `<name>_<site>_lock_is_locked` (1 if locked).",
+    "Anomaly: debugDraw is defined in the file but is not exported in M, so it is never called. `beamBroken` is exported but empty. The `lockNodeFeelerLookup` array is module-level and is not emptied in init.",
+    "In onCouplerDetached, the search for the \"feeler\" site uses the node id directly, and that for the \"lock\" site goes through lockNodeFeelerLookup."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "requestFollowLastLockCouplerPosition": {
+      "desc": "Called remotely by the leader: returns the world position of the lock node of the site whose lock node has the given id, via the leader's lastLockCouplerPositionCallback.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "Id of the leader vehicle to call back."
+        },
+        "controllerName": {
+          "type": "string",
+          "desc": "Name of the leader controller."
+        },
+        "lockCouplerNodeId": {
+          "type": "integer",
+          "desc": "cid of this vehicle's lock node."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "requestFollowLockCouplerPosition": {
+      "desc": "Called remotely by the leader: returns the world position of a site's lock node (and `needsVisualLockProp`) via the leader's lockSitePositionCallback.",
+      "params": {
+        "objId": {
+          "type": "integer",
+          "desc": "Id of the leader vehicle to call back."
+        },
+        "controllerName": {
+          "type": "string",
+          "desc": "Name of the leader controller."
+        },
+        "lockSiteId": {
+          "type": "integer",
+          "desc": "Site id (cid of the feeler node)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "applyAligningForce": {
+      "desc": "Called remotely by the leader: stores the alignment force to apply to the site's alignment node (ignored if the lock node is already coupled).",
+      "params": {
+        "lockSiteId": {
+          "type": "integer",
+          "desc": "Site id."
+        },
+        "forceVector": {
+          "type": "vec3|nil",
+          "desc": "Force vector (N), nil to cancel it."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: applies the alignment force, enables or disables each site according to its electrics, publishes the locked state and adjusts the stiffness of the lock beams (locked only if all sites are).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "beamBroken": {
+      "desc": "Beam break hook, empty.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "cid of the beam."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Break energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Hook: if the node is a lock node, sets the site to the locked state, clears the alignment force and stiffens the lock beams.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "cid of the local node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "cid of the other vehicle's node."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Hook: clears the site's alignment force and, for a lock node, sets the site back to unlocked.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "cid of the local node."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "cid of the other vehicle's node."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Breaking force (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Clears the alignment forces, forces the re-evaluation of the activation and resets the lock electrics to 0.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Builds the lock sites from the jbeam (nodes, tags, lock beams, electrics) and softens the lock beams.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

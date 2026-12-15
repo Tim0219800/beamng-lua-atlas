@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/scriptAI/playRecording.lua",
+  "module": "Node \"Play ScriptAI Recording\" (color ai, repeat_p_duration). Makes a vehicle replay a ScriptAI recording read from a .track.json file. Inputs: start (pulse), stop (pulse), fileName, vehId (no value = player), loopCount (-1 by default if empty). The file is searched relative to the project then in /replays/scriptai/tracks/. Data renderDebug: draws the path. No output pins.",
+  "notes": [
+    "The file's comment states that the category is technically f_duration but that no callback exists for end pins."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes recording=nil, data.renderDebug=false and running=false.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Restricts the file picker of fileName to .track.json files.",
+          "internal": true
+        },
+        "getVeh": {
+          "desc": "Returns the vehicle whose id is given as input, or the player's vehicle (getPlayerVehicle(0)) without input.",
+          "internal": false
+        },
+        "play": {
+          "desc": "Loads the recording, sets loopCount and loopType \"firstOnlyTeleport\" then sends ai.startFollowing(recording).",
+          "internal": false
+        },
+        "stop": {
+          "desc": "Sets running to false and sends ai.stopFollowing() to the vehicle.",
+          "internal": false
+        },
+        "loadRecording": {
+          "desc": "Reads the JSON file trying three locations (relative to the project, tracks folder, tracks folder + extension) and stores it.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Calls play on the start pulse, or stop on the stop pulse.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays a Load button, the state and the recording info (vehicle, level, number of points, duration); draws the path if renderDebug.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

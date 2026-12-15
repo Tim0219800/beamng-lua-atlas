@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/gameplay/drag/dragTypes/bracketRace.lua",
+  "module": "\"Bracket race\" race type: each driver announces a dial (target time) and wins by getting close to it without beating it. Loaded by gameplay_drag_core when dragType is 'bracketRace'. Every frame, onUpdate advances each local racer (updateRacer then the phaseHandlers phase function named like the phase: stage, countdown, race, stop, emergencyStop), then triggers the group phase changes according to the mode (solo, MP host, MP client). startActivity sets the start delays from the dials (setDialsData).",
+  "notes": [
+    "Ranking (generateWinData): first those who finished slower than their dial (dialDiff >= 0, from smallest to largest gap), then those who did better than their dial (\"breakout\", dialDiff < 0, from smallest absolute gap), then the disqualified or those without a dial.",
+    "A dial <= 0 is considered unset (case of an MP driver who arrived late): dialNotSet = true, dialDiff = 0, ranked with the disqualified.",
+    "Remote racers in MP (isLocalRacer == false) are not simulated locally; MP clients wait for the host's broadcast for phase transitions.",
+    "A phase whose name matches no phaseHandlers function produces a log error and is ignored.",
+    "The activity ends (dragData.isCompleted = true) when all local racers are finished.",
+    "Other modules only call startActivity, resetDragRace and generateWinData (via core.getExtension)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_drag_core, gameplay_drag_phaseHandlers."
+    }
+  },
+  "functions": {
+    "generateWinData": {
+      "desc": "Builds the ranked list of results: each entry contains vehId, lane, time (important timer), dialDiff, dialNotSet, isPlayable, disqualified. Order: positive gaps ascending, then breakouts (absolute gap ascending), then disqualified/no dial (players first, then lane, then vehId).",
+      "params": {
+        "dragData": {
+          "type": "table",
+          "desc": "Race data with racers."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of results, {} if no racers."
+        }
+      ]
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook: retrieves the references to core and phaseHandlers and resets the activity.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook, active only when the activity is started: simulates the local racers, calls the function of their phase, changes phase when it is completed (without dependency), marks the race as finished and handles the grouped phase advancement according to solo/host/client.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetDragRace": {
+      "desc": "Stops the activity (hasActivityStarted = false).",
+      "params": {},
+      "returns": []
+    },
+    "startActivity": {
+      "desc": "Starts the activity: dragData.isStarted = true and computes each racer's start delays from the value of its dial timer (phaseHandlers.setDialsData). Called by core.startDragRaceActivity.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/hideGameUI.lua",
+  "module": "Flowgraph node \"Hide Game UI\" (category repeat_instant, author BeamNG): shows or hides the normal game UI (apps, etc.) with extensions.ui_visibility.setCef(not value). Input \"value\" (true = hide).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "work": {
+          "desc": "Calls ui_visibility.setCef(not value) every frame.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

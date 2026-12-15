@@ -1,0 +1,132 @@
+{
+  "path": "lua/ge/extensions/gameplay/util/sortedList.lua",
+  "module": "List of objects ordered by `sortOrder`, with an index by id (objects) and by name (byName). It builds objects through a provided constructor, and handles sorting, moving, serialization and debug drawing. The module returns a list constructor; it is used for gameplay editor collections (sites, zones, etc.).",
+  "usage": "local liste = require(\"gameplay/util/sortedList\")(\"zones\", parent, function(parent, name, forceId) return maClasse(parent, name, forceId) end)\nlocal obj = liste:create(\"zone1\")\nliste:buildNamesDir()",
+  "notes": [
+    "Created objects must have id, name, sortOrder, drawDebug(), onSerialize() and onDeserialized().",
+    "objects has a metatable: reading a nonexistent id returns {name = \"Missing!\", missing = true, id = -1} instead of nil.",
+    "byName is only updated by buildNamesDir(); in case of duplicate names, the first sorted object wins.",
+    "create() forces obj.isProcedural = false; only non-procedural objects are serialized.",
+    "In onDeserialized, old ids are recorded in oldIdMap[oldId] = new id.",
+    "The postClear, postRemove and postCreate hooks default to nop and can be replaced on the instance."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Ordered list. Fields: name, parent, objectConstructor, objects (id -> object), sorted (sorted array), byName.",
+      "functions": {
+        "init": {
+          "desc": "Creates the (empty) list.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "List name."
+            },
+            "parent": {
+              "type": "table",
+              "desc": "Parent object passed to the element constructor."
+            },
+            "objectConstructor": {
+              "type": "function",
+              "desc": "function(parent, name, forceId) returning a new element."
+            }
+          },
+          "internal": true
+        },
+        "clear": {
+          "desc": "Clears the list (objects, sorted, byName) then calls postClear.",
+          "params": {}
+        },
+        "create": {
+          "desc": "Creates an element via objectConstructor, registers it and re-sorts (unless skipSort), then calls postCreate.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Element name."
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "Forced id."
+            },
+            "skipSort": {
+              "type": "boolean|nil",
+              "desc": "Do not re-sort (useful for batch creation)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "New element."
+            }
+          ]
+        },
+        "remove": {
+          "desc": "Removes an element (object or id), re-sorts then calls postRemove.",
+          "params": {
+            "obj": {
+              "type": "table|integer",
+              "desc": "Element or its id."
+            }
+          }
+        },
+        "sort": {
+          "desc": "Rebuilds sorted according to sortOrder and renumbers sortOrder from 1 to N.",
+          "params": {}
+        },
+        "move": {
+          "desc": "Swaps an element's position with its neighbor in the given direction.",
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Element id."
+            },
+            "dir": {
+              "type": "integer",
+              "desc": "-1 toward the start, +1 toward the end."
+            }
+          }
+        },
+        "buildNamesDir": {
+          "desc": "Rebuilds the byName index.",
+          "params": {}
+        },
+        "drawDebug": {
+          "desc": "Calls drawDebug(drawMode) on each element.",
+          "params": {
+            "drawMode": {
+              "type": "any",
+              "desc": "Draw mode passed through unchanged."
+            }
+          }
+        },
+        "onSerialize": {
+          "desc": "Returns the list of serialized non-procedural elements, in order.",
+          "params": {
+            "parent": {
+              "type": "any",
+              "desc": "Unused."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Element data."
+            }
+          ]
+        },
+        "onDeserialized": {
+          "desc": "Clears the list and recreates the elements from the data.",
+          "params": {
+            "data": {
+              "type": "table[]|nil",
+              "desc": "Serialized data."
+            },
+            "oldIdMap": {
+              "type": "table<integer, integer>",
+              "desc": "Table filled with old id -> new id."
+            }
+          }
+        }
+      }
+    }
+  }
+}

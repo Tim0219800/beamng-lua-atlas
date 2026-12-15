@@ -1,0 +1,529 @@
+{
+  "path": "lua/ge/extensions/ui/liveries/decal.lua",
+  "module": "Lua-side logic of the livery editor's decals screen. It wraps editor_api_dynamicDecals: layer stack (list, selection, highlight, visibility, duplication, deletion, reordering), painting and mirroring of a decal, and the transform mode (scale, skew, rotation, projection, mouse placement) for a new decal or an existing one. It sends its state to the UI through guihooks (events liveries_decal_layersUpdated, liveries_decal_selectionChanged, liveries_decal_transformUpdated). The route hooks of routeLifecycleCallbacks call it.",
+  "usage": "ui_liveries_decal.setup()\nui_liveries_decal.select(layerUid)\nui_liveries_decal.setPaint(layerUid, {color = {1, 0, 0, 1}, metallic = 0.5, roughness = 0.3})",
+  "notes": [
+    "The module is only active between setup and teardown (isActive); getPaint, setPaint, getLayerMirror and setLayerMirror refuse (warning + nil or false) if it is not active.",
+    "The displayed stack contains only layers of type decal, linkedSet and group; the most recent layer is placed first in the tree sent to the UI.",
+    "The first root element of the stack is the fill layer: a decal cannot be moved under it (FIRST_MOVABLE_ROOT_INDEX = 2). Only root decals can be reordered.",
+    "Transform speeds per second at full deflection: scale 0.5; skew 2 (clamped to ±2); rotation π rad (value wrapped to [0, 2π[). The minimum scale is 0.01. The \"small increments\" option multiplies these speeds by 0.1; \"lock ratio\" applies the sum of the horizontal and vertical deltas to both axes.",
+    "In the snapshots sent to the UI, scale x corresponds to the API's scale.x and y to scale.z; rotation is in degrees (1 decimal), numbers are formatted strings.",
+    "An existing decal can only be re-transformed if its UV cursor (cursorPosScreenUv) is centered within 0.01 around (0.5, 0.5), otherwise beginExistingTransform refuses and returns false.",
+    "The decal color's alpha also serves as opacity; the transform cursor is displayed with alpha 1 and hidden with alpha 0.",
+    "The \"LiveriesDecalTransform\" action map is pushed during the transform, and removed on exit or when the settings are opened (suspendTransformActionMap).",
+    "The dynamicDecals_* functions are hooks called by editor_api_dynamicDecals; do not call them yourself.",
+    "api is captured only once when the file loads (local api = extensions.editor_api_dynamicDecals); if the extension was not yet loaded at that time, api stays nil and most functions do nothing."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before this one: editor_api_dynamicDecals, ui_liveries, ui_liveries_camera, ui_liveries_paint, ui_liveries_textures."
+    }
+  },
+  "functions": {
+    "setup": {
+      "desc": "Activates the module: clears the selection, the add target and the highlight, then rebuilds the layer list.",
+      "internal": false
+    },
+    "teardown": {
+      "desc": "Deactivates the module: ends the existing decal transform, hides the cursor, clears the selection, the selected texture (ui_liveries_textures.clearSelectedItem) and the layer list, and turns off the highlight.",
+      "internal": false
+    },
+    "notifyUi": {
+      "desc": "Sends the layer list and the current selection back to the UI.",
+      "internal": false
+    },
+    "select": {
+      "desc": "Selects a layer (and highlights it), or deselects if layerUid is nil. Notifies the UI of the change.",
+      "params": {
+        "layerUid": {
+          "type": "string|nil",
+          "desc": "Layer uid, or nil to deselect."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the API is missing or the layer is not found, otherwise true."
+        }
+      ],
+      "internal": false
+    },
+    "toggleLayerVisibility": {
+      "desc": "Enables or disables the display of a layer (enabled field), on a copy of the layer passed to setLayer, then refreshes the list.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "internal": false
+    },
+    "toggleLayerHighlight": {
+      "desc": "Highlights the layer if it is not already (only if it is enabled), otherwise turns off the highlight. Refreshes the list.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "internal": false
+    },
+    "duplicateLayer": {
+      "desc": "Duplicates a layer via api.duplicateLayer from its index and its parent.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "internal": false
+    },
+    "deleteLayer": {
+      "desc": "Deletes a layer via api.removeLayer.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "internal": false
+    },
+    "reorderLayers": {
+      "desc": "Applies a new root layer order, provided it corresponds to the move of a single decal. Finds the moved layer, computes the target index taking the fill layer into account and calls api.moveLayer; the refresh comes back through the dynamicDecals_moveLayer hook.",
+      "params": {
+        "orderedUids": {
+          "type": "string[]",
+          "desc": "Uids of the root layers in displayed order (first = top)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false with a warning if the order is invalid, the layer is not a root decal or no anchor neighbor exists."
+        }
+      ],
+      "internal": false
+    },
+    "getPaint": {
+      "desc": "Returns a layer's paint (ui_liveries_paint.getLayerPaint). Active module required.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Table layerUid, color, metallic, roughness, presets."
+        }
+      ],
+      "internal": false
+    },
+    "setPaint": {
+      "desc": "Applies a paint to a layer (ui_liveries_paint.setLayerPaint). Active module required.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        },
+        "paint": {
+          "type": "table",
+          "desc": "color {r, g, b, a}, metallic, roughness, normalized between 0 and 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the update was done."
+        }
+      ],
+      "internal": false
+    },
+    "getLayerMirror": {
+      "desc": "Returns the mirror flags of a validated decal; the mirror plane offset (mirrorOffset) is global to the editor, not per layer.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Table layerUid, mirrored, flipMirroredDecal, mirrorOffset."
+        }
+      ],
+      "internal": false
+    },
+    "setLayerMirror": {
+      "desc": "Updates mirrored and flipMirroredDecal of a layer, on a copy passed to setLayer so as not to touch the API history.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Layer uid."
+        },
+        "mirror": {
+          "type": "table",
+          "desc": "Table with mirrored and flipMirroredDecal (booleans; anything that is not true is false)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the update was done."
+        }
+      ],
+      "internal": false
+    },
+    "getTransformPaint": {
+      "desc": "Returns the paint of the decal being transformed: the API's current color, metallic and roughness, the vehicle's presets, and the layerUid of the layer being edited (or \"transform-preview\" for a new decal).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Paint table, nil if the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "setTransformPaint": {
+      "desc": "Applies color (normalized RGBA, alpha is used as opacity), metallic and roughness to the decal being transformed, then calls api.onUpdate_.",
+      "params": {
+        "paint": {
+          "type": "table",
+          "desc": "color {r, g, b, a}, metallic, roughness (optional, 0 to 1)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the API is missing or paint is not a table."
+        }
+      ],
+      "internal": false
+    },
+    "showSelectedCursor": {
+      "desc": "Prepares the placement of a new decal: uses the selected texture as color texture, projects the decal, resets transform and mirror to defaults, pushes the transform action map and starts ui_liveries_camera.startTransform. If a gamepad is used, disables mouse placement. Warns if no texture is selected.",
+      "internal": false
+    },
+    "hideSelectedCursor": {
+      "desc": "Ends transform mode: removes the action map, resets the inputs to zero, stops the camera transform, makes the decal transparent (alpha 0), turns off the projection and restores the mouse setting if needed.",
+      "internal": false
+    },
+    "suspendTransformActionMap": {
+      "desc": "Removes the transform action map and resets the inputs to zero (used when the settings are opened).",
+      "internal": false
+    },
+    "resumeTransformActionMap": {
+      "desc": "Pushes the transform action map again if it is not active.",
+      "internal": false
+    },
+    "beginExistingTransform": {
+      "desc": "Opens a re-transform session for an existing decal: stores a copy of the layer, its highlight state and an applied flag. Replaces any previous session. Refuses if the layer is not found, is not a decal or is not centered.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "Decal uid."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the session is open."
+        }
+      ],
+      "internal": false
+    },
+    "showExistingCursor": {
+      "desc": "Displays the existing decal's cursor: hides the original layer, copies its texture, color, scale, skew, rotation, projection and mirror into the API, projects the decal, pushes the action map and starts ui_liveries_camera.startTransformAtLayer. Warns if there is no session.",
+      "internal": false
+    },
+    "endExistingTransform": {
+      "desc": "Closes the re-transform session: hides the cursor and, if nothing was applied, restores the layer's original visibility and highlight, then refreshes the list.",
+      "internal": false
+    },
+    "startAddDecal": {
+      "desc": "Prepares adding a decal above an existing decal (or at the top of the stack if the uid is not a decal) then navigates to the route \"liveries.edit.decals.camera\".",
+      "params": {
+        "targetLayerUid": {
+          "type": "string|nil",
+          "desc": "Uid of the decal above which to insert."
+        }
+      },
+      "internal": false
+    },
+    "placeSelectedDecal": {
+      "desc": "Validates a new decal with api.addDecal from the selected texture, optionally moves it above the startAddDecal target, clears the texture selection and navigates to \"liveries.edit.decals\". Returns nil with a warning if no texture is selected.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Uid of the new layer."
+        }
+      ],
+      "internal": false
+    },
+    "commitTransform": {
+      "desc": "Validates the current transform. Without a re-transform session, places a new decal (placeSelectedDecal); otherwise calls api.replaceDecalTransformFromCurrentProjection, marks the session as applied and navigates to \"liveries.edit.decals\".",
+      "returns": [
+        {
+          "type": "string|boolean|nil",
+          "desc": "Uid of the new decal, or true/false for a re-transform."
+        }
+      ],
+      "internal": false
+    },
+    "setScaleHorizontal": {
+      "desc": "Sets the horizontal scale axis input (applied in onUpdate).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setScaleVertical": {
+      "desc": "Sets the vertical scale axis input (applied in onUpdate).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setSkewHorizontal": {
+      "desc": "Sets the horizontal skew axis input (applied in onUpdate).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setSkewVertical": {
+      "desc": "Sets the vertical skew axis input (applied in onUpdate).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setRotateLeft": {
+      "desc": "Sets the left rotation input (trigger); the applied rotation is right minus left.",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setRotateRight": {
+      "desc": "Sets the right rotation input (trigger).",
+      "params": {
+        "value": {
+          "type": "number|nil",
+          "desc": "Axis value, nil is 0."
+        }
+      },
+      "internal": false
+    },
+    "setUseSurfaceNormal": {
+      "desc": "Chooses projection along the surface normal (true) or along the camera (false) and notifies the UI if the value changes.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "Projection mode."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean or the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "toggleProjectionMode": {
+      "desc": "Toggles the projection mode (surface or camera). No effect outside a transform.",
+      "internal": false
+    },
+    "getTransformSnapshot": {
+      "desc": "Returns the transform state sent to the UI: scale {x, y}, skew {x, y}, rotation (degrees), projection (label key), smallIncrements, lockRatio. Numbers are strings.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "nil if the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "getMirrorSnapshot": {
+      "desc": "Returns the API's current mirror settings: mirrored, flipMirroredDecal, mirrorOffset.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "nil if the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "getSmallIncrements": {
+      "desc": "Returns whether \"small increments\" mode is active (speeds multiplied by 0.1, also for the free camera).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Mode state."
+        }
+      ],
+      "internal": false
+    },
+    "setSmallIncrements": {
+      "desc": "Enables or disables small increments and notifies the UI if the value changes.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean."
+        }
+      ],
+      "internal": false
+    },
+    "getLockRatio": {
+      "desc": "Returns whether ratio locking is active for scale and skew.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Lock state."
+        }
+      ],
+      "internal": false
+    },
+    "setLockRatio": {
+      "desc": "Enables or disables ratio locking and notifies the UI if the value changes.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean."
+        }
+      ],
+      "internal": false
+    },
+    "isUseMousePos": {
+      "desc": "Returns whether mouse placement of the decal is active (api.isUseMousePos).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Also false if the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "setUseMousePos": {
+      "desc": "Enables or disables mouse placement (toggles the API's UseMousePos setting if needed). During a transform, enabling it forces the camera into orbit mode.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean or the API is missing."
+        }
+      ],
+      "internal": false
+    },
+    "setMirrored": {
+      "desc": "Enables or disables mirroring of the decal being placed (api.setMirrored).",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean."
+        }
+      ],
+      "internal": false
+    },
+    "setFlipMirroredDecal": {
+      "desc": "Flips or not the mirrored decal (api.setFlipMirroredDecal).",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a boolean."
+        }
+      ],
+      "internal": false
+    },
+    "setMirrorOffset": {
+      "desc": "Sets the mirror plane offset, clamped between -1 and 1 (api.setMirrorOffset).",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Offset."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if value is not a number."
+        }
+      ],
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame with dtReal (real seconds). While the transform action map is active, applies the scale, skew and rotation inputs to the decal and notifies the UI on change.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real frame duration in seconds."
+        }
+      },
+      "internal": true
+    },
+    "dynamicDecals_onLayerAdded": {
+      "desc": "Hook called by editor_api_dynamicDecals when a layer is added. Rebuilds the list (marking the new layer as focus) and notifies the UI. Do not call it yourself.",
+      "internal": true
+    },
+    "dynamicDecals_onLayerDeleted": {
+      "desc": "Hook called by editor_api_dynamicDecals when a layer is removed; same handling as dynamicDecals_onLayerAdded.",
+      "internal": true
+    },
+    "dynamicDecals_onLayerUpdated": {
+      "desc": "Hook called by editor_api_dynamicDecals when a layer is modified; same handling as dynamicDecals_onLayerAdded.",
+      "internal": true
+    },
+    "dynamicDecals_moveLayer": {
+      "desc": "Hook called by editor_api_dynamicDecals when a layer is moved; same handling as dynamicDecals_onLayerAdded.",
+      "internal": true
+    }
+  }
+}

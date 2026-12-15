@@ -1,0 +1,26 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/delivery/getDeliveryResults.lua",
+  "module": "Flowgraph node \"Get Delivery Results\" (category provider, delivery). Provides the current results of the delivery as a table (time, timeStr, goalsTotal, goalsCompleted, goalsRequired, goalsRequiredCompleted, allRequiredComplete, vehicleDamages). Outputs: results (nil if no delivery is active) and isActive.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Resets results and isActive to nil/false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets results and isActive to nil/false.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Resets results and isActive to nil/false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Calls isActive() then getResults() of the freeformDelivery module if the delivery is active."
+        }
+      }
+    }
+  }
+}

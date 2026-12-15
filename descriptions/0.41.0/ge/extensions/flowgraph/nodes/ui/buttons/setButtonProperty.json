@@ -1,0 +1,21 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/buttons/setButtonProperty.lua",
+  "module": "Flowgraph node \"Set Button Property\" (category repeat_instant): modifies the properties of an existing button. Inputs: \"buttonId\", \"label\", \"active\", \"order\", \"style\". Only the properties whose pin has a non-nil value are applied (module button:set).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "postInit": {
+          "desc": "Defines the value template of the style pin.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If the button exists, applies active/order/style/label whose pins are not nil.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

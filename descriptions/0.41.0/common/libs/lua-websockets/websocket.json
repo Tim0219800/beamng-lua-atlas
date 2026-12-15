@@ -1,0 +1,43 @@
+{
+  "path": "lua/common/libs/lua-websockets/websocket.lua",
+  "module": "Entry point of the third-party lua-websockets library (Gerhard Lipp, MIT license), a pure-Lua WebSocket (RFC 6455) implementation. This module groups the client and server submodules (loaded on demand) and the frame opcode constants. It is loaded via require('libs/lua-websockets/websocket').",
+  "usage": "local ws = require('libs/lua-websockets/websocket')\nlocal c = ws.client.new({timeout = 2})\nlocal ok, err = c:connect('ws://127.0.0.1:8080', 'echo')\nif ok then c:send('hello', ws.TEXT) end",
+  "notes": [
+    "The internal requires use the path 'libs/lua-websockets/websocket.frame' (with a dot); this is Lua's require convention, equivalent to a slash.",
+    "The 'ev' backends (client_ev, server_ev) require the 'ev' library (lua-ev) and the 'copas' backends require 'libs/copas/copas'; without these dependencies, the require fails."
+  ],
+  "fields": {
+    "client": {
+      "type": "table",
+      "desc": "Lazy table (see websocket/client.lua): client.new / client.sync (synchronous backend), client.copas, client.ev."
+    },
+    "server": {
+      "type": "table",
+      "desc": "Lazy table (see websocket/server.lua): server.copas, server.ev."
+    },
+    "CONTINUATION": {
+      "type": "integer",
+      "desc": "Opcode 0: continuation frame of a fragmented message."
+    },
+    "TEXT": {
+      "type": "integer",
+      "desc": "Opcode 1: text message."
+    },
+    "BINARY": {
+      "type": "integer",
+      "desc": "Opcode 2: binary message."
+    },
+    "CLOSE": {
+      "type": "integer",
+      "desc": "Opcode 8: connection close."
+    },
+    "PING": {
+      "type": "integer",
+      "desc": "Opcode 9: ping."
+    },
+    "PONG": {
+      "type": "integer",
+      "desc": "Opcode 10: pong."
+    }
+  }
+}

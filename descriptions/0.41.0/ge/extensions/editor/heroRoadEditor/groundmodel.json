@@ -1,0 +1,154 @@
+{
+  "path": "lua/ge/extensions/editor/heroRoadEditor/groundmodel.lua",
+  "module": "Groundmodel painting mode (dry, wet, snow, ice...) of the Hero Road Editor. The artist paints with the mouse on the roadway; the paint is stored as stamps in world coordinates in group.surfaceStamps ({x, y, r, m}), which mesh.lua rasterizes onto the quads at build time. The module manages the mode state, the brush input (one undo per stroke) and the editor overlay (colored cells, cursor, wireframe). In-game rendering does not change; only the physics changes.",
+  "notes": [
+    "matIndex: index in the surfaceKit palette; 1 = Dry = eraser; default 2 (first non-base, Wet).",
+    "Default brush radius 3.0 m; the stamp spacing along a stroke is max(0.25, radius*0.5) m.",
+    "The physics rebuild is deferred: painting only puts the group in the pending queue; groupMgr.rebuildSurfaceOnly is only called after requestApply (Apply button), via flushPending on the next frame.",
+    "The raycast under the mouse uses castRayStatic with a range of 2000 m; the mouse is ignored if ImGui captures it or if the axis gizmo is hovered.",
+    "The wireframe is limited to 90 m around the camera."
+  ],
+  "functions": {
+    "isActive": {
+      "desc": "Indicates whether the paint mode is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "setActive": {
+      "desc": "Enables or disables the mode; when disabling, interrupts any stroke in progress.",
+      "params": {
+        "b": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "internal": false
+    },
+    "getMatIndex": {
+      "desc": "Index of the palette material currently being painted.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index (1 = Dry/eraser)."
+        }
+      ],
+      "internal": false
+    },
+    "setMatIndex": {
+      "desc": "Chooses the painted material.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Index in the surfaceKit palette."
+        }
+      },
+      "internal": false
+    },
+    "getBrushRadius": {
+      "desc": "Current brush radius.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Radius in meters."
+        }
+      ],
+      "internal": false
+    },
+    "setBrushRadius": {
+      "desc": "Sets the brush radius.",
+      "params": {
+        "r": {
+          "type": "number",
+          "desc": "Radius in meters."
+        }
+      },
+      "internal": false
+    },
+    "getBrushDefault": {
+      "desc": "Default brush radius (3.0).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Meters."
+        }
+      ],
+      "internal": false
+    },
+    "getShowWire": {
+      "desc": "Indicates whether the roadway wireframe is displayed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if displayed."
+        }
+      ],
+      "internal": false
+    },
+    "setShowWire": {
+      "desc": "Shows or hides the roadway wireframe.",
+      "params": {
+        "b": {
+          "type": "boolean",
+          "desc": "New state (converted to a boolean)."
+        }
+      },
+      "internal": false
+    },
+    "requestApply": {
+      "desc": "Requests the physics rebuild of the painted roads (Apply button). Consumed by flushPending on the next frame.",
+      "params": {},
+      "internal": false
+    },
+    "flushPending": {
+      "desc": "Rebuilds the physics mesh of each road painted since the last Apply (light surface-only path: mesh + collision, without decals/furniture/terrain paint), then empties the queue. Has no effect if Apply was not requested. Called every frame from onEditorGui.",
+      "params": {},
+      "internal": true
+    },
+    "clearAll": {
+      "desc": "Removes all the paint of the group (empties surfaceStamps) and puts it in the rebuild queue. The caller handles the undo commit.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Hero Road group."
+        }
+      },
+      "internal": false
+    },
+    "updateAndPaint": {
+      "desc": "Every frame in active mode: draws the brush cursor (sphere + disc) at the aimed point and, while dragging the left button, deposits stamps {x,y,r,m} at regular spacing. A single 'Paint Groundmodel' history commit per stroke.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Selected Hero Road group."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the mode owns the mouse (active and valid group), false otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "drawOverlay": {
+      "desc": "Editor overlay: tints each grid cell (roadway + shoulders) with the material's color (alpha 60 for the base, 135 for painted), plus an optional wireframe. Reads the same stamps and the same grid (group.meshGrid) as the mesh, so consistent with the physics. Only for the selected road.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Selected Hero Road group (meshGrid required)."
+        }
+      },
+      "internal": false
+    }
+  }
+}

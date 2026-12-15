@@ -1,0 +1,108 @@
+{
+  "path": "lua/ge/extensions/core/input/virtualInput.lua",
+  "module": "GE extension `core_input_virtualInput`: creation of virtual input devices (axes, buttons, POV) via the C++ VirtualInputManager and emission of events on them. A modder uses it to inject commands (steering wheel, pedals, buttons) as if a real controller were plugged in; the events go through the normal bindings system under the device name 'vinput<instance>'.",
+  "usage": "local inst = core_input_virtualInput.createDevice('MyPad', 'abcd1234', 2, 4, 0)\n-- objType/action: values expected by the engine (not defined in this file)\ncore_input_virtualInput.emit(inst, objType, 0, action, 0.5)\ncore_input_virtualInput.deleteDevice(inst)",
+  "notes": [
+    "The valid values of objType and action for emit are defined on the C++ side (not visible in this file); val is a number.",
+    "Events are timestamped with os.clockhp().",
+    "The error message of deleteDevice says 'Unable to create virtual device': copy-paste in the game code, it really is a deletion."
+  ],
+  "fields": {
+    "devices": {
+      "type": "table<integer, table>",
+      "desc": "Virtual devices created, key = instance number, value = {productName, vidpid, axes, buttons, povs}."
+    }
+  },
+  "functions": {
+    "createDevice": {
+      "desc": "Registers a virtual device with the VirtualInputManager and stores it in M.devices.",
+      "params": {
+        "productName": {
+          "type": "string",
+          "desc": "Displayed product name."
+        },
+        "vidpid": {
+          "type": "string",
+          "desc": "Vendor/product identifier; used to find the device with getDeviceInfo."
+        },
+        "axes": {
+          "type": "integer",
+          "desc": "Number of axes (inferred from code)."
+        },
+        "buttons": {
+          "type": "integer",
+          "desc": "Number of buttons (inferred from code)."
+        },
+        "povs": {
+          "type": "integer",
+          "desc": "Number of POVs/hats (inferred from code)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Instance number (>= 0); nil if the manager is absent or the instance < 0 (error logged)."
+        },
+        {
+          "type": "table|nil",
+          "desc": "{productName, vidpid, axes, buttons, povs}."
+        }
+      ]
+    },
+    "deleteDevice": {
+      "desc": "Unregisters the device 'vinput<deviceInstance>' and removes it from M.devices.",
+      "params": {
+        "deviceInstance": {
+          "type": "integer",
+          "desc": "Instance returned by createDevice."
+        }
+      },
+      "returns": []
+    },
+    "getDeviceInfo": {
+      "desc": "Looks up an already created virtual device by its vidpid.",
+      "params": {
+        "vidpid": {
+          "type": "string",
+          "desc": "Identifier searched for."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Instance, or nil if none."
+        },
+        {
+          "type": "table|nil",
+          "desc": "Device info."
+        }
+      ]
+    },
+    "emit": {
+      "desc": "Sends a virtual device event to the engine (mgr:emitEvent('vinput', ...)). Does nothing if the manager is absent.",
+      "params": {
+        "deviceInstance": {
+          "type": "integer",
+          "desc": "Device instance."
+        },
+        "objType": {
+          "type": "any",
+          "desc": "Input object type (axis, button, POV): engine value."
+        },
+        "objectInstance": {
+          "type": "integer",
+          "desc": "Index of the axis/button/POV."
+        },
+        "action": {
+          "type": "any",
+          "desc": "Action type (engine value)."
+        },
+        "val": {
+          "type": "number",
+          "desc": "Event value."
+        }
+      },
+      "returns": []
+    }
+  }
+}

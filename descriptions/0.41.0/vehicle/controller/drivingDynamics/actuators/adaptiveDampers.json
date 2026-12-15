@@ -1,0 +1,121 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/actuators/adaptiveDampers.lua",
+  "module": "Driving Dynamics Suite actuator: variable-damping dampers. It groups damper beams (by name) and, according to a named mode (Comfort, Sport...), applies multiplicative coefficients to their jbeam damping values via `obj:setBoundedBeamDamp`. The mode is chosen with `setParameters({damperMode = \"name\"})`, typically from a `driveModes` mode of type \"controller\". Call order: `defaultOrder = 80`.",
+  "usage": "controller.getControllerSafe(\"drivingDynamics/adaptiveDampers\").setParameters({damperMode = \"sport\"})",
+  "notes": [
+    "jbeam keys read by init: `dampBeamNames` (list of jbeam beam names), `modes` (header table: `name`, `beamDampCoef`, `beamDampFastCoef`, `beamDampReboundCoef`, `beamDampReboundFastCoef`, `beamDampVelocitySplitCoef`, all 1 by default), `name`.",
+    "The coefficients multiply the base values of `v.data.beams` (beamDamp, beamDampRebound, beamDampFast, beamDampReboundFast, beamDampVelocitySplit): the change is therefore not cumulative from one mode to the next. The same speed threshold value (VelocitySplit) is used for compression and rebound.",
+    "No periodic update: neither update nor updateGFX. `controlParameters.isEnabled` is not used. An unknown mode name is logged as an error.",
+    "`shutdown` sets isActive to false and removes update/updateGFX (nil) but does not restore the damping."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "80."
+    },
+    "isActive": {
+      "type": "boolean",
+      "desc": "true after init."
+    },
+    "isActing": {
+      "type": "boolean",
+      "desc": "false: never modified in this file."
+    }
+  },
+  "functions": {
+    "reset": {
+      "desc": "Empty (the damping is not restored to its initial state).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Finds the damper beams by name and reads the modes.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Empty.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "registerCMU": {
+      "desc": "Called by the CMU to give it a reference to itself.",
+      "params": {
+        "cmu": {
+          "type": "table",
+          "desc": "CMU module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setDebugMode": {
+      "desc": "Stores the debug mode (no other effect).",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "Debug mode state."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "shutdown": {
+      "desc": "Stops the actuator (isActive = false).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setParameters": {
+      "desc": "Applies a damping mode if `parameters.damperMode` is provided.",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Field: damperMode (name of a mode defined in `modes`)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setConfig": {
+      "desc": "Replaces the parameter table (no effect on the modes).",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "New parameters."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the parameters.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deep copy ({isEnabled = true} by default)."
+        }
+      ],
+      "internal": false
+    },
+    "sendConfigData": {
+      "desc": "Sends the parameters to the CMU in a config debug packet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

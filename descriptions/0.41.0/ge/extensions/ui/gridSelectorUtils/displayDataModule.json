@@ -1,0 +1,169 @@
+{
+  "path": "lua/ge/extensions/ui/gridSelectorUtils/displayDataModule.lua",
+  "module": "Grid selector utility: manages display options (sorting, display filters, toggles...), the favorites list and the recent items list, with JSON persistence in a file (default /settings/gridSelectorData.json). An option can be linked to a game setting via `settingsKey`. Emits the hooks onGridSelectorDisplayDataChanged and onGridSelectorFavouriteToggled.",
+  "notes": [
+    "Data is loaded lazily on first access (getDisplayData). If the file version is lower than targetVersion, `updateDisplayDataFunction(displayData, 0, targetVersion)` is called to migrate.",
+    "The keys `showAuxContent` (initial value = not shipping_build) and `showCareerContent` (forced to false in shipping builds) get special handling at initialization.",
+    "Only options with `save = true` are actually written back into displayData on save; resetDisplayDataToDefaults also resets only those options.",
+    "Favorites store the os.time() timestamp; recent items are limited to 100 (most recent first).",
+    "Options linked to `settingsKey` read and write via settings.getValue/settings.setValue."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Creates a display data, favorites and recents management instance.",
+      "params": {
+        "dataFile": {
+          "type": "string|nil",
+          "desc": "JSON save file, default /settings/gridSelectorData.json."
+        },
+        "displayDataOptions": {
+          "type": "table[]|nil",
+          "desc": "List of options { key, type, default, label, min, max, options, showInModes, description, hideInSimpleMenu, save, settingsKey }."
+        },
+        "updateDisplayDataFunction": {
+          "type": "function|nil",
+          "desc": "Migration (displayData, oldVersion, newVersion) -> displayData."
+        },
+        "backendName": {
+          "type": "string|nil",
+          "desc": "Name passed to the hooks, default \"gridSelector\"."
+        },
+        "targetVersion": {
+          "type": "integer|nil",
+          "desc": "Current data format version, default 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Instance (see classes.instance)."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "instance": {
+      "desc": "Object returned by create().",
+      "functions": {
+        "getDisplayData": {
+          "desc": "Returns the key -> value table of the options, initialized on first call.",
+          "returns": [
+            {
+              "type": "table<string, any>",
+              "desc": "Current values."
+            }
+          ]
+        },
+        "setDisplayDataOption": {
+          "desc": "Changes an option (converted to a number if its type is number), emits onGridSelectorDisplayDataChanged(backendName, key, value), propagates to the linked setting and saves. nil or \"undefined\" values are ignored.",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "Option key."
+            },
+            "value": {
+              "type": "any",
+              "desc": "New value."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<string, any>",
+              "desc": "Updated displayData."
+            }
+          ]
+        },
+        "resetDisplayDataToDefaults": {
+          "desc": "Resets the `save` options to their default value, emits the hook for each change and saves.",
+          "returns": [
+            {
+              "type": "table<string, any>",
+              "desc": "Updated displayData."
+            }
+          ]
+        },
+        "toggleFavourite": {
+          "desc": "Adds or removes a favorite, emits onGridSelectorFavouriteToggled(backendName, itemKey, isFavourite) and saves.",
+          "params": {
+            "itemKey": {
+              "type": "string",
+              "desc": "Item key."
+            }
+          }
+        },
+        "isFavourite": {
+          "desc": "Returns the favorite's timestamp or nil.",
+          "params": {
+            "itemKey": {
+              "type": "string",
+              "desc": "Item key."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|nil",
+              "desc": "os.time() of when it was added."
+            }
+          ]
+        },
+        "isRecentItem": {
+          "desc": "Returns the position in the recents list, or false.",
+          "params": {
+            "itemKey": {
+              "type": "string",
+              "desc": "Item key."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer|boolean",
+              "desc": "Index or false."
+            }
+          ]
+        },
+        "trackRecentItem": {
+          "desc": "Puts the item at the head of the recents (max 100) and saves.",
+          "params": {
+            "itemKey": {
+              "type": "string",
+              "desc": "Item key."
+            }
+          }
+        },
+        "getRecentItems": {
+          "desc": "Returns a deep copy of the recents list.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Recent keys, most recent first."
+            }
+          ]
+        },
+        "initializeDisplayData": {
+          "desc": "Re-reads the file and rebuilds the options table from the defaults, the file and the linked settings.",
+          "returns": [
+            {
+              "type": "table<string, any>",
+              "desc": "New table (does not overwrite the internal cache)."
+            }
+          ]
+        },
+        "clearAllFavourites": {
+          "desc": "Clears the favorites and saves."
+        },
+        "clearAllRecentItems": {
+          "desc": "Clears the recents and saves."
+        },
+        "getDisplayDataOptions": {
+          "desc": "Returns the options list for the UI: label, key, type, min, max, value, options, showInModes, description, hideInSimpleMenu. The value of `searchText` is always nil (handled by the calling module).",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Options with their current value."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

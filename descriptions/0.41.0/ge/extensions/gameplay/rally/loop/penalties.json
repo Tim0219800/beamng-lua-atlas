@@ -1,0 +1,91 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/loop/penalties.lua",
+  "module": "Computation of time control penalties for a rally loop: early arrival, late arrival, false start. Time is compared to the minute (arrival within the same minute as the scheduled time = on time). Each minute of difference costs 10 s.",
+  "usage": "local r = gameplay_rally_loop_penalties.getTimingStatus(actualEpoch, scheduledEpoch)\nif r.hasPenalty then print(r.status, r.totalPenalty) end",
+  "notes": [
+    "The times passed to getTimingStatus are epoch times in seconds; the comparison is done on math.floor(t/60).",
+    "If scheduledTime or actualTime is nil, the result is 'on-time' with no penalty.",
+    "The comments talk about 'minute or fraction of a minute', but the code counts calendar minutes of difference (difference of whole minutes), not the actual duration.",
+    "calculateFalseStartPenalty ignores its argument and always returns falseStartPenaltySeconds."
+  ],
+  "fields": {
+    "timeControlPenaltySecondsPerMinute": {
+      "type": "number",
+      "desc": "Penalty in seconds per minute early or late (10)."
+    },
+    "falseStartPenaltySeconds": {
+      "type": "number",
+      "desc": "False start penalty in seconds (10)."
+    }
+  },
+  "functions": {
+    "calculateEarlyPenalty": {
+      "desc": "Penalty for an early arrival: minutesEarly multiplied by timeControlPenaltySecondsPerMinute.",
+      "params": {
+        "minutesEarly": {
+          "type": "number",
+          "desc": "Number of minutes early."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Penalty in seconds."
+        }
+      ],
+      "internal": false
+    },
+    "calculateLatePenalty": {
+      "desc": "Penalty for a late arrival: minutesLate multiplied by timeControlPenaltySecondsPerMinute.",
+      "params": {
+        "minutesLate": {
+          "type": "number",
+          "desc": "Number of minutes late."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Penalty in seconds."
+        }
+      ],
+      "internal": false
+    },
+    "calculateFalseStartPenalty": {
+      "desc": "False start penalty; constant, independent of the number of false starts.",
+      "params": {
+        "falseStartCount": {
+          "type": "integer",
+          "desc": "Number of false starts (ignored)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "falseStartPenaltySeconds."
+        }
+      ],
+      "internal": false
+    },
+    "getTimingStatus": {
+      "desc": "Determines whether arrival at a checkpoint is early, on time or late, and computes the associated penalty.",
+      "params": {
+        "actualTime": {
+          "type": "number|nil",
+          "desc": "Actual arrival time, epoch in seconds."
+        },
+        "scheduledTime": {
+          "type": "number|nil",
+          "desc": "Scheduled time, epoch in seconds (may be nil)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{status = 'early'|'on-time'|'late', totalPenalty, hasPenalty, penalties}. Each element of penalties: {type = 'time_control_early'|'time_control_late', amount, data = {minutesEarly|minutesLate, actualMinute, scheduledMinute}} for i18n."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

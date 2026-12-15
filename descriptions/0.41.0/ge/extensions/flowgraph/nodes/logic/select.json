@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/logic/select.lua",
+  "module": "Flowgraph node 'Select' (logic category). Chooses a value among N inputs value_i according to the active select_i flow pins, and combines the selected values with a merge function (fg_utils.mergeFuns.any: 'first' mode by default). If the input flow pin is not connected, the value is not kept. The number of choices is set in the properties.",
+  "notes": [
+    "updatePins tests lnk.sourcePin whereas select_i/value_i are input pins (targetPin): the links to the removed pins are therefore not deleted."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "count=1, mode='first'.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the merge mode.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Panel: number of choices (Count) and dropdown of merge functions (excluding 'readOnly') with tooltip.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Creates or deletes the select_i / value_i pin pairs and the associated links.",
+          "internal": true,
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "old count"
+            },
+            "new": {
+              "type": "integer",
+              "desc": "new count"
+            }
+          }
+        },
+        "work": {
+          "desc": "Initializes the merge, merges the value_i whose select_i is active (if flow), finalizes. If at least one choice: flow=true and value=result; otherwise flow follows the input and value=nil.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves mode and count.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Reads back mode ('first' by default) and count, recreates the pins.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

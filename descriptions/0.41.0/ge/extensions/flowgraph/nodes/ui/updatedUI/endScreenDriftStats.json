@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/updatedUI/endScreenDriftStats.lua",
+  "module": "Node \"EndScreen Drift Stats\" (category repeat_instant, color ui). Adds a drift statistics panel to the end screen. Chain: flow input, flow output (chainFlow). To be placed between EndScreen Begin and Screen Finish.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "work": {
+          "desc": "Copies flow to the output, then calls modules.ui:addDriftStats with gameplay_drift_scoreboard.getPerformanceStats(), getTiersStats() and getDriftEventStats().",
+          "internal": true
+        }
+      }
+    }
+  }
+}

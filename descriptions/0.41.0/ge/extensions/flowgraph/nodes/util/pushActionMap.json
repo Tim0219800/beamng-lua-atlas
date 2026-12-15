@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/pushActionMap.lua",
+  "module": "Node \"Push Action Map\" (once_instant). Pushes an action map (pushActionMap) to enable its inputs; it is removed automatically when the project stops. Input: name. The todo field points to odd behavior if several projects use the same action map.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Calls _executionStopped.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Removes the pushed action map (popActionMap) and forgets its name.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Stores the name and calls pushActionMap(name).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays \"<name> pushed.\" in the node.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

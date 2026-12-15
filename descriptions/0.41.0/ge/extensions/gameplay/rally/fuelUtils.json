@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/fuelUtils.lua",
+  "module": "Tools to save and restore a rally vehicle's fuel (for example after a reset or a repair). createFuelSnapshot analyzes the energyStorage data: with a single valid gasoline/diesel tank, it stores the current level ('remembered' mode); otherwise it plans a full tank ('full' mode) with the reason for the fallback. applyFuelSnapshot reapplies the snapshot via core_vehicleBridge.",
+  "usage": "gameplay_rally_fuelUtils.requestFuelSnapshot(veh, function(snap)\n  -- later:\n  gameplay_rally_fuelUtils.applyFuelSnapshot(veh, snap, 'MyTag', 'reset')\nend)",
+  "notes": [
+    "Only 'gasoline' and 'diesel' fuels are remembered; an electric battery, multiple tanks, or another storage type (other than n2oTank) force the 'full' mode.",
+    "The energies are those of energyStorage (game unit, inferred from code).",
+    "Snapshot: {mode='full'|'remembered', tanks={...}, reason=string|nil}. In 'full' mode, tanks contains {name, maxEnergy}; in 'remembered', {name, currentEnergy}."
+  ],
+  "functions": {
+    "createFuelSnapshot": {
+      "desc": "Builds a fuel snapshot from a vehicle's energyStorage data.",
+      "params": {
+        "energyStorageData": {
+          "type": "table|nil",
+          "desc": "List of energy storages (storageType, energyType, name, currentEnergy, maxEnergy)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{mode, tanks, reason}; reason explains why it falls back to a full tank."
+        }
+      ],
+      "internal": false
+    },
+    "requestFuelSnapshot": {
+      "desc": "Asynchronously requests the 'energyStorage' value from the vehicle (core_vehicleBridge.requestValue) then calls callback with the snapshot. Without a vehicle, calls callback immediately with an empty 'full' snapshot.",
+      "params": {
+        "veh": {
+          "type": "table|nil",
+          "desc": "Vehicle object."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "function(snapshot)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "applyFuelSnapshot": {
+      "desc": "Applies the snapshot: in 'remembered' mode puts currentEnergy back in each tank; otherwise fills each tank to maxEnergy (with a warning in the log if a reason is provided). Uses the vehicle action setEnergyStorageEnergy. Does nothing without a vehicle, without a snapshot or without a tank.",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "snapshot": {
+          "type": "table",
+          "desc": "Snapshot from createFuelSnapshot."
+        },
+        "logTag": {
+          "type": "string|nil",
+          "desc": "Log tag."
+        },
+        "reason": {
+          "type": "string|nil",
+          "desc": "Context for the log message ('recovery' by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

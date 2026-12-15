@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/followWaypoints.lua",
+  "module": "Node \"AI Follow Waypoints\" (color ai, once_f_duration). Makes a vehicle follow a list of navgraph waypoints with ai.driveUsingPath and detects the end of the laps. Inputs: navgraphPath (table, or aiPath inside it), vehId (no value = player), lapCount (hidden, 1), stopAtFinish (hidden, true: stops precisely at the last waypoint). Output: finalWp (hidden, name of the last waypoint). Legacy pin: waypointData became navgraphPath. Tags: ai, path, route, waypoint, race.",
+  "notes": [
+    "In drawMiddle, finalWp.value is concatenated without tostring: a nil value would cause an error."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Clears the path, resets the lap counters to zero, clears finalWp and goes to the \"inactive\" state.",
+          "internal": true
+        },
+        "getVeh": {
+          "desc": "Returns the vehicle whose id is given as input, or the player's vehicle (getPlayerVehicle(0)) without input.",
+          "internal": false
+        },
+        "workOnce": {
+          "desc": "Reads the path, computes lapCount, finalWp (last waypoint) and sends ai.driveUsingPath({wpTargetList, wpSpeeds, noOfLaps, aggression = 1}); in multi-lap mode, adds the first waypoint at the end; without stopAtFinish, sets the speed of the last waypoint to 100. Sets the state to \"started\".",
+          "internal": true
+        },
+        "work": {
+          "desc": "While \"started\", counts a lap when the vehicle passes within the radius of the last waypoint, re-arms when it is closer to the first one; goes to \"finished\" when lapsDone == lapCount.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the state, the number of waypoints and the final target.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

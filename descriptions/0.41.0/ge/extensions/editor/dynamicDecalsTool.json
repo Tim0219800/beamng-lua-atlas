@@ -1,0 +1,387 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecalsTool.lua",
+  "module": "Main window of the editor's Dynamic Decals tool (painting decals on the vehicle). Loads its 33 submodules via M.dependencies (editor_api_dynamicDecals API, widgets, layerStack, inspector, brushes, gizmo, vehicleColorPalette, loadSave, layerTypes_*, etc.) and acts as a hub: submodules register with it through setup(tool) using registerSection, registerToolbarToolItem, registerToolbarActionItem, registerEditorOnUpdateFn and registerOnEditorGuiFn. Also exposes the public interface called by keyboard/mouse actions (applyDecal, undo/redo, changeDecalSize/Rotation, depth/normal locking, brush mode, path layer).",
+  "notes": [
+    "The hooks onEditorGui, onEditorInitialized, onEditorActivated, etc. are commented out in the code (\"DISABLED, SPAMS LOG, DEPENDENCIES NOT FOUND\"): they are not exported by this module.",
+    "applyDecal(value) expects 1 on press and another value on release. Priority: mask editing (currentMaskEditingLayerUid), active path layer, brushStroke mode, otherwise a simple decal (also adds the color to the color history).",
+    "Sections with an order >= 1000 are placed in the \"Advanced\" section.",
+    "M.toolModes = {none = 0, decal = 1, brushStroke = 2, path = 3}; toolMode is decal initially. M.version = {1,1,0}. M.directoryPath = \"/art/dynamicDecals/\".",
+    "changeDecalSize/Rotation multiply the steps of the preferences dynamicDecalsTool.decalProperties.scaleStep and rotationStep (degrees converted to radians) by mod."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "List of extensions loaded before this module."
+    },
+    "version": {
+      "type": "integer[]",
+      "desc": "Tool version {1,1,0}."
+    },
+    "toolModes": {
+      "type": "table<string, integer>",
+      "desc": "none=0, decal=1, brushStroke=2, path=3."
+    },
+    "toolMode": {
+      "type": "integer",
+      "desc": "Current mode (decal by default)."
+    },
+    "doApiUpdate": {
+      "type": "boolean",
+      "desc": "If true (default), the tool calls the API update every frame; can be changed via a debug checkbox."
+    },
+    "directoryPath": {
+      "type": "string",
+      "desc": "Data folder: \"/art/dynamicDecals/\"."
+    }
+  },
+  "functions": {
+    "applyDecal": {
+      "desc": "Public brush interface: places a decal, a path point, a brush stroke or a mask decal depending on the current mode.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 on press, other (0) on release"
+        }
+      }
+    },
+    "changeDecalSize": {
+      "desc": "Enlarges or shrinks the current decal.",
+      "params": {
+        "increase": {
+          "type": "boolean",
+          "desc": "true to enlarge"
+        },
+        "mod": {
+          "type": "number|nil",
+          "desc": "Step multiplier (default 1)"
+        }
+      }
+    },
+    "changeDecalRotation": {
+      "desc": "Rotates the current decal.",
+      "params": {
+        "clockwise": {
+          "type": "boolean",
+          "desc": "Clockwise"
+        },
+        "mod": {
+          "type": "number|nil",
+          "desc": "Step multiplier (default 1)"
+        }
+      }
+    },
+    "undo": {
+      "desc": "Undoes the last action of the dynamicDecals API, then refreshes the layers selected in editor.selection.dynamicDecalLayer.",
+      "params": {}
+    },
+    "redo": {
+      "desc": "Redoes the undone action and refreshes the selected layers.",
+      "params": {}
+    },
+    "dynamicDecals_onLayerUpdated": {
+      "desc": "API hook: when a layer is modified, copies its data into the inspector selection if it is displayed there.",
+      "params": {
+        "layerUid": {
+          "type": "string|integer",
+          "desc": "Identifier of the modified layer (type inferred from code)"
+        }
+      },
+      "internal": true
+    },
+    "dynamicDecals_moveLayer": {
+      "desc": "API hook called when a layer is moved: refreshes the destination parent layer if it is selected.",
+      "params": {
+        "from": {
+          "type": "integer",
+          "desc": "Original position"
+        },
+        "fromParentUid": {
+          "type": "any",
+          "desc": "Original parent"
+        },
+        "to": {
+          "type": "integer",
+          "desc": "Destination position"
+        },
+        "toParentUid": {
+          "type": "any",
+          "desc": "Destination parent"
+        }
+      },
+      "internal": true
+    },
+    "lockDepth": {
+      "desc": "Locks or releases the decal projection depth.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 to lock"
+        }
+      }
+    },
+    "lockSurfaceNormal": {
+      "desc": "Locks or releases the surface normal used for projection.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 to lock"
+        }
+      }
+    },
+    "enableBrushStroke": {
+      "desc": "Enables/disables the brush stroke; on disabling, adds a stroke layer (api.addBrushStrokeLayer).",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 to enable"
+        }
+      }
+    },
+    "enablePathLayer": {
+      "desc": "Enables/disables the path layer mode.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 to enable"
+        }
+      }
+    },
+    "finishPathLayer": {
+      "desc": "Finishes the current path layer.",
+      "params": {}
+    },
+    "removeLastPathLayerPoint": {
+      "desc": "Removes the last point of the current path.",
+      "params": {}
+    },
+    "registerSection": {
+      "desc": "Registers a UI section (and optionally a dedicated window). Sections are sorted by order; those >= 1000 go into \"Advanced\".",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Section name"
+        },
+        "guiFn": {
+          "type": "function",
+          "desc": "Draw function, called with a guiId (both in the section and in the window)"
+        },
+        "order": {
+          "type": "number|nil",
+          "desc": "Position (smaller = higher), default 1000"
+        },
+        "defaultOpen": {
+          "type": "boolean|nil",
+          "desc": "Open by default"
+        },
+        "window": {
+          "type": "table|nil",
+          "desc": "{windowSize = ImVec2} to create a dedicated window with an open button"
+        },
+        "buttons": {
+          "type": "table|nil",
+          "desc": "Header buttons {icon, tooltip, fn}"
+        }
+      }
+    },
+    "setSectionOpenState": {
+      "desc": "Opens or closes a section by its name (opening an advanced section also opens \"Advanced\").",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Section name"
+        },
+        "newState": {
+          "type": "boolean",
+          "desc": "Open or closed"
+        },
+        "setScroll": {
+          "type": "boolean|nil",
+          "desc": "Scrolls to the section"
+        }
+      }
+    },
+    "getSectionOpenState": {
+      "desc": "Open state of a section (or of \"Advanced\").",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Section name"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "nil if the section is unknown"
+        }
+      ]
+    },
+    "getSectionWindowName": {
+      "desc": "ImGui window name of a section: \"Dynamic Decals Tool - <section.windowName>\".",
+      "params": {
+        "section": {
+          "type": "table",
+          "desc": "Section with windowName"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": ""
+        }
+      ]
+    },
+    "registerToolbarToolItem": {
+      "desc": "Adds an item to the toolbar (tools part), sorted by order.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": ""
+        },
+        "guiFn": {
+          "type": "function",
+          "desc": "Draw function"
+        },
+        "order": {
+          "type": "number|nil",
+          "desc": "Default 1000"
+        }
+      }
+    },
+    "registerToolbarActionItem": {
+      "desc": "Adds an item to the toolbar (actions part), sorted by order.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": ""
+        },
+        "guiFn": {
+          "type": "function",
+          "desc": "Draw function"
+        },
+        "order": {
+          "type": "number|nil",
+          "desc": "Default 1000"
+        }
+      }
+    },
+    "registerEditorOnUpdateFn": {
+      "desc": "Registers an update function called every frame by the tool (key = name).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Unique key"
+        },
+        "onUpdateFn": {
+          "type": "function",
+          "desc": "Called with (dtReal, dtSim, dtRaw)"
+        }
+      }
+    },
+    "unregisterEditorOnUpdateFn": {
+      "desc": "Removes a registered update function.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Key"
+        }
+      }
+    },
+    "registerOnEditorGuiFn": {
+      "desc": "Registers an additional draw function executed with the editor UI.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Unique key"
+        },
+        "guiFn": {
+          "type": "function",
+          "desc": "Draw function"
+        }
+      }
+    },
+    "unregisterOnEditorGuiFn": {
+      "desc": "Removes a registered draw function.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Key"
+        }
+      }
+    },
+    "onSerialize": {
+      "desc": "Lua reload serialization hook: returns an empty table.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook: does nothing.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data"
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called on vehicle switch: updates the materials (settings.updateMaterials).",
+      "params": {},
+      "internal": true
+    },
+    "getIconSize": {
+      "desc": "Icon size (integer, 20 by default).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": ""
+        }
+      ]
+    },
+    "getIconSizeVec2": {
+      "desc": "Icon size as an ImVec2.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ImVec2",
+          "desc": ""
+        }
+      ]
+    },
+    "getMainScrollY": {
+      "desc": "Current vertical scroll of the main window.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": ""
+        }
+      ]
+    },
+    "setCurrentMaskEditingLayerUid": {
+      "desc": "Sets the layer whose mask is being edited (nil to leave this mode).",
+      "params": {
+        "uid": {
+          "type": "any|nil",
+          "desc": "Layer uid"
+        }
+      }
+    },
+    "getCurrentMaskEditingLayerUid": {
+      "desc": "Uid of the layer whose mask is being edited, or nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": ""
+        }
+      ]
+    }
+  }
+}

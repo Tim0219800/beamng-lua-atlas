@@ -1,0 +1,34 @@
+{
+  "path": "lua/ge/extensions/scenario/raceDebug.lua",
+  "module": "Visual debugging aid for scenario races: computes the path between the lapConfig waypoints (map.getPath) and draws it with debugDrawer (red spheres at waypoints, green prisms along the road, red when the segment is direct). Only active if the editor is enabled and the BeamNGRaceDrawDebug setting is true.",
+  "notes": [
+    "In onScenarioChange, the variable lastwp is not declared local: it is a global shared between calls and never reset.",
+    "The debugPath and debugNodes data are only used for drawing; the code comment forbids using them for anything else."
+  ],
+  "fields": {},
+  "functions": {
+    "onScenarioChange": {
+      "desc": "Hook called on every scenario state change. If the scenario is 'running' and has lapConfig, fills currentScenario.debugPath (road nodes) and currentScenario.debugNodes.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario (unused, the current scenario is re-read)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDrawDebug": {
+      "desc": "Debug draw hook called every frame: draws the waypoints (sphere of radius n.radius and label 'wp i/N') and the computed path.",
+      "params": {
+        "focusPos": {
+          "type": "vec3",
+          "desc": "Camera focus position (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

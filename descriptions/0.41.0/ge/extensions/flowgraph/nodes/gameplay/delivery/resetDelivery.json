@@ -1,0 +1,32 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/delivery/resetDelivery.lua",
+  "module": "Flowgraph node \"Reset Delivery\" (category once_f_duration, delivery). Resets the active or finished delivery: vehicles returned to their start position and objectives reset (freeformDelivery.reset). Waits for the setup to finish (gameplay_freeformDelivery_setup.isSetupComplete) before giving flow. Outputs: flow, success.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the outputs and the duration state to 'inactive'.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls reset.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Calls reset.",
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the outputs to false and the state to 'inactive'."
+        },
+        "workOnce": {
+          "desc": "Checks that a delivery exists, calls freeformDelivery.reset() and switches to 'started'; logs a warning or an error otherwise."
+        },
+        "work": {
+          "desc": "In the 'started' state, waits for the setup to finish then activates success and flow."
+        }
+      }
+    }
+  }
+}

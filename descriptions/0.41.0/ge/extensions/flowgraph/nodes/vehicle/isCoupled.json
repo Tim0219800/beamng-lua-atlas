@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/isCoupled.lua",
+  "module": "Node \"Is Coupled\" (category `repeat_instant`, tags event/attach/detach). Tests whether two vehicles are coupled (`mgr.modules.vehicle:isCoupledTo(vehA, vehB)`). Input pins: `vehA`, `vehB`. Outputs: flow `coupled`, flow `decoupled`, bool `isCoupled`.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "work": {
+          "desc": "Fills `coupled`, `decoupled` and `isCoupled` from the result of `isCoupledTo`. Parameter `args` unused.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

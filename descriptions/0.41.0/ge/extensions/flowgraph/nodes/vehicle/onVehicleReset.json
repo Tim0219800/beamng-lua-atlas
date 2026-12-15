@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/onVehicleReset.lua",
+  "module": "Event node \"On Vehicle Reset\" (category `logic`). Emits a pulse on `flow` when a vehicle is reset (hook `onVehicleResetted`). If the input pin `vehId` is provided, reacts only for this vehicle. Output `vehId` (hidden): the reset vehicle.",
+  "notes": [
+    "The hook name is `onVehicleResetted` (with \"ted\")."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_afterTrigger": {
+          "desc": "Called by the manager after the node is triggered; resets the event flag to false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Called by the manager when the flowgraph project execution starts; resets the internal state to zero.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Empty constructor.",
+          "internal": true
+        },
+        "onVehicleResetted": {
+          "desc": "Hook called when a vehicle is reset; optionally filters by `vehId` then raises the flag.",
+          "internal": true,
+          "params": {
+            "id": {
+              "type": "integer",
+              "desc": "Id of the reset vehicle."
+            }
+          }
+        },
+        "work": {
+          "desc": "If the flag is raised, fills `vehId` and sets `flow` to true for one frame, otherwise false.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

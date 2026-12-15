@@ -1,0 +1,671 @@
+{
+  "path": "lua/ge/extensions/gameplay/missions/missionTypes/editorHelper.lua",
+  "module": "Base class for writing the editor of a mission type in the game's editor (imgui interface). A mission type declares its missionTypeData fields with addXxx methods (number, text, boolean, 3D transform, vehicle model/config, file, race, leaderboard, dropdown...); the helper can then provide the default values (getNewData), load a mission (setMission), check its fields (checkMission), draw the widgets and the 3D gizmos (draw). The module returns a factory `function(derivedClass, ...)` that creates the object, copies the keys of the derived class, initializes elements and autoAdditionalAttributes then calls init() if it exists.",
+  "usage": "-- editor.lua of a mission type (old style)\nlocal C = {}\nfunction C:init()\n  self:addNumeric('Laps', 'laps', 3)\n  self:addTransform('Start', 'start', {hasScl=false}, {drawMode='vehicle'})\nend\nreturn function() return gameplay_missions_missions.editorHelper(C) end",
+  "notes": [
+    "Each element is a table {type, label, fieldName, displayOptions, ...}. addElement gives them a unique _id and converts displayOptions.associatedStars (string) into a table {key=true}.",
+    "A multi-field element writes several keys in missionTypeData: transform -> <fieldName>Pos / Rot / Scl; modelconfig -> <fieldName>Model / Config / ConfigPath; leaderboard -> <fieldName>BestResult / MediumResult / WorstResult (and Count on the interface side).",
+    "Severities of checkMission problems: \"error\" for a missing field, different type or model/config/file not found; \"warning\" for an extra field (fixable = true).",
+    "Bug: newDataFunctions.reward and newDataFunctions.simpleLapConfig equal `defaultValue`, a variable undefined at this point (nil): these two types therefore have no default value in getNewData nor a check in checkMission (treated as nop). SetMission functions exist for them.",
+    "Bug: missionIdSetMission reads `mtd.value` instead of `mtd[e.fieldName]`: a missionId field is never reloaded from the mission.",
+    "The colors defaultColors.default / orange / red are built with 5 components (e.g. ImVec4(1,0.6,0,8,0.75)), a sign of a typo (0.8 expected); only the first 4 are taken into account.",
+    "gameplay_missions_missions.editorHelper(C, ...) does not return this file but editor/util/editorElementHelper (context 'mission'); this module is only used by direct calls (e.g. editor/missionEditor/genericTypeData.lua)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Mission type editor class. Instance fields: elements (ordered list), autoAdditionalAttributes, mission (mission being edited), mouseInfo (mouse state for the gizmos).",
+      "functions": {
+        "addElement": {
+          "desc": "Adds an already built element to the list (assigns _id, normalizes displayOptions). All addXxx methods go through it and return the element.",
+          "params": {
+            "element": {
+              "type": "table",
+              "desc": "Element {type, ...}."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The added element."
+            }
+          ]
+        },
+        "addCustomElement": {
+          "desc": "Adds a custom element managed by your own functions.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "getNewFunction": {
+              "type": "function|nil",
+              "desc": "function(element) -> list {fieldName, value} of default values."
+            },
+            "setMissionFunction": {
+              "type": "function|nil",
+              "desc": "function(element, missionTypeData) called when a mission is loaded."
+            },
+            "drawFunction": {
+              "type": "function|nil",
+              "desc": "function(element, missionTypeData, mission, mouseInfo) -> true if the value changed."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addNumeric": {
+          "desc": "Numeric (float) field; default 0.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "number|nil",
+              "desc": "Default value."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options (optional, associatedStars...)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addString": {
+          "desc": "Text field (1024-character buffer by default); default empty string.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "string|nil",
+              "desc": "Default value."
+            },
+            "len": {
+              "type": "integer|nil",
+              "desc": "Buffer size."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addBool": {
+          "desc": "Checkbox; default false. If hideElementList is given, these elements are moved right after it and hidden when the checkbox is unchecked.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "boolean|nil",
+              "desc": "Default value."
+            },
+            "hideElementList": {
+              "type": "table[]|nil",
+              "desc": "Elements to display only when the checkbox is checked."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addTransform": {
+          "desc": "Position / rotation / scale editable in the 3D world (transformUtil gizmo). Stored in <fieldName>Pos, <fieldName>Rot, <fieldName>Scl.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key prefix."
+            },
+            "valueOptions": {
+              "type": "table|nil",
+              "desc": "{defaultPos, defaultRot, defaultScl, hasPos, hasRot, hasScl, oneDimScale}."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "{drawMode='sphere'|'vehicle'|'sphereDir'|'halfBox'|'fullBox', drawColor={r,g,b,a}, ...}."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addModelConfig": {
+          "desc": "Vehicle choice (model + configuration). Default: model \"sbr\", config \"TT_RWD_S_M\". Stored in <fieldName>Model / Config / ConfigPath.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key prefix."
+            },
+            "defaultModel": {
+              "type": "string|nil",
+              "desc": "Default model."
+            },
+            "defaultConfig": {
+              "type": "string|nil",
+              "desc": "Default config."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addFile": {
+          "desc": "File path with file selector.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "string|nil",
+              "desc": "Default path."
+            },
+            "allowedExtensions": {
+              "type": "table[]|nil",
+              "desc": "List of {description, pattern} pairs, e.g. {\"Sites File\",\"*.sites.json\"}."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Options (optional: the file is then not checked)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addFixedFile": {
+          "desc": "File expected at a fixed name in the mission folder (a string, or a list of which one of the files is required). Stores no value.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "filepathsInMissionfolder": {
+              "type": "string|string[]",
+              "desc": "File name(s)."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addRace": {
+          "desc": "Race file (addFile filtered on *.path.json) of type \"race\".",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "string|nil",
+              "desc": "Default path."
+            },
+            "...": {
+              "type": "any",
+              "desc": "displayOptions passed to addFile."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addSimpleLapConfig": {
+          "desc": "Simple lap configuration (editor/util/lapConfigUtil tool).",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addSites": {
+          "desc": "Sites file (addFile filtered on *.sites.json) of type \"sites\".",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "string|nil",
+              "desc": "Default path."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addLeaderboard": {
+          "desc": "Leaderboard settings: number of entries and reference results best / medium / worst. Defaults: 10, 80, 120, 200.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key prefix."
+            },
+            "defaultCount": {
+              "type": "integer|nil",
+              "desc": "Number of entries."
+            },
+            "defaultBest": {
+              "type": "number|nil",
+              "desc": "Best result."
+            },
+            "defaultMedium": {
+              "type": "number|nil",
+              "desc": "Medium result."
+            },
+            "defaultWorst": {
+              "type": "number|nil",
+              "desc": "Worst result."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addReward": {
+          "desc": "Numeric field of type \"reward\".",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "number|nil",
+              "desc": "Default value."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDropdown": {
+          "desc": "Dropdown list of values; if the list is empty, it contains \"issues Values!\". Default: first element.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "values": {
+              "type": "table",
+              "desc": "Possible values."
+            },
+            "defaultValue": {
+              "type": "any",
+              "desc": "Default value."
+            },
+            "valueTooltips": {
+              "type": "table|nil",
+              "desc": "Tooltips per value."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addMissionId": {
+          "desc": "Field containing the id of another mission; default \"(none)\".",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "fieldName": {
+              "type": "string",
+              "desc": "Key in missionTypeData."
+            },
+            "defaultValue": {
+              "type": "string|nil",
+              "desc": "Default value."
+            },
+            "displayOptions": {
+              "type": "table|nil",
+              "desc": "Display options."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDecoHeader": {
+          "desc": "Decoration: colored title (default, orange, red, green, blue, white, black).",
+          "params": {
+            "text": {
+              "type": "string|nil",
+              "desc": "Text."
+            },
+            "color": {
+              "type": "string|nil",
+              "desc": "Color name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDecoText": {
+          "desc": "Decoration: text line with optional tooltip.",
+          "params": {
+            "text": {
+              "type": "string|nil",
+              "desc": "Text."
+            },
+            "tooltip": {
+              "type": "string|nil",
+              "desc": "Tooltip."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDecoSeparator": {
+          "desc": "Decoration: separator line.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDecoSpacer": {
+          "desc": "Decoration: 4-pixel vertical space.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "addDecoDummy": {
+          "desc": "Decoration: vertical space of given height (1 by default).",
+          "params": {
+            "height": {
+              "type": "number|nil",
+              "desc": "Height."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Element."
+            }
+          ]
+        },
+        "clear": {
+          "desc": "Empties the list of elements.",
+          "params": {},
+          "returns": []
+        },
+        "getNewData": {
+          "desc": "Builds the default missionTypeData table of a new mission by gathering the default values of all elements.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table<string, any>",
+              "desc": "Field -> default value."
+            }
+          ]
+        },
+        "setMission": {
+          "desc": "Loads a mission into the editor: stores self.mission and updates each widget from mission.missionTypeData, then calls valueChangedCallback.",
+          "params": {
+            "m": {
+              "type": "table",
+              "desc": "Mission (with missionTypeData)."
+            }
+          },
+          "returns": []
+        },
+        "checkMission": {
+          "desc": "Checks missionTypeData against the elements: missing fields, different types, extra fields, nonexistent models/configs/files. Returns the list of problems {label, severity, fixable, data}.",
+          "params": {
+            "m": {
+              "type": "table",
+              "desc": "Mission."
+            },
+            "fix": {
+              "type": "boolean|nil",
+              "desc": "Parameter declared but unused in the part read (inferred from code)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "List of problems."
+            }
+          ]
+        },
+        "updateMouseInfo": {
+          "desc": "Updates mouseInfo: camera position, ray and ray hit under the mouse (forest collision disabled during the cast), click/hold/release state, hovered element.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Mission being edited."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "editingAnyTransform": {
+          "desc": "Returns whether a transform (of an element or of the start trigger) is being edited.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if so."
+            }
+          ]
+        },
+        "draw": {
+          "desc": "Draws all elements (imgui widgets and 3D gizmos); marks mission._dirty when a value changes. filterOptions.onlyStar limits the display to the elements associated with a star.",
+          "params": {
+            "filterOptions": {
+              "type": "table|nil",
+              "desc": "{onlyStar = star key}."
+            }
+          },
+          "returns": []
+        },
+        "drawTransformAsSphereDir": {
+          "desc": "Draws a transform as a sphere with a direction arrow.",
+          "params": {
+            "e": {
+              "type": "table",
+              "desc": "Transform element."
+            }
+          },
+          "returns": []
+        },
+        "drawTransformAsVehicle": {
+          "desc": "Draws a transform as a vehicle box (other drawing helper functions).",
+          "params": {
+            "e": {
+              "type": "table",
+              "desc": "Transform element."
+            }
+          },
+          "returns": []
+        },
+        "drawAxisBox": {
+          "desc": "Draws a box aligned on three axes from a corner with debugDrawer.",
+          "params": {
+            "corner": {
+              "type": "vec3",
+              "desc": "Corner."
+            },
+            "x": {
+              "type": "vec3",
+              "desc": "X axis (vector)."
+            },
+            "y": {
+              "type": "vec3",
+              "desc": "Y axis (vector)."
+            },
+            "z": {
+              "type": "vec3",
+              "desc": "Z axis (vector)."
+            },
+            "clr": {
+              "type": "ColorF",
+              "desc": "Color."
+            }
+          },
+          "returns": []
+        },
+        "getAllFieldNames": {
+          "desc": "Lists all missionTypeData fields handled by the editor, with their type.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "List of fields with type."
+            }
+          ]
+        },
+        "setAutoAdditionalAttributes": {
+          "desc": "Enables or disables the automatic generation of an additional mission attribute.",
+          "params": {
+            "key": {
+              "type": "string",
+              "desc": "Attribute key."
+            },
+            "auto": {
+              "type": "boolean|nil",
+              "desc": "true by default."
+            }
+          },
+          "returns": []
+        }
+      }
+    }
+  }
+}

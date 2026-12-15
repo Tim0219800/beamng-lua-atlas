@@ -1,0 +1,24 @@
+{
+  "path": "lua/common/introspection.lua",
+  "module": "Debug tool that walks _G and the standard modules (table, math, string, coroutine, os, io, debug, package) to list the functions of the classes exposed by the engine (tables with a ___type field of the form class<...> or static_class<...>). Used from the console: require('introspection').gather_methods().",
+  "usage": "local m = require('introspection').gather_methods()\nfor _, e in ipairs(m) do print(e.class_name, e.method_name, e.is_static) end",
+  "notes": [
+    "The global 'extensions' is explicitly ignored.",
+    "Keys starting with '__' are ignored.",
+    "signature is \"name (what)\" where what comes from debug.getinfo(f, 'S') (Lua, C, main)."
+  ],
+  "fields": {},
+  "functions": {
+    "gather_methods": {
+      "desc": "Builds and returns the list of methods of all exposed C++/Lua classes (and standard modules), with class name, method name, signature and static flag.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Array of entries {class_name=string, method_name=string, signature=string, is_static=boolean}."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

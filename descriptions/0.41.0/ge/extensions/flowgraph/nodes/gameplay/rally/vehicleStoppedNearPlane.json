@@ -1,0 +1,104 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/vehicleStoppedNearPlane.lua",
+  "module": "Flowgraph node \"Stopped Near Plane?\" (category repeat, timer icon, once + duration behavior, tag rally). Checks that a vehicle is stopped within distance meters of a plane (position pos, rotation rot; the plane normal is the local Y axis) for at least duration seconds. The vehicle must be in front of the plane (signed distance >= 0) and within a finite lateral zone of 10 m; it is stopped if its speed is below speedThreshold. Inputs: flow, reset (pulse), vehId, pos (vec3 or table), rot (quat or table), duration (4 s by default), distance (1 m), speedThreshold (0.08 m/s). Outputs: flow (true once the duration is reached), impulse. Every frame broadcasts the proximity state to the UI via onRallyDataUpdated (isNear, display distance, distanceToPlane, isStopped, usingGroundMarkerDistance, timer, duration). Used for rally stop controls (stage finish, etc.).",
+  "notes": [
+    "The measurement starts from the vehicle's front center (RallyUtil.getVehFrontCenter).",
+    "Outside the lateral zone, the displayed distance comes from core_groundMarkers.getPathLength() if a ground marker is active.",
+    "The timer uses dtReal. It restarts from zero if the vehicle is no longer near the plane or moves within the zone; reset also cancels it.",
+    "Option data.drawDebug (false) or 'stopZones' flag of the loop manager: draws the plane, the vehicle-plane line and the vehicle point."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the timer and the cached proximity state.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the timer, the cache and the proximity state to zero.",
+          "internal": true
+        },
+        "updateTimer": {
+          "desc": "Advances the timer; when the duration is reached, stops the timer and emits the pulse.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays a progress bar of the timer.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Style."
+            }
+          },
+          "internal": true
+        },
+        "updateVehicleData": {
+          "desc": "Updates the front position and speed of the tracked vehicle from map.objects.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "True if the data is valid."
+            }
+          ],
+          "internal": true
+        },
+        "updateProximityState": {
+          "desc": "Computes signed distance to the plane, lateral distance, finite zone, stop, proximity, display distance and \"staged\" state.",
+          "internal": true
+        },
+        "shouldDrawDebug": {
+          "desc": "True if data.drawDebug or the rally loop's stopZones flag is active.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Draw the debug."
+            }
+          ]
+        },
+        "getRallyLoopManager": {
+          "desc": "Returns the rally loop manager if gameplay_rallyLoop exists.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Manager."
+            }
+          ]
+        },
+        "isNearPlane": {
+          "desc": "Returns the cached proximity state.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Near the plane."
+            }
+          ]
+        },
+        "drawDebugVisualization": {
+          "desc": "Draws the plane and the debug markers via StagedCountdownUtils.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: reads pos/rot, updates the vehicle and the proximity, handles timer and reset, broadcasts the UI, fills flow and impulse.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

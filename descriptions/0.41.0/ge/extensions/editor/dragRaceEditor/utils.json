@@ -1,0 +1,179 @@
+{
+  "path": "lua/ge/extensions/editor/dragRaceEditor/utils.lua",
+  "module": "Utilities of the drag race editor: error display, unsaved changes flag, undo/redo stack on dragRaceData, validation and creation of default race/lane data, mouse update, creation of a transformUtil and ImGui header widgets.",
+  "notes": [
+    "The undo stack is limited to state.getMaxUndoSteps() (20) entries; saveToUndoStack clears the redo stack.",
+    "updateMouseInfo here (unlike input.updateMouseInfo) assumes core_forest exists and forces down/hold/up to false if the raycast fails.",
+    "dragHeaderLabel returns two values (gsub also returns the number of replacements); only the first is used in the concatenation.",
+    "Validation requires a non-empty stripId or strip.lanes, plus a non-empty dragType."
+  ],
+  "functions": {
+    "logError": {
+      "desc": "Stores the message as the last error, displays it for 3 s and writes it to the log (level E, tag DragRaceEditor).",
+      "params": {
+        "message": {
+          "type": "string",
+          "desc": "error text"
+        }
+      }
+    },
+    "showError": {
+      "desc": "Displays the current error in red until its delay has elapsed; decrements the delay with the ImGui DeltaTime. To be called every frame.",
+      "params": {}
+    },
+    "markUnsavedChanges": {
+      "desc": "Marks the state as modified and unsaved.",
+      "params": {}
+    },
+    "clearUnsavedChanges": {
+      "desc": "Clears the unsaved changes flag.",
+      "params": {}
+    },
+    "saveToUndoStack": {
+      "desc": "Pushes a deep copy of dragRaceData (removes the oldest if the stack is full) and clears the redo stack.",
+      "params": {}
+    },
+    "undo": {
+      "desc": "Pops the previous state: the current one goes to the redo stack. Does nothing if the stack is empty.",
+      "params": {}
+    },
+    "redo": {
+      "desc": "Restores the undone state: the current one returns to the undo stack.",
+      "params": {}
+    },
+    "validateDragRaceData": {
+      "desc": "Checks that a dragRaceData is usable.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "data to check"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "validity"
+        },
+        {
+          "type": "string|nil",
+          "desc": "error message if invalid"
+        }
+      ]
+    },
+    "createNewLane": {
+      "desc": "Creates a default lane: names \"Lane N\", color blue, stage and endLine waypoints, boundary, all with the default transform.",
+      "params": {
+        "laneIndex": {
+          "type": "integer",
+          "desc": "lane number (laneOrder)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "lane"
+        }
+      ]
+    },
+    "createNewDragRaceData": {
+      "desc": "Creates a default dragRaceData: context activity, type headsUpRace, 4 phases (stage, countdown, race, stop), prefabs (christmasTree .500, displaySign, paths, decorations) unused.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "data"
+        }
+      ]
+    },
+    "reorderLanes": {
+      "desc": "Moves an element of an array from position old to new, shifting the others (modifies t in place).",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "array"
+        },
+        "old": {
+          "type": "integer",
+          "desc": "source index"
+        },
+        "new": {
+          "type": "integer",
+          "desc": "destination index"
+        }
+      }
+    },
+    "updateMouseInfo": {
+      "desc": "Updates the state's mouse table (camera ray, raycast, left button click/hold/release if ImGui does not capture the mouse).",
+      "params": {}
+    },
+    "setupTransform": {
+      "desc": "Creates a transformUtil (gizmo) initialized from a transform table {position, rotation, scale}.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "name/identifier of the transformUtil"
+        },
+        "transform": {
+          "type": "table",
+          "desc": "position {x,y,z}, quaternion rotation {x,y,z,w}, scale {x,y,z}"
+        },
+        "allowTranslate": {
+          "type": "boolean|nil",
+          "desc": "false only if explicitly false"
+        },
+        "allowRotate": {
+          "type": "boolean|nil",
+          "desc": "false only if explicitly false"
+        },
+        "allowScale": {
+          "type": "boolean|nil",
+          "desc": "false only if explicitly false"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "transformUtil"
+        }
+      ]
+    },
+    "dragHeaderLabel": {
+      "desc": "ImGui-safe header text: \"Untitled\" if empty, otherwise the string without # characters.",
+      "params": {
+        "s": {
+          "type": "string|nil",
+          "desc": "text"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "label"
+        }
+      ]
+    },
+    "dragSectionHeader": {
+      "desc": "Draws a CollapsingHeader with larger padding.",
+      "params": {
+        "visibleLabel": {
+          "type": "string|nil",
+          "desc": "displayed text"
+        },
+        "idSuffix": {
+          "type": "string",
+          "desc": "ImGui ID suffix (e.g. \"##xyz\")"
+        },
+        "defaultOpen": {
+          "type": "boolean",
+          "desc": "open by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the section is open"
+        }
+      ]
+    }
+  }
+}

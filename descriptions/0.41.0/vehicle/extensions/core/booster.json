@@ -1,0 +1,40 @@
+{
+  "path": "lua/vehicle/extensions/core/booster.lua",
+  "module": "Experimental 'boost' extension: simulates a force on the vehicle by placing very distant negative-mass 'planets' (obj:setPlanets), which pushes the vehicle in a given direction for a limited time. A call to boost(force, dt) adds a push that lasts dt seconds.",
+  "usage": "extensions.core_booster.boost(vec3(0, 1, 0), 2)  -- pushes for 2 s",
+  "notes": [
+    "For each push, a planet is placed at (vehicle position - force * 1000) with radius 10 and mass -1e18; obj:setPlanets receives the full list every frame.",
+    "BUG: in updateGFX, `table.remove(boosts, i)` uses a variable `i` that does not exist (ipairs is written `_, boost`). When a push expires, the call receives nil and raises a Lua error; moreover removing during iteration skips an element.",
+    "updateGFX prints (print) the planet list every frame as long as there is at least one push: log noise.",
+    "When the list is empty, obj:setPlanets({}) is still called every frame."
+  ],
+  "fields": {},
+  "functions": {
+    "boost": {
+      "desc": "Adds a push: the direction/force is given by a vector, dt is its duration.",
+      "params": {
+        "force": {
+          "type": "vec3|table",
+          "desc": "Push vector (converted to vec3); it is multiplied by 1000 to place the planet."
+        },
+        "dt": {
+          "type": "number",
+          "desc": "Push duration in seconds."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateGFX": {
+      "desc": "Called every frame: updates lifetimes, builds the planet list and applies it with obj:setPlanets.",
+      "params": {
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

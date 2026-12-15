@@ -1,0 +1,72 @@
+{
+  "path": "lua/common/libs/LuaIRC/set.lua",
+  "module": "Part of the third-party LuaIRC library. Module \"irc.set\": a set of IRC connections monitored together with socket.select. Allows managing several clients and processing only those that have data to read.",
+  "notes": [
+    "In set:remove, self.connections is indexed both by socket and by position; removal by position (remove(self.connections, k)) assumes that sockets and connections remain aligned.",
+    "The object passed to new can define a timeout field, used by select."
+  ],
+  "functions": {
+    "new": {
+      "desc": "Turns the table t into a set (connections and sockets fields created empty, set metatable).",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Configuration table, e.g. {timeout = 1}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The set"
+        }
+      ]
+    }
+  },
+  "classes": {
+    "set": {
+      "desc": "Set of IRC connections.",
+      "functions": {
+        "add": {
+          "desc": "Adds a connection (its socket is added to the monitored list).",
+          "params": {
+            "connection": {
+              "type": "table",
+              "desc": "IRC connection with a socket field"
+            }
+          }
+        },
+        "remove": {
+          "desc": "Removes a connection from the set.",
+          "params": {
+            "connection": {
+              "type": "table",
+              "desc": "Connection to remove"
+            }
+          }
+        },
+        "select": {
+          "desc": "Calls socket.select on the sockets with self.timeout and returns the list of connections ready to read.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Connections ready for reading"
+            },
+            {
+              "type": "string|nil",
+              "desc": "Error (e.g. \"timeout\")"
+            }
+          ]
+        },
+        "poll": {
+          "desc": "Like select, but on timeout returns all the connections (so that they can do their periodic work).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Connections to process"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

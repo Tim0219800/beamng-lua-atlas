@@ -1,0 +1,62 @@
+{
+  "path": "lua/common/luaCore.lua",
+  "module": "Small base module loaded in both VMs, which adds language utilities used everywhere: require_optional, unrequire, rerequire, nop, and LuaJIT additions (table.clear, table.new, global variable ffi). It does not return a table: everything is global.",
+  "usage": "local ok = require_optional('some.module')   -- nil if absent\nlocal m = rerequire('mymodule')              -- forces a reload from disk\ntable.clear(t)",
+  "notes": [
+    "Defines the global `ffi` (= require('ffi') or nil if unavailable).",
+    "If the LuaJIT extensions table.clear / table.new fail to load, pure-Lua replacements are installed (table.new(...) then ignores its arguments and returns {}).",
+    "`nop` is a global empty function used as the default value of hooks (e.g. extensions.onSerialize = nop)."
+  ],
+  "fields": {},
+  "functions": {
+    "require_optional": {
+      "desc": "Does require(module) in a pcall: returns the module, or nil if loading fails (module absent or error in the module).",
+      "params": {
+        "module": {
+          "type": "string",
+          "desc": "module name"
+        }
+      },
+      "returns": [
+        {
+          "type": "any|nil",
+          "desc": "module or nil"
+        }
+      ],
+      "internal": false
+    },
+    "unrequire": {
+      "desc": "Unloads a module: removes package.loaded[m] and the global of the same name.",
+      "params": {
+        "m": {
+          "type": "string",
+          "desc": "module name"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "rerequire": {
+      "desc": "Forces a file reload: clears package.loaded[module] then does require. Logs a warning if the module is falsy after loading.",
+      "params": {
+        "module": {
+          "type": "string",
+          "desc": "module name"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "reloaded module"
+        }
+      ],
+      "internal": false
+    },
+    "nop": {
+      "desc": "Function that does nothing (default value for callbacks).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

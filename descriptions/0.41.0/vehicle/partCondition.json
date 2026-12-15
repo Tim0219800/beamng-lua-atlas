@@ -1,0 +1,200 @@
+{
+  "path": "lua/vehicle/partCondition.lua",
+  "module": "Vehicle part wear and condition system (mileage, integrity/damage, visual state including aged paint). It discovers which parts contain what (powertrain devices, tanks, flexbodies, breakable/deformable beams), calls powertrain, energyStorage and beamstate to apply or read their condition, and manages snapshots to be able to put the vehicle back into its spawn state on reset. The game Lua uses it to save and reload a vehicle's state (garage, career): initConditions at spawn, getConditions to save.",
+  "usage": "-- save the state\nlocal conditions = partCondition.getConditions()  -- table partId -> {odometer, integrityValue, visualValue, integrityState, visualState} or false\n-- reload\npartCondition.initConditions(conditions, 0, 1, 1)",
+  "notes": [
+    "Depends on the `odometer` extension (extensions.odometer.getRelativeRecording / startRecording): a part's mileage = absolute base value + distance traveled since the condition was applied. The odometer units are those of the odometer extension (the paint aging threshold 5 000 000 -> 800 000 000 suggests cumulative meters, inferred).",
+    "Part types (partTypeData[partId]) inferred on the first call: \"powertrainDevice:<name>\" (+ \":radiator\", \":exhaust\", \":turbocharger\" for subsystems), \"energyStorage:<name>\", \"jbeam:flexbody:<mesh>\", \"jbeam:breakGroup:<group>\", \"jbeam:beamDamage:<cid>\" (breakable/deformable beams excluding support beams of type 7).",
+    "Paint aging (getAgedPaint) increases roughness (of the clearcoat if there is one), decreases saturation (down to 0.95) and lightens the color between 5e6 and 8e8 of odometer. For the blue channel the lightening uses the green constant (maxColorBrightnessIncreaseG) instead of the blue one (apparent inconsistency in the code).",
+    "A snapshot named \"reset\" is created at each initConditions and becomes the reset snapshot: partCondition.reset() (called by main.lua:onVehicleReset) clears the values and reapplies this snapshot.",
+    "initCondition logs an error if a part's condition is applied twice (hasSetPartCondition) without going through reset or a snapshot.",
+    "Minor bugs: in createConditionSnapshot the error message concatenates snapshotKey even when it is nil (which would raise an error); the error message of applyConditionSnapshot talks about \"creating\" a snapshot.",
+    "getConditions returns false (not a table) if no condition has been applied yet. Per-part errors are caught (xpcall) and logged, the part is then absent from the result.",
+    "testInit / testLoad / testSave are for debugging: write or read partConditionTest.json in the current directory."
+  ],
+  "fields": {},
+  "functions": {
+    "initConditions": {
+      "desc": "Applies the state of each vehicle part from a saved table (or a new state if nil), via powertrain, energyStorage, beamstate and paint, then creates the \"reset\" snapshot.",
+      "params": {
+        "partsCondition": {
+          "type": "table|nil",
+          "desc": "Table partId -> {odometer, integrityValue, visualValue, integrityState, visualState}; nil = new vehicle."
+        },
+        "fallbackOdometer": {
+          "type": "number|nil",
+          "desc": "Odometer for parts without data (0 by default)."
+        },
+        "fallbackIntegrityValue": {
+          "type": "number|nil",
+          "desc": "Integrity 0..1 by default (1)."
+        },
+        "fallbackVisualValue": {
+          "type": "number|nil",
+          "desc": "Visual state 0..1 by default (1)."
+        },
+        "defaultPaints": {
+          "type": "table|nil",
+          "desc": "Default paints (3 entries) replacing those from the jbeam for a numeric visual value."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "ensureConditionsInit": {
+      "desc": "\"Blind\" call: initializes a new state if no condition has been applied yet (otherwise does nothing).",
+      "params": {
+        "fallbackOdometer": {
+          "type": "number|nil",
+          "desc": "Fallback odometer."
+        },
+        "fallbackIntegrityValue": {
+          "type": "number|nil",
+          "desc": "Fallback integrity."
+        },
+        "fallbackVisualValue": {
+          "type": "number|nil",
+          "desc": "Fallback visual state."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getConditions": {
+      "desc": "Reads the current state of all parts: mileage, integrity (min of the subsystems), visual state (including paint) and detailed states per subsystem, ready to be saved or passed back to initConditions.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|boolean",
+          "desc": "Table partId -> condition, or false if nothing has been initialized yet."
+        }
+      ],
+      "internal": false
+    },
+    "reset": {
+      "desc": "Clears the stored conditions and, if a reset snapshot exists, reapplies it. Called by main.lua on vehicle reset.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "createConditionSnapshot": {
+      "desc": "Stores the current state (getConditions) under a key.",
+      "params": {
+        "snapshotKey": {
+          "type": "string",
+          "desc": "Snapshot name."
+        }
+      },
+      "returns": []
+    },
+    "applyConditionSnapshot": {
+      "desc": "Reapplies a stored snapshot (resets the applied state then initConditions). Error logged if the key is absent.",
+      "params": {
+        "snapshotKey": {
+          "type": "string",
+          "desc": "Snapshot name."
+        }
+      },
+      "returns": []
+    },
+    "deleteConditionSnapshots": {
+      "desc": "Deletes all snapshots and the reset key.",
+      "params": {},
+      "returns": []
+    },
+    "setResetSnapshotKey": {
+      "desc": "Chooses the snapshot applied by reset().",
+      "params": {
+        "snapshotKey": {
+          "type": "string|nil",
+          "desc": "Reset snapshot key; nil to restore nothing."
+        }
+      },
+      "returns": []
+    },
+    "getRootPartOdometerValue": {
+      "desc": "Returns the total odometer of the root part (slotType 'main'): base value + distance since the condition was applied.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Odometer of the main part."
+        }
+      ]
+    },
+    "getRootPartTripValue": {
+      "desc": "Returns the distance traveled since the root part's condition was applied (trip).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Trip distance."
+        }
+      ]
+    },
+    "setPartMeshPaints": {
+      "desc": "Applies the 3 paints (base color, roughness, metallic, clearcoat) to a part's flexbodies by sending setMeshColor / setMeshPaintData commands to the GE.",
+      "params": {
+        "partId": {
+          "type": "string",
+          "desc": "Identifier (path) of the part."
+        },
+        "paints": {
+          "type": "table",
+          "desc": "Array of 3 paints {baseColor = {r,g,b,a (0..1)}, roughness, metallic, clearcoat, clearcoatRoughness}."
+        }
+      },
+      "returns": []
+    },
+    "setPartPaints": {
+      "desc": "Stores a part's paints (entries 2 and 3 copy the 1st if absent), ages them according to the paint odometer and applies them to the meshes.",
+      "params": {
+        "partId": {
+          "type": "string",
+          "desc": "Identifier of the part."
+        },
+        "paints": {
+          "type": "table",
+          "desc": "Array of 1 to 3 paints."
+        },
+        "paintOdometer": {
+          "type": "number",
+          "desc": "Paint wear (0 = new)."
+        }
+      },
+      "returns": []
+    },
+    "setAllPartPaints": {
+      "desc": "Applies the same set of aged paints to all active parts.",
+      "params": {
+        "paints": {
+          "type": "table",
+          "desc": "Array of 1 to 3 paints."
+        },
+        "paintOdometer": {
+          "type": "number",
+          "desc": "Paint wear."
+        }
+      },
+      "returns": []
+    },
+    "testInit": {
+      "desc": "Debug: initializes a test state (odometer 812812000, integrity 1, visual 1).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "testLoad": {
+      "desc": "Debug: loads partConditionTest.json and applies it with initConditions.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "testSave": {
+      "desc": "Debug: initializes if needed then writes getConditions() to partConditionTest.json.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

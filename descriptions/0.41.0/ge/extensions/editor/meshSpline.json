@@ -1,0 +1,105 @@
+{
+  "path": "lua/ge/extensions/editor/meshSpline.lua",
+  "module": "Mesh Spline tool of the world editor: you draw a spline (nodes, widths, normals) along which static meshes (TSStatic) are repeated, for example guardrails, barriers or lampposts. This file handles the tool window, mouse/keyboard input, spline rendering, import from existing TSStatic (polygon or scenetree context menu), terraforming, session saving and \"baking\" (locking the spline so its meshes are saved with the level). The splines' state lives in meshSpline/splineMgr.lua; the placement of the meshes in meshSpline/populate.lua.",
+  "notes": [
+    "The splines are transient: onClientEndMission deletes them all and onSerialize removes them from the scene after serialization (Lua reload).",
+    "A locked spline (isEnabled = false) keeps its meshes in the scene: onSerialize calls pop.release to remember their ids, onDeserialized takes them back with pop.adopt.",
+    "The meshSplineEditMode edit mode is created in onEditorInitialized; setLockedById and eachObjectById are also used by the Master Spline for its linked splines.",
+    "Internal constants: spacing from -0.2 to 40 m, vertical offset from -100 to 100 m, random seed from 0 to 1000, default node width 10 m, RDP simplification tolerance 9.0.",
+    "The selectedSplineIdx / selectedNodeIdx indices are 1-based."
+  ],
+  "functions": {
+    "setSelectedSplineIdx": {
+      "desc": "Sets the index of the selected spline (selection shared between tools).",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Spline index, 1-based."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setSelectedNodeIdx": {
+      "desc": "Sets the index of the selected node (selection shared between tools).",
+      "params": {
+        "idx": {
+          "type": "integer",
+          "desc": "Node index, 1-based."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setLockedById": {
+      "desc": "Locks or unlocks the mesh spline with the given id and rebuilds it immediately. Before locking, first rebuilds a \"dirty\" spline so that what is displayed gets locked. Does nothing if the id is unknown. Also used by the Master Spline for its linked children.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier (UUID) of the mesh spline."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "desc": "true to lock (isEnabled = false), false to unlock."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "eachObjectById": {
+      "desc": "Calls fn(mesh, true) for each mesh the tool holds for the spline with the given id (the \"each\" of splineLock). Does nothing if the spline no longer exists.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier of the mesh spline."
+        },
+        "fn": {
+          "type": "function",
+          "desc": "Callback called with the mesh and true."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Extension serialization hook (before Lua reload): leaves the audition view, releases the meshes of locked splines, serializes each spline, then deletes all the splines. Returns an empty table if there are none.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "List of the serialized splines."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Deserialization hook: recreates the splines, takes back the meshes of locked splines (pop.adopt), clamps the selected index and recomputes the id-to-index table.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Hook called every frame by the world editor: applies the deferred import, rebuilds \"dirty\" splines even if the tool is inactive (for linked splines), then, if the tool is active, draws its window, handles mesh audition, the import polygon, mouse/keyboard events and rendering. Tool inactive: only draws the spline outlines.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "World editor initialization hook: creates the meshSplineEditMode mode, registers the \"meshSpline\" window and the audition window, and adds the \"Convert to Mesh Spline\" entry to the scenetree context menu (valid if at least 2 TSStatic are selected).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called when leaving the map: deletes all the mesh splines, including disabled ones.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

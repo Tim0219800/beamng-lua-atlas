@@ -1,0 +1,79 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/string/format.lua",
+  "module": "Node \"Format String\" (repeat_instant). Applies string.format(data.pattern, values...) with up to 16 values (dynamic input pins value_1..value_N, N set by \"Count\" in the editor). Output: value (string). Default pattern \"%d\".",
+  "notes": [
+    "Maximum 16 values: beyond 16, work produces nothing.",
+    "A nil value or one of a type incompatible with the format (e.g. %d with a string) makes string.format fail."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "data.pattern = '%d' and count = 1.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Creates the initial value_i pins.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "\"Count\" field (min 1) that adds/removes pins.",
+          "internal": true
+        },
+        "updatePins": {
+          "desc": "Creates or deletes the value_i pins (and the associated links) to go from old to new values.",
+          "params": {
+            "old": {
+              "type": "any",
+              "desc": "current count"
+            },
+            "new": {
+              "type": "any",
+              "desc": "new count"
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the node's state in the given table.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores count and recreates the pins.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Formats the pattern with the values value_1..value_count.",
+          "internal": false
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

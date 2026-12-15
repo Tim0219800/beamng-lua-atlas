@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/imDialogue.lua",
+  "module": "Flowgraph node \"im Dialogue\" (category repeat_instant, singleActive, tag imgui): imgui window with title, description and buttons. Inputs: \"title\", \"description\"; for each option (editable list, default accept / decline) a string input pin (label) and a flow output pin set to true on click. Word wrap width: data.wrapSize (500).",
+  "notes": [
+    "Bug: work() calls self:closeDialogue() and self:closed(), which are not defined in this file (error on first click if the base class does not provide them).",
+    "Showing two of these at the same time will break everything (todo from the code).",
+    "updateButtons: all output links are put in flowLinks, and strLinks stays empty (input links are not recreated correctly)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores options.",
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves options.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Button list editing.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Default options {accept, decline}, wrapSize = 500.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Closes the window (open = false).",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Creates the option pins.",
+          "internal": true
+        },
+        "updateButtons": {
+          "desc": "Recreates the option pins.",
+          "internal": false
+        },
+        "work": {
+          "desc": "If open, draws the window, the text and the buttons.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Opens the window (open = true).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

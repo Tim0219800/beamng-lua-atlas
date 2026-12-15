@@ -1,0 +1,51 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/special/customVehicleGetter.lua",
+  "module": "Node \"Get Custom Vehicle Value\" (`duration`, `once` behavior). Evaluates on the vehicle side a Lua expression (`data.fun`, for example `electrics.values.ignition` or `electrics.values.hazard_enabled`, chosen from a list or custom) and returns the result via `obj:queueGameEngineLua` to `returnValue`. Input pins: `flow`, `reset`, `VehId`; outputs: `flow` (when the value has arrived, with a delay of a few frames), `value` (any), `valBool` (bool: value ~= 0 if number, otherwise nil).",
+  "notes": [
+    "The input pin is named `VehId` (capital) but the code reads `self.pinIn.vehId`: the chosen vehicle is therefore ignored and the player vehicle is used.",
+    "The expression is inserted as is into a Lua command: do not feed it with an untrusted source."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Clears the received value.",
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Dropdown list of predefined functions and text field for a custom function.",
+          "internal": true
+        },
+        "getCmd": {
+          "desc": "Builds the Lua command sent to the vehicle.",
+          "internal": false,
+          "params": {
+            "action": {
+              "type": "string|nil",
+              "desc": "Action passed to `buttonPushed`."
+            }
+          }
+        },
+        "init": {
+          "desc": "Constructor; `data.fun` = first function of the list.",
+          "internal": true
+        },
+        "returnValue": {
+          "desc": "Called back by the vehicle VM with the serialized value; deserializes it into `returnedValue`.",
+          "internal": false,
+          "params": {
+            "value": {
+              "type": "string",
+              "desc": "Serialized value returned by the vehicle VM."
+            }
+          }
+        },
+        "work": {
+          "desc": "Sends the command to the vehicle once, then exposes `value`/`valBool` upon reception.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

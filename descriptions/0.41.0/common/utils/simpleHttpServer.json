@@ -1,0 +1,55 @@
+{
+  "path": "lua/common/utils/simpleHttpServer.lua",
+  "module": "Non-blocking mini HTTP server that serves static files from a folder (with MIME type detection by extension and libs/resty/template templates for .htmlt/.jst) and Lua handlers by URL pattern. Loaded with require('utils/simpleHttpServer'). Intended only for safe environments (the file says so): slow, small files, insecure.",
+  "usage": "local ws = require('utils/simpleHttpServer')\nws.start('127.0.0.1', 8080, '/ui/mon/dossier', {\n  {'/hello/(%d+)', function(req, res) return 'hello ' .. res[1] end},\n  {'/api/info', function() return {v = beamng_version} end},\n}, function(req, path) return {titre = 'x'} end)\n-- then every frame: ws.update()\n-- ws.stop()",
+  "notes": [
+    "Handlers: list of {Lua pattern, function(req, captures)}. The first pattern that captures at least one value wins; if the function returns a table, it is served as JSON, otherwise the returned text is sent as is (complete raw HTTP response).",
+    "A pattern without a capture (e.g. '/api/getInfo/') also works: string.match then returns the whole match, so the #res > 0 test passes.",
+    "Only GET requests are accepted; '/' is redirected to /index.html.",
+    "Bug: the anti '..' protection uses the pattern \"\\\\.\\\\.\" which, as a Lua pattern, looks for a backslash followed by any character: the '..' are NOT removed, directory traversal remains possible. Do not expose on a network.",
+    "Bug: in serve_file, `ext == 'htmlt' or ext == 'jst' and argsCallback` has an operator precedence problem: an .htmlt file is rendered with argsCallback even if it is nil (error).",
+    "Inconsistency: stop() closes the socket but does not reset tcp_socket to nil: update() keeps trying to use the closed socket.",
+    "Inconsistency: error responses use non-standard line endings and format (no Content-Length, concatenation `.. message or 'File not found'` with doubtful precedence).",
+    "Closed connections are not removed from the client list (TODO FIXME in the code)."
+  ],
+  "fields": {},
+  "functions": {
+    "start": {
+      "desc": "Creates the TCP socket, binds it to the host/port and puts it in non-blocking listen mode. If bind fails, logs an error, closes the socket and gives up.",
+      "params": {
+        "_bindhost": {
+          "type": "string",
+          "desc": "Listen address, e.g. '127.0.0.1'"
+        },
+        "_bindport": {
+          "type": "integer",
+          "desc": "TCP port"
+        },
+        "_fileroot": {
+          "type": "string",
+          "desc": "Root folder of the served files (concatenated to the URL path)"
+        },
+        "_handlers": {
+          "type": "table|nil",
+          "desc": "List of {pattern, function} (see notes), empty by default"
+        },
+        "_argsCallback": {
+          "type": "function|nil",
+          "desc": "function(req, path) -> table: variables passed to the .htmlt/.jst templates"
+        }
+      },
+      "returns": []
+    },
+    "stop": {
+      "desc": "Closes the listening socket and logs the closure.",
+      "params": {},
+      "returns": []
+    },
+    "update": {
+      "desc": "To be called every frame: accepts new clients, reads ready GET requests, builds the response (handler or file) and pumps it to the client (closing at the end). Does nothing if the server is not started.",
+      "params": {},
+      "returns": []
+    }
+  },
+  "classes": {}
+}

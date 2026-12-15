@@ -1,0 +1,116 @@
+{
+  "path": "lua/vehicle/controller/nitrousOxideInjection.lua",
+  "module": "Auxiliary controller for nitrous oxide (N2O) control (type \"auxiliary\", relevantDevice \"mainEngine\"). It arms/disarms the system via electrics.values (arming electrics value), purges the lines on arming and adds an \"N2O\" button to the simplified control panel and an entry to the radial menu. The injection itself is handled by the engine (engine.nitrousOxideInjection); this controller only handles the interface and the arming.",
+  "usage": "local n2o = controller.getControllerSafe('nitrousOxideInjection')\nn2o.toggleActive()      -- arms/disarms\nn2o.setOverride(true)   -- forces the injection (override electrics value)",
+  "notes": [
+    "jbeam keys (default): name (controller name for the radial menu), engineName (\"mainEngine\"), electricsArmName (\"nitrousOxideArm\"), electricsOverrideName (\"nitrousOxideOverride\"), purgeTime (1, s).",
+    "The controller is only active (updateGFX) if the engine has an existing nitrousOxideInjection subsystem; otherwise M.updateGFX stays nop.",
+    "toggleActive: when arming (electrics value 0 -> 1) the line purge is started for purgeTime seconds; an Armed/Disarmed interface message is displayed.",
+    "serialize/deserialize/getState/setState handle the arming state (serialize) or the remaining purge time (getState)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "relevantDevice": {
+      "type": "string",
+      "desc": "\"mainEngine\": concerned powertrain device (default value)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the configuration, finds the engine, registers the radial menu and displays the state.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Clears the interface state data.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Updates the simplified panel button when the tank, the arming or the activity change (nop if no N2O)",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateSimpleControlButtons": {
+      "desc": "(Re)creates the \"N2O\" button of the simplified panel with the color (inactive, armed, active) and the tank level.",
+      "params": {},
+      "returns": []
+    },
+    "setOverride": {
+      "desc": "Enables/disables the injection override electrics value.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "True to force the injection."
+        }
+      },
+      "returns": []
+    },
+    "toggleActive": {
+      "desc": "Arms or disarms the system (line purge on arming) and displays a message.",
+      "params": {},
+      "returns": []
+    },
+    "serialize": {
+      "desc": "Returns the arming state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{isArmed = electrics value}"
+        }
+      ]
+    },
+    "deserialize": {
+      "desc": "Restores the arming state.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Table returned by serialize."
+        }
+      },
+      "returns": []
+    },
+    "getState": {
+      "desc": "Returns the remaining purge time.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table (reused)."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the remaining purge time (bounded 0..purgeTime).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": []
+    }
+  }
+}

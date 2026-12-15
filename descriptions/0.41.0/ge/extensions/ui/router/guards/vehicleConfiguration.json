@@ -1,0 +1,10 @@
+{
+  "path": "lua/ge/extensions/ui/router/guards/vehicleConfiguration.lua",
+  "module": "Exit guard \"confirmVehicleConfigurationCombinedExit\": delegates to ui_pause_vehicleConfigurationGuard.confirmExit(route, params, context) the exit confirmation of the vehicle configuration screen; allows if this module is not loaded.",
+  "fields": {
+    "guards": {
+      "type": "table<string, function>",
+      "desc": "Table of exposed guards: {confirmVehicleConfigurationCombinedExit = function(route, params, context)}."
+    }
+  }
+}

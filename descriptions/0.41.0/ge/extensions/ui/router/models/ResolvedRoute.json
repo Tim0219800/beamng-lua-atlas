@@ -1,0 +1,219 @@
+{
+  "path": "lua/ge/extensions/ui/router/models/ResolvedRoute.lua",
+  "module": "Builds the canonical navigation entry (NavigationEntry) used everywhere in the router: {request, resolved, origin, toRoute, fromRoute, routeNode}. Once created, the entry is to be treated as immutable. Also provides the conversion to a storable/serializable form (without functions) and its validation.",
+  "notes": [
+    "request = {name, fullRoute, params, query, options}; resolved = copy of the route configuration without children, onEnter, onMount, onLeave or functions, plus name, params, query and the extras (breadcrumbs, scope...). resolved.ui defaults to uiTypes {\"angular\", \"vue\"} and uiTypesFilter any.",
+    "request.params contains only the real screen parameters; the router's control keys (preferredScope, decorator, showDecorator...) stay in request.options so that reload/back can find them.",
+    "routeNode references the original route configuration (with its hooks); it is neither serialized nor restored (nil after fromStorable).",
+    "validate requires request.name (string), resolved.name (string), resolved.screenId (non-empty string) and resolved.ui.uiTypes (array).",
+    "Deprecated aliases kept: createNew (does nothing), create, toMinimal."
+  ],
+  "functions": {
+    "createRequest": {
+      "desc": "Creates the navigation request.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Canonical route name."
+        },
+        "params": {
+          "type": "table|nil",
+          "desc": "Parameters ({} by default)."
+        },
+        "query": {
+          "type": "table|nil",
+          "desc": "Query parameters ({} by default)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "Navigation options ({} by default)."
+        },
+        "fullRoute": {
+          "type": "string|nil",
+          "desc": "Full reference base[:scope]; otherwise the canonical name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{name, fullRoute, params, query, options}."
+        }
+      ],
+      "internal": false
+    },
+    "createResolved": {
+      "desc": "Builds the resolved route from the route configuration, the request and extras (copy without hooks or functions).",
+      "params": {
+        "routeConfig": {
+          "type": "table|nil",
+          "desc": "Route configuration."
+        },
+        "request": {
+          "type": "table",
+          "desc": "Request (name, params, query)."
+        },
+        "extras": {
+          "type": "table|nil",
+          "desc": "Fields added into resolved (breadcrumbs, scope...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Resolved route."
+        }
+      ],
+      "internal": false
+    },
+    "toCompatRoute": {
+      "desc": "Reduced compatibility view of a resolved route.",
+      "params": {
+        "resolved": {
+          "type": "table|nil",
+          "desc": "Resolved route."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{name, screenId (or name), params, meta} or nil."
+        }
+      ],
+      "internal": false
+    },
+    "createEntry": {
+      "desc": "Creates the full navigation entry, with origin = {route = name of the previous request} if a previous entry exists.",
+      "params": {
+        "routeConfig": {
+          "type": "table",
+          "desc": "Route configuration (becomes routeNode)."
+        },
+        "request": {
+          "type": "table",
+          "desc": "Request."
+        },
+        "extras": {
+          "type": "table|nil",
+          "desc": "Extras for resolved."
+        },
+        "previousEntry": {
+          "type": "table|nil",
+          "desc": "Previous entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{request, resolved, origin, toRoute, fromRoute, routeNode}."
+        }
+      ],
+      "internal": false
+    },
+    "toStorable": {
+      "desc": "Copies the entry removing the functions from resolved and the routeNode, for serialization.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Navigation entry."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{request, resolved, origin, toRoute, fromRoute}."
+        }
+      ],
+      "internal": false
+    },
+    "fromStorable": {
+      "desc": "Rebuilds an entry from stored data (routeNode = nil; toRoute recomputed if absent).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data produced by toStorable."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Navigation entry."
+        }
+      ],
+      "internal": false
+    },
+    "validate": {
+      "desc": "Validates the structure of a navigation entry.",
+      "params": {
+        "entry": {
+          "type": "table|nil",
+          "desc": "Entry to validate."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        },
+        {
+          "type": "string[]",
+          "desc": "List of errors."
+        }
+      ],
+      "internal": false
+    },
+    "createNew": {
+      "desc": "Deprecated alias, does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "create": {
+      "desc": "Deprecated alias: creates a request then the resolved route (moduleName added as extra).",
+      "params": {
+        "config": {
+          "type": "table",
+          "desc": "Route configuration."
+        },
+        "name": {
+          "type": "string",
+          "desc": "Road name."
+        },
+        "params": {
+          "type": "table|nil",
+          "desc": "Parameters."
+        },
+        "query": {
+          "type": "table|nil",
+          "desc": "Request."
+        },
+        "moduleName": {
+          "type": "string|nil",
+          "desc": "Module name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Resolved route."
+        }
+      ],
+      "internal": false
+    },
+    "toMinimal": {
+      "desc": "Deprecated alias: minimal view {name, params, query}.",
+      "params": {
+        "route": {
+          "type": "table",
+          "desc": "Road."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{name, params, query}."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

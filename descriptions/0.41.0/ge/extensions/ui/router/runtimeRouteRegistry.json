@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/ui/router/runtimeRouteRegistry.lua",
+  "module": "Pure registry of runtime routes and parser of raw Vue routes, with no game-side effects. It turns a Vue route array into router configuration overrides and remembers which source owns each route name. routeManager consumes its \"winners\" to overlay them on the static Lua tree. Each instance (M.new()) keeps snapshots per sourceId, a stable registration order and per-name derivation (the most recent source wins, no composition).",
+  "notes": [
+    "Parsing is transactional: an invalid array is rejected as a whole and never replaces the source's previous snapshot.",
+    "Meta fields carried over into the `ui` block: uiTypes, uiTypesFilter, infoBar, topBar, uiApps, triggerPause, uiNav. By default a runtime route has ui.uiTypes = {\"vue\"}, uiTypesFilter = only and runtime = true.",
+    "meta.luaRoute can only override: screenId, title, abstract, scopeTree, backTarget, fallbackTarget, back, onEnter, onMount, onLeave, ui. Any other key is ignored with a warning.",
+    "onEnter/onMount/onLeave must be \"module.func\" strings. backTarget and fallbackTarget cannot coexist.",
+    "`name` can be a string or an array of strings (aliases); a node without a name serves only as a grouping but its `children` are traversed. A duplicate name within the same source is an error.",
+    "A new sourceId takes the last priority rank; re-registering a source keeps its rank."
+  ],
+  "functions": {
+    "isValidHookRef": {
+      "desc": "Checks that a hook reference is a \"module.func\" string (split at the last dot, two non-empty parts).",
+      "params": {
+        "ref": {
+          "type": "string|any",
+          "desc": "Reference to test."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ],
+      "internal": false
+    },
+    "parseRawRoutes": {
+      "desc": "Parses a raw Vue route array into an ordered list of names and a name -> configuration override table. Descends into the `children` of named or unnamed nodes. Any error rejects the whole.",
+      "params": {
+        "rawRoutes": {
+          "type": "table",
+          "desc": "Vue route array (name, meta, children)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ ok = boolean, errors = string[], names = string[], definitions = table<string, table> }"
+        }
+      ],
+      "internal": false
+    },
+    "new": {
+      "desc": "Creates an isolated registry instance (routeManager holds one; tests create as many as needed). Instance methods: register(sourceId, rawRoutes) -> {success, isNew, names, added, removed, changed} or {success=false, errors}; unregister(sourceId) -> {success, existed, added, removed, changed}; getEffectiveRoutes(); getEffectiveNames() (sorted); getRoute(name); getRouteSource(name); hasRoute(name); hasSource(sourceId); getSourceOrder(); clear().",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Registry instance."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

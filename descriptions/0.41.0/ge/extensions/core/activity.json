@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/core/activity.lua",
+  "module": "Tiny GE extension (core_activity): starts a named 'activity'. Today the only known activity is 'ContinueFreeroam', which launches extensions.freeroam_continueFreeroam.start() then signals the loading screen (core_gamestate.loadingScreenActive()). A modder can call it from the UI or a script.",
+  "usage": "core_activity.startActivity('ContinueFreeroam')",
+  "notes": [
+    "An unknown activity name is only logged (level I): no error is raised.",
+    "The code comment says the call to core_gamestate.loadingScreenActive() is to be removed once the UI is added."
+  ],
+  "fields": {},
+  "functions": {
+    "startActivity": {
+      "desc": "Launches the activity with this name if it exists in the internal table, otherwise logs 'Unknown activity'.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Activity name, currently 'ContinueFreeroam'"
+        }
+      },
+      "returns": []
+    }
+  },
+  "classes": {}
+}

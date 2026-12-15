@@ -1,0 +1,84 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/voicepacksTab.lua",
+  "module": "\"Voicepacks\" tab of the rally editor. It lets you choose the voicepack and the associated notebook (dropdowns), and lists the global voicepacks (game/mods) and the mission-local ones (<mission>/rally/voicepacks/<name>/) with persona, language, dialect, style, composer style, folder, notebook precedence and the notebooks that exist in this mission. The name is green if all required audio files are present, red otherwise (result cached). The module returns a class C constructor.",
+  "notes": [
+    "No exported function: you get an instance with require(...)(rallyEditor).",
+    "The \"Refresh voicepacks\" button invalidates the voicepack.lua caches and the audio validation cache.",
+    "Uses rallyEditor.getCurrentMissionDir, getCurrentVoicepackPick, setVoicepackPick, getCurrentPath and loadNotebook."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Tab instance (windowDescription = 'Voicepacks').",
+      "functions": {
+        "init": {
+          "desc": "Constructor: stores rallyEditor and creates the audio validation cache.",
+          "params": {
+            "rallyEditor": {
+              "type": "table",
+              "desc": "Parent rally editor."
+            }
+          },
+          "internal": true
+        },
+        "setPath": {
+          "desc": "Sets the current notebook.",
+          "params": {
+            "path": {
+              "type": "table|nil",
+              "desc": "Notebook."
+            }
+          },
+          "internal": true
+        },
+        "selected": {
+          "desc": "Called when the tab is selected: emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "unselect": {
+          "desc": "Called when the tab is left: emits onEditorEditModeChanged(nil, nil).",
+          "internal": true
+        },
+        "drawPickers": {
+          "desc": "Draws the \"Voicepack\" and \"Notebook\" menus; changing the selection calls the editor's setVoicepackPick or loadNotebook.",
+          "params": {
+            "missionDir": {
+              "type": "string",
+              "desc": "Mission folder."
+            }
+          },
+          "internal": true
+        },
+        "drawGlobalVoicepacks": {
+          "desc": "Draws the list of global voicepacks (voicepack.scan()).",
+          "params": {
+            "missionDir": {
+              "type": "string",
+              "desc": "Mission folder."
+            }
+          },
+          "internal": true
+        },
+        "drawMissionLocalVoicepacks": {
+          "desc": "Draws the list of the mission's voicepacks (voicepack.scanMission).",
+          "params": {
+            "missionDir": {
+              "type": "string",
+              "desc": "Mission folder."
+            }
+          },
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the tab; message if no mission is loaded.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse information (not used)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

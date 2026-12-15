@@ -1,0 +1,57 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/gameplay/rally/compositors/helpers/colors.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Color palette shared by the visual rally note styles. Values are either CSS references (var(--bng-...)) consumed by the visual notes UI app, or hexadecimal codes. No functions: only color strings, grouped by usage (general, corner intensity heatmap, high-contrast neon spectrum, cut badges, cautions, modifiers).
+--- Access: extension `gameplay_rally_compositors_helpers_colors`: `extensions.load("gameplay_rally_compositors_helpers_colors")`, then the global `gameplay_rally_compositors_helpers_colors`
+---@class gameplay_rally_compositors_helpers_colors
+---@field black string '#000000'.
+---@field blue500 string Blue 500.
+---@field blue600 string Blue 600.
+---@field careBg string Background of the 'care' note (= offBlack).
+---@field careIcon string Icon of the 'care' note (= careStroke).
+---@field careStroke string Outline of the 'care' note ('#ffff00').
+---@field cautionBg string Background of the 'caution' note (= offBlack).
+---@field cautionIcon string 'caution' icon (= cautionStroke).
+---@field cautionStroke string Outline of the 'caution' note ('#ff0000').
+---@field cutBg string Background of the allowed 'cut' badge (= neonGreen).
+---@field cutStroke string Outline of the 'cut' badge (= deepGreen).
+---@field deepBlue string '#005ecb'.
+---@field deepCrimson string '#c4002f'.
+---@field deepCyan string '#008fb3'.
+---@field deepGold string '#c7a500'.
+---@field deepGreen string '#00a152'.
+---@field deepOrange string '#c96500'.
+---@field dontCutBg string Background of the 'don't cut' badge (= neonCrimson).
+---@field dontCutStroke string Outline of the 'don't cut' badge (= deepCrimson).
+---@field doubleCautionBg string Background of the 'double caution' note (= offBlack).
+---@field doubleCautionIcon string 'double caution' icon (= doubleCautionStroke).
+---@field doubleCautionStroke string Outline of 'double caution' ('#ff0000').
+---@field green500 string Green 500.
+---@field green600 string Green 600.
+---@field iconAndTextDefault string Default color for icons and text (= offWhite).
+---@field indigoblue650 string Indigo blue 650.
+---@field indigoblue750 string Indigo blue 750.
+---@field mainPaletteFg string Foreground color of the main palette (= offBlack).
+---@field modifierBg string Background of modifiers ('#a855f7').
+---@field modifierStroke string Outline of modifiers ('#7e22ce').
+---@field neonBlue string '#33a6ff'.
+---@field neonCrimson string '#ff1744'.
+---@field neonCyan string '#00d5ff'.
+---@field neonGold string '#ffd600'.
+---@field neonGreen string '#00e676'.
+---@field neonOrange string '#ff8a00'.
+---@field offBlack string var(--bng-off-black), softened black.
+---@field offWhite string var(--bng-off-white), softened white.
+---@field orange string BeamNG brand orange.
+---@field orange500 string Orange 500.
+---@field peach300 string Peach 300.
+---@field peach400 string Peach 400.
+---@field red550 string Red 550 (corner heatmap).
+---@field red650 string Red 650.
+---@field red750 string Red 750.
+---@field white string '#ffffff'.
+---@field yellow400 string Yellow 400 (tertiary).
+---@field yellow500 string Yellow 500.
+gameplay_rally_compositors_helpers_colors = {}
+

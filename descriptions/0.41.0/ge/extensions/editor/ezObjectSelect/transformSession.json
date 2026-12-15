@@ -1,0 +1,248 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/transformSession.lua",
+  "module": "Transform session (move, rotate, scale) of the selected objects for Easy Object Select. begin() stores the initial transform and scale of each selected object; the update* functions reposition the objects from the initial state (not cumulative); finish() records the result in the editor history (SetObjectTransform / SetObjectScale, undoable, in a transaction); cancel() restores everything. Also handles prefab offset updates and reset to upright.",
+  "notes": [
+    "Only one session at a time (local upvalue). begin fails if the anchor is not selected or if an object cannot be manipulated (editor.canManipulateObject).",
+    "Scale is clamped to [0.01, 1000] per component; the factor is identical for all edited axes and bounded so that all objects stay within that range.",
+    "finish() creates no history action if there is no net change: the objects are then restored.",
+    "The onEditorObjectSelectionTransformChanged hook is emitted only on undo/redo of the actions (applyHistoryTransform/Scale), not during the session.",
+    "finish() returns false without a session, nil if the history transaction could not be opened, otherwise hasNetChange (boolean) then completion."
+  ],
+  "functions": {
+    "begin": {
+      "desc": "Opens a session on all objects of editor.selection.object. Returns false if a session already exists, if the anchor is not selected or if an object cannot be manipulated.",
+      "params": {
+        "anchorObject": {
+          "type": "userdata",
+          "desc": "Anchor object (its position is the reference for surface grabbing and distance)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "historyName (string, name of the history transaction, default \"EasySelectDrag\")."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the session is open."
+        }
+      ],
+      "internal": false
+    },
+    "setGrabSurface": {
+      "desc": "Sets the offset between the grabbed surface point and the anchor position.",
+      "params": {
+        "surfacePosition": {
+          "type": "vec3",
+          "desc": "Grabbed surface point."
+        },
+        "maintainRelativeZ": {
+          "type": "boolean|nil",
+          "desc": "If false, the vertical offset is set to 0."
+        },
+        "verticalOffset": {
+          "type": "number|nil",
+          "desc": "If provided, forces the vertical offset (takes precedence over maintainRelativeZ)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false without a session or without surfacePosition."
+        }
+      ],
+      "internal": false
+    },
+    "getDesiredAnchorPosition": {
+      "desc": "Computes the desired anchor position for a surface point (surface - grabOffset), with optional grid snapping.",
+      "params": {
+        "surfacePosition": {
+          "type": "vec3",
+          "desc": "Surface point under the cursor."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "gridSize (m), gridRelative (boolean), snapZ (boolean)."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|boolean",
+          "desc": "Anchor position, or false if no session / no grabOffset / no point."
+        }
+      ],
+      "internal": false
+    },
+    "updateDelta": {
+      "desc": "Translates all objects by delta relative to their initial position, with optional grid snapping (per-axis mask, absolute or relative).",
+      "params": {
+        "delta": {
+          "type": "vec3",
+          "desc": "Displacement in meters, world space."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "gridSize (m), gridPivot (vec3), gridMask ({x,y,z} booleans), gridRelative (boolean), snapZ (boolean)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false without a session or without delta."
+        }
+      ],
+      "internal": false
+    },
+    "updateRotation": {
+      "desc": "Rotates all objects (orientation and position) around the pivot, from the initial state.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "Center of rotation."
+        },
+        "axis": {
+          "type": "vec3",
+          "desc": "Axis (normalized internally; zero length is rejected)."
+        },
+        "angle": {
+          "type": "number",
+          "desc": "Angle in radians."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        }
+      ],
+      "internal": false
+    },
+    "updateScale": {
+      "desc": "Scales the objects around the pivot along the given axes; positions are stretched relative to the pivot.",
+      "params": {
+        "pivot": {
+          "type": "vec3",
+          "desc": "Scale center."
+        },
+        "axes": {
+          "type": "table<string, vec3>",
+          "desc": "Axes x, y, z used to stretch the positions."
+        },
+        "factors": {
+          "type": "table<string, number>",
+          "desc": "Factors {x, y, z}; an axis is \"edited\" if its factor differs from 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if applied."
+        },
+        {
+          "type": "number",
+          "desc": "Effective factor after clamping."
+        }
+      ],
+      "internal": false
+    },
+    "update": {
+      "desc": "Moves the selection so that the anchor follows a surface point; can align each object to the surface normal and use an individual position/normal provider.",
+      "params": {
+        "surfacePosition": {
+          "type": "vec3",
+          "desc": "Surface point under the cursor."
+        },
+        "surfaceNormal": {
+          "type": "vec3|nil",
+          "desc": "Surface normal."
+        },
+        "options": {
+          "type": "table",
+          "desc": "gridSize, gridRelative, snapZ, followRotation (boolean), rotateSnapSize (degrees), rotateRelative (boolean), individualProvider (function(entry, position) -> {position, normal}|nil). The parameter must be a table (inferred from code: options.followRotation is read without a guard)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no session or no grabOffset."
+        }
+      ],
+      "internal": false
+    },
+    "finish": {
+      "desc": "Ends the session: if there is a net change, opens a history transaction and records a SetObjectTransform and/or SetObjectScale action per object; otherwise restores the initial state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if change committed, false if no change (or no session), nil if the transaction could not be opened."
+        },
+        {
+          "type": "table|nil",
+          "desc": "{anchorDistance} (m) when there is a change."
+        }
+      ],
+      "internal": false
+    },
+    "cancel": {
+      "desc": "Cancels the session and restores the initial transform and scale of each object.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a session was active."
+        }
+      ],
+      "internal": false
+    },
+    "resetRotation": {
+      "desc": "Resets the objects to upright (world Z axis) while keeping their heading, in a \"ResetObjectRotation\" history transaction. Refuses if a session is active.",
+      "params": {
+        "objectIds": {
+          "type": "integer[]",
+          "desc": "IDs of the objects to straighten."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one object changed."
+        }
+      ],
+      "internal": false
+    },
+    "isActive": {
+      "desc": "Indicates whether a session is open.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "selectionMatches": {
+      "desc": "Checks that the editor selection is still exactly the session's selection and that the objects remain manipulable.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true without a session or if the selection matches."
+        }
+      ],
+      "internal": false
+    },
+    "getObjectIds": {
+      "desc": "IDs of the session's objects.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "List of IDs (empty without a session)."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

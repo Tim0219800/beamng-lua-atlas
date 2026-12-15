@@ -1,0 +1,7 @@
+{
+  "path": "lua/console/bananabench-json.lua",
+  "module": "Console VM script: sets stdout to line-buffered mode (so the parent process reads progress live), runs bananabench's bench.physics() then writes the full result as JSON with jsonWriteFile (indented). File name: second command-line argument (`args[2]`), otherwise `bananabench.json`.",
+  "notes": [
+    "Runs on load (no exported function); uses the global `args` provided by the console."
+  ]
+}

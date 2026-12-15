@@ -1,0 +1,202 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/aiCompetitorsEditorModel.lua",
+  "module": "Data model of the rally editor's \"AI Competitors\" tab. It reads and writes the JSON file gameplay/rally/aiCompetitorsConfig.json (sections general, competitors, ui), provides the default values of the 26 general parameters of the result mixture model (Safe, Push, Minor Mistake, Major Issue, DNF) and of 5 competitors (A to E, skill/consistency/risk traits at 0.5), the slider bounds, value formatting and the parameter groups shown in the UI. The mixture computations come from gameplay/rally/aiCompetitors, re-exposed here (computeMixtureWeights, mixtureDensityTimes).",
+  "notes": [
+    "A competitor's traits (skill, consistency, risk) are clamped to [0, 1]; if any of the three values exceeds 1, all three are divided by 100 (0-100 scale accepted). Strings are converted with tonumber (0.5 otherwise).",
+    "On read, the competitors list is taken from raw.competitors, otherwise raw.drivers, otherwise the A to E preset.",
+    "Only keys known to defaultGeneral are accepted in mergeGeneral; the others are ignored.",
+    "On write, numbers are rounded to 3 decimals (nearly integer values become integers).",
+    "The ui.rng_seed field is nil by default, so it does not appear in defaultUiDict."
+  ],
+  "fields": {
+    "configPath": {
+      "type": "string",
+      "desc": "Configuration file path: \"gameplay/rally/aiCompetitorsConfig.json\"."
+    },
+    "outcomeDnf": {
+      "type": "integer",
+      "desc": "Index (5) of the DNF / Terminal outcome."
+    },
+    "numOutcomes": {
+      "type": "integer",
+      "desc": "Number of possible outcomes (5)."
+    },
+    "outcomeLabels": {
+      "type": "table<integer, string>",
+      "desc": "Labels: Safe / Clean, Push / Aggressive, Minor Mistake, Major Issue, DNF / Terminal."
+    },
+    "generalSliderBounds": {
+      "type": "table<string, {lo: number, hi: number}>",
+      "desc": "Slider min/max bounds for each general parameter."
+    },
+    "generalFieldNames": {
+      "type": "table<integer, string>",
+      "desc": "Names of the general parameters, sorted alphabetically."
+    },
+    "generalParamGroups": {
+      "type": "table<integer, table>",
+      "desc": "Display groups {title, blurb, fields}: Stage limits, Safe & Push, Incidents & DNF, Pace vs reference, Base std dev, Consistency on std dev."
+    },
+    "computeMixtureWeights": {
+      "type": "function",
+      "desc": "Alias of gameplay/rally/aiCompetitors.computeMixtureWeights."
+    },
+    "mixtureDensityTimes": {
+      "type": "function",
+      "desc": "Alias of gameplay/rally/aiCompetitors.mixtureDensityTimes."
+    }
+  },
+  "functions": {
+    "mergeGeneral": {
+      "desc": "Returns a copy of the default general parameters, overridden by the known, non-nil keys of overrides.",
+      "params": {
+        "overrides": {
+          "type": "table|nil",
+          "desc": "Values to override."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, number>",
+          "desc": "Complete general parameters."
+        }
+      ]
+    },
+    "defaultUiDict": {
+      "desc": "Returns the default UI settings: default_player_time_sec 100, default_appearance_mode \"dark\", default_color_theme \"blue\", window_min_width 1100, window_min_height 720, slider_min 0, slider_max 1, default_slider_value 0.5.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Default ui table."
+        }
+      ]
+    },
+    "configWithDefaults": {
+      "desc": "Completes a raw configuration with default values: merged general, normalized competitors (traits in [0,1]), merged ui.",
+      "params": {
+        "raw": {
+          "type": "table|nil",
+          "desc": "Configuration read (general, competitors or drivers, ui)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "general."
+        },
+        {
+          "type": "table<integer, table>",
+          "desc": "List of normalized competitors."
+        },
+        {
+          "type": "table",
+          "desc": "ui."
+        }
+      ]
+    },
+    "loadRawConfig": {
+      "desc": "Reads configPath with jsonReadFile; returns an empty table if the file is missing or invalid.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Raw data."
+        }
+      ]
+    },
+    "saveConfig": {
+      "desc": "Writes {general, competitors, ui} (numbers rounded to 3 decimals) to configPath with jsonWriteFile (pretty format).",
+      "params": {
+        "generalTable": {
+          "type": "table",
+          "desc": "General parameters."
+        },
+        "competitorsList": {
+          "type": "table<integer, table>",
+          "desc": "List of competitors."
+        },
+        "uiTable": {
+          "type": "table",
+          "desc": "UI settings."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of jsonWriteFile."
+        }
+      ]
+    },
+    "clampParamToSliderRange": {
+      "desc": "Clamps a value to the parameter's slider range (unchanged if the parameter is unknown).",
+      "params": {
+        "fieldName": {
+          "type": "string",
+          "desc": "General parameter name."
+        },
+        "value": {
+          "type": "number|string",
+          "desc": "Value (converted by tonumber, 0 if invalid)."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Clamped value."
+        }
+      ]
+    },
+    "formatParamValue": {
+      "desc": "Formats a parameter according to its magnitude: 2 decimals if |v| ≥ 100, 3 if ≥ 10, 4 if ≥ 1, otherwise 5 significant digits.",
+      "params": {
+        "value": {
+          "type": "number|string",
+          "desc": "Value to format."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Formatted text."
+        }
+      ]
+    },
+    "fieldLabel": {
+      "desc": "Turns a snake_case name into a label (e.g. \"risk_tail_exponent\" gives \"Risk Tail Exponent\").",
+      "params": {
+        "snakeName": {
+          "type": "string",
+          "desc": "Parameter name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Label."
+        }
+      ]
+    },
+    "sliderToUnit": {
+      "desc": "Converts a slider value to [0, 1]; if the span is ≤ 0, simply clamps the value.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Slider value."
+        },
+        "sliderMin": {
+          "type": "number",
+          "desc": "Slider minimum."
+        },
+        "sliderMax": {
+          "type": "number",
+          "desc": "Slider maximum."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Normalized value between 0 and 1."
+        }
+      ]
+    }
+  }
+}

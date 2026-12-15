@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/customTowAction.lua",
+  "module": "Flowgraph node \"On Custom Tow\" (category repeat_instant, career color/icon). Detects when the player uses a custom tow action in the career tutorial. Output: tow (flow, impulse) true one frame after the onCareerCustomTowHook hook. The flowgraph must fade back in from black after the action.",
+  "notes": [
+    "Common event pattern: the hook sets a flag, work() turns it into a one-frame impulse then clears the flags."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: sets tow to false, applies the received flags then clears them.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onCareerCustomTowHook": {
+          "desc": "Career hook: raises the tow flag.",
+          "params": {
+            "poiId": {
+              "type": "any",
+              "desc": "point of interest id (unused)"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

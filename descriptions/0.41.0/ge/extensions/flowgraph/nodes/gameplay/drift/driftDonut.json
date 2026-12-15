@@ -1,0 +1,14 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/drift/driftDonut.lua",
+  "module": "Flowgraph node \"Drift Donut Detected\" (category repeat_instant, drift). Detects donut zones: emits a donutDrift pulse and the donutScore score when the donut callback of the flowgraph drift module is active (ttl > 0).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Reads mgr.modules.drift:getCallBacks().donut and fills donutDrift and donutScore."
+        }
+      }
+    }
+  }
+}

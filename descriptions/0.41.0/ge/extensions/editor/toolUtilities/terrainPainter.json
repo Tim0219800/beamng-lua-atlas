@@ -1,0 +1,69 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/terrainPainter.lua",
+  "module": "Paints the terrain material under a spline (road) and allows undoing. Computes the road footprint (actual deck edge for mesh roads, otherwise centerline and widths per station), pushes this outline out by group.paintMargin, fills the polygon by scanlines and stores the original materials in the group so they can be restored. Goes through editor_terrainEditor (terrain block and terrain editor).",
+  "notes": [
+    "Constants: default material = index 1; 2 m margin added to the paint bounding box.",
+    "paint does nothing if the group already holds painted data (paintedDataVals non-empty), has fewer than 2 nodes or fewer than 2 divPoints: you must revert before repainting.",
+    "paintPolygon also does nothing if store.paintedDataVals is already filled.",
+    "The group must have paintedDataX, paintedDataY and paintedDataVals (tables): revert and paint index them without testing to trim them, only paintedDataVals is tested beforehand.",
+    "revert restores in reverse order, so a cell painted twice gets back the material from before the first paint."
+  ],
+  "functions": {
+    "paint": {
+      "desc": "Paints the given spline: first computes its footprint then paints it, with the material group.paintMaterialIdx. Stores coordinates, old values and box in the group.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Spline group (nodes, divPoints, binormals, divWidths, meshEdgeL/R, paintMargin, paintMaterialIdx, paintedData*)."
+        },
+        "runs": {
+          "type": "table|nil",
+          "desc": "Pairs of divPoints indices { i0, i1 }: only these sections, in a single record. Default is the whole road."
+        }
+      },
+      "returns": []
+    },
+    "paintPolygon": {
+      "desc": "Paints a closed polygon in world XY with the given terrain material, recording in `store` what was there so it can be put back. Updates the terrain grid (updateGridMaterials, updateGrid).",
+      "params": {
+        "store": {
+          "type": "table",
+          "desc": "Table that receives paintedDataX, paintedDataY, paintedDataVals and the paintedDataBox* bounds."
+        },
+        "poly": {
+          "type": "table",
+          "desc": "List of polygon points (x, y), at least 3."
+        },
+        "materialIdx": {
+          "type": "integer|nil",
+          "desc": "Terrain material index (1 by default)."
+        },
+        "skip": {
+          "type": "function|nil",
+          "desc": "skip(x, y) is queried for each point; if true the ground is left as is."
+        }
+      },
+      "returns": []
+    },
+    "revert": {
+      "desc": "Puts back the state from before the paint: restores the material indices, updates the grid, clears the group's painted data.",
+      "params": {
+        "group": {
+          "type": "table",
+          "desc": "Painted group."
+        }
+      },
+      "returns": []
+    },
+    "revertAll": {
+      "desc": "Undoes the terrain painting for all groups.",
+      "params": {
+        "groups": {
+          "type": "table",
+          "desc": "List of groups."
+        }
+      },
+      "returns": []
+    }
+  }
+}

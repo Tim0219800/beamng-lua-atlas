@@ -1,0 +1,37 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/getMapObjectsDynField.lua",
+  "module": "Node \"Get Map Objects IDs by DynField\" (repeat_instant). Returns the list of ids of the map objects (map.objects, hence the tracked vehicles) that have a given dynamic field. Input: dynamicFieldName. Output: objects (table of ids).",
+  "notes": [
+    "Only the field name is tested, not its value.",
+    "Recomputed every frame: cost proportional to the number of objects."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Sets oldPos to nil (field unused afterwards).",
+          "internal": true
+        },
+        "findObjectsWithDynField": {
+          "desc": "Iterates over map.objects, reads object:getDynamicFields() and returns the ids for which a name matches.",
+          "params": {
+            "dynamicFieldName": {
+              "type": "string",
+              "desc": "Name of the dynamic field searched."
+            }
+          },
+          "internal": false
+        },
+        "work": {
+          "desc": "If the name is provided, recomputes the list every frame and writes it to objects.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

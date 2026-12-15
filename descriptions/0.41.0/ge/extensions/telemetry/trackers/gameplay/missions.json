@@ -1,0 +1,142 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/gameplay/missions.lua",
+  "module": "Mission telemetry tracker: follows the funnel (which missions start, how they are configured, how they end). The \"missionRunning\" activity carries the duration; one-off events report the click on Start, the opening of the start/end screens, each finished attempt, restarts, reconfigurations and abandonments.",
+  "notes": [
+    "Never put a \"name\" key in the activity data: it would replace the activity name and the start and end events could no longer be matched.",
+    "The start/end screen nodes are also used outside missions (split-screen modes): events are only counted during a mission.",
+    "A mission built on the endScreenWhole node never triggers onEndScreenUIOpened; the results come from onMissionAttemptAggregated.",
+    "Activity end outcomes: stopped, abandoned, trackerUnloaded."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onAnyMissionChanged": {
+      "desc": "Hook called when the mission actually runs, for all start paths (including those that load a level first). Starts the missionRunning activity. startedFrom: missionScreen (in level), gameplaySelector, discover, withinMission (new attempt, next mission or reconfiguration from the end screen); starts from career tutorials, activity flows, multiplayer or scenarios give \"other\".",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "State; only \"started\" is taken into account."
+        },
+        "mission": {
+          "type": "table",
+          "desc": "Mission (must have _isOngoing)."
+        },
+        "userSettings": {
+          "type": "table",
+          "desc": "Player settings for the mission."
+        },
+        "startedFrom": {
+          "type": "string|nil",
+          "desc": "Origin of the start."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onAnyMissionWillChange": {
+      "desc": "Hook called before any mission stop, including the instant stop on a level change, a return to the menu or a career start (which skips onMissionStopped). Ends the activity with the outcome \"stopped\".",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "Only \"stopped\" is taken into account."
+        },
+        "mission": {
+          "type": "table",
+          "desc": "Mission concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUIStartButtonClicked": {
+      "desc": "Hook called on click of the Start button: emits missionStartButtonClicked (only during a mission).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onEndScreenUIOpened": {
+      "desc": "Hook called when the end screen opens: emits missionEndScreenOpened (without a result).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onMissionAttemptAggregated": {
+      "desc": "Hook called when an attempt is recorded (the only moment the full result exists as one table): emits missionAttemptCompleted (outcome, number, stars, time, penalty, points, vehicle model and config). The filled fields depend on the mission type.",
+      "params": {
+        "attempt": {
+          "type": "table",
+          "desc": "Attempt (type, attemptNumber, unlockedStars, data)."
+        },
+        "mission": {
+          "type": "table",
+          "desc": "Mission."
+        },
+        "progressKey": {
+          "type": "string",
+          "desc": "Progress key."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onStartScreenFinishedBuilding": {
+      "desc": "Hook called when the start screen is built: emits missionStartScreenOpened only once per mission.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onRecoveryPromptButtonPressed": {
+      "desc": "Hook called on click of a recovery message button: if id is restartMission, emits missionRestarted.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Button identifier."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMissionReconfigured": {
+      "desc": "Hook called when a mission's settings change: emits missionReconfigured with only the modified settings.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "{mission, oldUserSettings, newUserSettings}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMissionAbandoned": {
+      "desc": "Hook called when the mission is closed prematurely: emits missionAbandoned (byPlayer, attemptsCompleted, which is 0 if no attempt was finished) and ends the activity with the outcome \"abandoned\". byPlayer is false when the game itself closes the mission, for example after a vehicle spawn failure.",
+      "params": {
+        "mission": {
+          "type": "table",
+          "desc": "Mission."
+        },
+        "byPlayer": {
+          "type": "boolean",
+          "desc": "true if the player abandoned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload (game close, Lua reload, tracker disabled): ends the activity with the outcome trackerUnloaded.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

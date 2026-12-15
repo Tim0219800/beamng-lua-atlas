@@ -1,0 +1,69 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/setupModules.lua",
+  "module": "\"SetupModules\" panel of the mission editor. It edits mission.setupModules, three enableable modules: vehicles (offered vehicles, player vehicle, differential settings), traffic (number of vehicles, active, parked, respawn rate, custom group) and environment (normalized time of day, time scale, wind, clouds, fog, settings left to the user). It also contains the conversion of the old fixed time to normalizedTime and the detection of malformed data. The module returns a constructor: require(...)(missionEditor).",
+  "notes": [
+    "normalizedTime: 0 = noon, 0.25 = sunset, 0.5 = midnight, 0.75 = sunrise, 1 = noon; a negative value cancels the mission's time setting; > 1 is an error.",
+    "The old time field (fixed time) is called \"legacy\"; the conversion uses value tables (axisTilt) per level (west_coast_usa by default) to switch to normalizedTime.",
+    "If the instance mission blocks a module (blockedSetupModules), it is displayed disabled with \"not available for this mission type\". For vehicles, enabled is forced to not isBlocked every frame.",
+    "Traffic: amount = -1 means automatic quantity; respawnRate goes from 0 to 3; timeScale at 0 ignores the setting.",
+    "Disabling a module clears its data (table.clear); the obsolete fields setupModules.playerVehicle and setupModules.timeOfDay are removed by setBackwardsCompatibility."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the panel. Fields: missionEditor, name = 'SetupModules', mission, missionInstance, blockedSetupModules, as well as many imgui buffers (traffic*, todInput, normalizedTodInput, windSpeedInput, cloudCoverInput, fogDensityInput...).",
+      "functions": {
+        "init": {
+          "desc": "Constructor: remembers missionEditor and the panel name.",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Sets the current mission, applies backwards compatibility and initializes all the input buffers from mission.setupModules.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Current mission."
+            }
+          },
+          "internal": true
+        },
+        "setBackwardsCompatibility": {
+          "desc": "Copies into the mission the modules fixed by the game instance (those marked _compatibility) and removes the obsolete modules playerVehicle and timeOfDay."
+        },
+        "getMissionIssues": {
+          "desc": "Calls setMission(m) then reports malformed modules (error), the legacy fixed time (minor) and an invalid normalizedTime (error).",
+          "params": {
+            "m": {
+              "type": "table",
+              "desc": "Mission to check."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "List of elements {label, severity}."
+            }
+          ]
+        },
+        "draw": {
+          "desc": "Draws the three sections Vehicles, Traffic and Environment with their enable checkboxes and fields. Uses core_environment.getTimeOfDay and getTimeOfDayValueForNormalizedTime for the current time and the conversion.",
+          "internal": true
+        },
+        "displayDiffSetup": {
+          "desc": "Checkbox combo for a vehicle's differential settings: toggleDifferentials, lockFrontDiffs, lockRearDiffs, setTransfercase (4hi), setRangebox (low), or all at once.",
+          "params": {
+            "veh": {
+              "type": "table",
+              "desc": "Vehicle data (or playerVehicleDiffs) modified in place."
+            }
+          }
+        }
+      }
+    }
+  }
+}

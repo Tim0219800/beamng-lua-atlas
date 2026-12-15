@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/editor/missionPlaybook.lua",
+  "module": "\"Mission Playbook\" editor extension (Missions menu). A playbook is a list of instructions (book.instructions) replayed on a career slot to test mission unlocking: each missionAttempt instruction gives a mission and the stars obtained, and is run via gameplay_missions_progress.generateAttempt. After each step, the hook onPlaybookLogAfterStep is emitted so the viewers (attributes, unlocked missions, tree) record their state in book.results. The window lets you save/load a playbook (.missionPlaybook.json, missionPlaybooks/ folder), replay on the current slot or an empty slot (playbookTestingSlot) and automatically generate playbooks (all missions, by tier, by branch, default or bonus stars).",
+  "usage": "extensions.load('editor_missionPlaybook')\neditor_missionPlaybook.book.instructions[#editor_missionPlaybook.book.instructions+1] = {type = 'missionAttempt', missionId = 'italy/delivery/001-mattress', stars = {piecesBronze = true}}\neditor_missionPlaybook.show()",
+  "notes": [
+    "The \"Run\" and \"Util\" menu entries are disabled as long as the career is not active (career_career.isActive()); you must load the career manually once first.",
+    "\"Clear Testing Slot\" and \"Play with Empty Slot\" deactivate the career, DELETE the playbookTestingSlot profile (career_saveSystem.removeProfile) then recreate it.",
+    "Bug: in the Load menu, a load failure assigns M.book = M.book.instructions (a list of instructions, not a book), which breaks M.book.page and M.book.results; \"or M.book\" is probably missing.",
+    "onEditorRegisterPreferences does nothing (commented-out code).",
+    "The generation (generateAndPlaybook) really runs the attempts on the current slot's progress, up to 10000 steps or until no stars are left; it modifies the career save.",
+    "Debug code (dump) remains active in play and getAllRemainingStarCombos."
+  ],
+  "fields": {
+    "book": {
+      "type": "table",
+      "desc": "Current book: {page = integer, instructions = table[], results = table[]}. Serialized by onSerialize."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before: gameplay_missions_missions and the three playbook viewers."
+    }
+  },
+  "functions": {
+    "show": {
+      "desc": "Shows the \"Mission Playbook\" window."
+    },
+    "drawBookViewer": {
+      "desc": "Draws the page slider (1 to #book.results) and the \"Condensed\" checkbox. Called by onEditorGui.",
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Editor hook called every frame: draws the \"Mission Playbook\" window (File, Util, Run, Generate menus, list of instructions with Up/Down/Remove buttons outside condensed mode, \"Add...\" button).",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Hook called when the editor is initialized: registers the window (1500x700) and the \"Missions\" menu entry.",
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Editor preferences registration hook; empty.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Preferences registry."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Called when the Lua extensions are reloaded: returns {book, condensed} to save the state.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data to keep."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores book and condensed after an extensions reload.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Data returned by onSerialize."
+        }
+      },
+      "internal": true
+    }
+  }
+}

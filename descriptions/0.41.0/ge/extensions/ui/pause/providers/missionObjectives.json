@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/ui/pause/providers/missionObjectives.lua",
+  "module": "Pause menu data provider for the current mission's objectives. It simply returns the result of gameplay_missions_missionScreen.getPauseMissionObjectivesData().",
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"gameplay_missions_missionScreen\"}"
+    }
+  },
+  "functions": {
+    "getData": {
+      "desc": "Returns the mission objectives data for the pause menu (provided by gameplay_missions_missionScreen). The context is ignored.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause menu context (unused)."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Data returned by getPauseMissionObjectivesData."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

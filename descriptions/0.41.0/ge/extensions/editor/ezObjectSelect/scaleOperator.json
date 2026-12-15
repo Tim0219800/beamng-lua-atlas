@@ -1,0 +1,94 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/scaleOperator.lua",
+  "module": "\"Scale\" modal operator (S key) of the Easy Select tool. On start it opens a transform session (modalOperatorCommon.begin, history \"EasySelectScale\"); the scale factor is the screen mouse-pivot distance divided by the initial distance (or a value typed on the keyboard), clamped to [0.0001, 100000]. X/Y/Z axis constraints, Shift+axis to exclude an axis, double press for local space. Left click/Enter confirms, right click/Esc cancels.",
+  "notes": [
+    "Radial tracking is only active after the mouse has moved at least 10 px (x uiscale) away from the pivot; before that the factor is 1.",
+    "Refuses to start if an operator or a transformSession is already active."
+  ],
+  "functions": {
+    "wantsBegin": {
+      "desc": "Returns true if the S key has just been pressed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "S key pressed this frame"
+        }
+      ]
+    },
+    "begin": {
+      "desc": "Starts the operator on the selection. Returns false if already active, if the session could not start or if the pivot is not projectable on screen (the session is then cancelled).",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "{defaultLocal = boolean}: default local space"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if started"
+        }
+      ]
+    },
+    "update": {
+      "desc": "To be called every frame: handles the requested end, constraints, numeric input, computes the factor, applies it via transformSession.updateScale and draws the gizmo.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "\"active\" while the operator runs; otherwise result of finish (resolved value and completion); nil if inactive"
+        }
+      ]
+    },
+    "cancel": {
+      "desc": "Cancels the current operator (restores the objects).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if an operator was active"
+        }
+      ]
+    },
+    "setLocalSpace": {
+      "desc": "Toggles local/world space for the current constraint.",
+      "params": {
+        "localSpace": {
+          "type": "boolean",
+          "desc": "true for local space"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "result of modalOperatorCommon.setLocalSpace"
+        }
+      ]
+    },
+    "isActive": {
+      "desc": "Indicates whether the operator is in progress.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": ""
+        }
+      ]
+    },
+    "getObjectIds": {
+      "desc": "Ids of the objects manipulated by the session ({} if inactive).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "list of ids"
+        }
+      ]
+    },
+    "drawScreen": {
+      "desc": "Draws the indicator near the pivot and the HUD (UNIFORM/axis constraint, WORLD/LOCAL, factor \"1.000x\", key help).",
+      "params": {}
+    }
+  }
+}

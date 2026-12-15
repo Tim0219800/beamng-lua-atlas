@@ -1,0 +1,137 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/groundBounds.lua",
+  "module": "Answers the questions that any editor tool laying a surface on an outline drawn on the ground must ask: what is already there (roads, junctions, buildings, terrains of other tools), what remains of the outline once these obstacles are subtracted, and which sides are cut or flush. Also does the reverse: publishing what the tool occupies. Relies on groundClaims, networkState, polyBool and geom.",
+  "notes": [
+    "Constants: road margin 0.10 m, road setback for placed elements (standoff) 0.6 m, drawn side tolerance 0.05 m, flush joint tolerance 0.20 m.",
+    "Obstacles are cropped to the outline's box (+1 m) and subtracted one by one by polyBool.difference, because two obstacles sharing the box edge would cancel out in a single subtraction.",
+    "'owner' is the name under which the tool publishes its own claims: they are not returned to it as obstacles."
+  ],
+  "functions": {
+    "obstacles": {
+      "desc": "Lists what owner must not pave near this outline: road and junction surfaces (networkState.surfaces, with at least 0.10 m margin) and the claims of the other tools. Also returns a second list where roads are enlarged by 0.6 m, to place set-back elements there.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "Site outline (points {x, y})."
+        },
+        "owner": {
+          "type": "any",
+          "desc": "Name of the owner to exclude."
+        },
+        "site": {
+          "type": "any|nil",
+          "desc": "Folder (label) of the site being edited: where a copy already exists, it is the outline and not an obstacle."
+        },
+        "roadMargin": {
+          "type": "number|nil",
+          "desc": "Road margin greater than the default."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Obstacle rings."
+        },
+        {
+          "type": "table[]",
+          "desc": "Same obstacles, roads enlarged by 0.6 m."
+        }
+      ],
+      "internal": false
+    },
+    "clip": {
+      "desc": "Subtracts the obstacles from the outline and returns the remaining pieces to process one by one. Each piece is { ring, holes, cut, flush }: cut[i] true if side i comes from a subtraction (road or building on the other side), flush[i] true if it touches a terrain already laid by another tool (open junction).",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "Outline (at least 3 points); otherwise returns {}."
+        },
+        "obs": {
+          "type": "table[]|nil",
+          "desc": "Obstacles (result of obstacles); without an obstacle, a single piece equal to the outline."
+        },
+        "owner": {
+          "type": "any",
+          "desc": "Owner to exclude."
+        },
+        "site": {
+          "type": "any|nil",
+          "desc": "Ignored site label."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of pieces { ring, holes, cut, flush }."
+        }
+      ],
+      "internal": false
+    },
+    "largest": {
+      "desc": "Returns the largest piece (by absolute area), for a tool that lays only ONE thing on its outline.",
+      "params": {
+        "areas": {
+          "type": "table[]|nil",
+          "desc": "Pieces from clip."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The largest piece, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "pieceAt": {
+      "desc": "Indicates which piece a point falls on (inside the ring and outside its holes), or nil if it is on none.",
+      "params": {
+        "areas": {
+          "type": "table[]|nil",
+          "desc": "Pieces from clip."
+        },
+        "x": {
+          "type": "number",
+          "desc": "World X."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Index of the piece in areas, or nil."
+        }
+      ],
+      "internal": false
+    },
+    "publish": {
+      "desc": "Announces to the other terrain tools what this one occupies, without margin (groundClaims.publish with margin 0), so that two adjacent surfaces read as a single one.",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner name."
+        },
+        "rings": {
+          "type": "table[]",
+          "desc": "Occupied rings."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "sig": {
+      "desc": "Fingerprint of everything that, outside the outline, determines its shape (road network and claims), to rebuild when a road or building moves. Computed every frame without building a ring.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "networkState.sig() + groundClaims.sig() * 104729."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/dragRace/getDragWinners.lua",
+  "module": "Flowgraph node \"Get Drag Race Winner Data\" (category repeat_instant). Gives the player's result at the end of a drag race. Outputs: playerWin, playerPos (position), dialDiff (player's ET + RT minus their dial), threshold (best opponent minus player in ET + RT; positive if the player crosses the line first). Source: dragBridge.getPlayerRaceResult or getWinnersData.",
+  "notes": [
+    "If the winners are unavailable or empty, a node error is set and the outputs are not modified.",
+    "dialDiff and threshold are only filled if getPlayerRaceResult exists."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Clears data and result.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Reads the bridge result and feeds the used outputs."
+        }
+      }
+    }
+  }
+}

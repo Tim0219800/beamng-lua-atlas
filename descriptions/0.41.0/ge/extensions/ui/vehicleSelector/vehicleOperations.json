@@ -1,0 +1,201 @@
+{
+  "path": "lua/ge/extensions/ui/vehicleSelector/vehicleOperations.lua",
+  "module": "Vehicle selector actions: creates the \"Spawn\" and \"Replace vehicle\" buttons of a config, and the management buttons (save the config, clone, random choice, reset all, remove all, remove the current vehicle or the others, default vehicle in dev mode). It executes the chosen vehicle after the fade screen through core_vehicles (spawnNewVehicle, replaceVehicle, cloneCurrent), respects multiplayer permissions and tutorial restrictions, and emits onVehicleSelector* hooks.",
+  "notes": [
+    "The buttons are managed by ui/gridSelectorUtils/buttonModule (addButton, getFreeButtonId, clearButtonFunctions); each button has a buttonId, a function and metadata (label, icon, primary, disabled, uiEvent, canClearFilters...).",
+    "Spawn and replace are deferred: the callbackAfterFade function is run when onScreenFadeState(1) or onUiWaitingState passes, while the UI displays 'app:waiting' (true then false).",
+    "Emitted hooks: onVehicleSelectorSpawnNewRequested, onVehicleSelectorSpawnNew(modelKey, configKey, paint1, paint2, paint3), onVehicleSelectorReplaceCurrentRequested, onVehicleSelectorReplaceCurrent(same arguments), onVehicleSelectorCloneCurrent, onVehicleSelectorSetAsDefault, onVehicleSelectorLoadDefault, onVehicleSelectorSelectRandom, onVehicleSelectorResetAll, onVehicleSelectorRemoveAll, onVehicleSelectorRemoveCurrent, onVehicleSelectorRemoveOthers, trackNewVeh, trackVehReset.",
+    "The paints in additionalData (paint, paint2, paint3) are names resolved in model.model.paints.",
+    "In multiplayer (multiplayer_permissions), each action is disabled according to the player's permission (resetVehicle, removeVehicle, spawnVehicle).",
+    "Probable bug: the \"Select Random\" button crashes if no config passes the filters (validConfigs empty, randomConfig nil). It also reads randomConfig.subModel and randomConfig.brand (lowercase), fields probably absent from the configs (which use SubModel and Brand), so the navigation path receives empty strings.",
+    "Detail: setDetailsButtonForFreeroam and setCustomDetailsButtons only store a value in M.detailsButtonForFreeroam and M.customDetailsButtons, which are not read back in this file (the sorting is done by detailsInteraction)."
+  ],
+  "fields": {
+    "managementButtonsEnabled": {
+      "type": "boolean",
+      "desc": "true by default; if false, getManagementDetails creates no button."
+    },
+    "detailsButtonForFreeroam": {
+      "type": "boolean|nil",
+      "desc": "Set by setDetailsButtonForFreeroam (not read here)."
+    },
+    "customDetailsButtons": {
+      "type": "table|nil",
+      "desc": "Set by setCustomDetailsButtons (not read here)."
+    }
+  },
+  "functions": {
+    "executeButton": {
+      "desc": "Executes the button with the given identifier; if its metadata has canClearFilters, clears the filters when the filterResetOnSpawn option is active. Logs an error if the id is unknown.",
+      "params": {
+        "buttonId": {
+          "type": "integer",
+          "desc": "Button identifier."
+        },
+        "additionalData": {
+          "type": "table|nil",
+          "desc": "Additional data passed to the button function (for example paint, paint2, paint3)."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the button function (for example {gotoPath = ...} for the random choice)."
+        }
+      ]
+    },
+    "executeDoubleClick": {
+      "desc": "For a double-click on an item: fetches its details and executes the first button marked isDoubleClickAction (or the only button).",
+      "params": {
+        "itemDetails": {
+          "type": "table",
+          "desc": "Item (model, config)."
+        }
+      }
+    },
+    "makeSpawningButtons": {
+      "desc": "Creates the launch buttons of a config: \"Spawn new\" (action_2) and, unless spawnOnly, \"Replace current\" (ok, main action and double-click). They are disabled according to the restrictions of the first drive, lessons and permissions.",
+      "params": {
+        "configDetails": {
+          "type": "table|nil",
+          "desc": "Config (model_key, key); without it, no button."
+        },
+        "spawnOnly": {
+          "type": "boolean",
+          "desc": "true to offer only the spawn button."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Button information to send to the UI."
+        }
+      ]
+    },
+    "getManagementDetails": {
+      "desc": "Creates the management buttons (if enabled) and the player 0 vehicle info (name and thumbnail).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{buttonInfo = buttons, details = {currentVehicleName, currentVehicleThumb}}."
+        }
+      ]
+    },
+    "getVehicleName": {
+      "desc": "Builds the readable name \"Brand Name Configuration\" of a vehicle from its JBeam model and its config.",
+      "params": {
+        "veh": {
+          "type": "userdata|nil",
+          "desc": "Vehicle object; nil gives 'No vehicle'."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Vehicle name."
+        }
+      ]
+    },
+    "getCurrentVehicleThumb": {
+      "desc": "Returns the preview of a vehicle's config.",
+      "params": {
+        "veh": {
+          "type": "userdata|nil",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Image path, or nil."
+        }
+      ]
+    },
+    "onScreenFadeState": {
+      "desc": "Hook called when the fade screen changes state; at state 1, executes the deferred action (spawn, replace, clone).",
+      "params": {
+        "state": {
+          "type": "integer",
+          "desc": "Fade state (1 triggers the action)."
+        }
+      },
+      "internal": true
+    },
+    "onUiWaitingState": {
+      "desc": "Hook called when the UI waiting state changes; executes the pending deferred action, whatever the state.",
+      "params": {
+        "state": {
+          "type": "any",
+          "desc": "Waiting state (unused)."
+        }
+      },
+      "internal": true
+    },
+    "setManagementButtonsEnabled": {
+      "desc": "Enables or disables the creation of the management buttons.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to show them."
+        }
+      }
+    },
+    "setDetailsButtonForFreeroam": {
+      "desc": "Stores a freeroam flag for the details button.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Value stored in M.detailsButtonForFreeroam."
+        }
+      }
+    },
+    "setCustomDetailsButtons": {
+      "desc": "Stores a list of custom buttons (challenge mode).",
+      "params": {
+        "buttons": {
+          "type": "table|nil",
+          "desc": "Custom buttons."
+        }
+      }
+    },
+    "addButton": {
+      "desc": "Adds a button to the instance (delegates to buttonModule).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "(function, metadata) as in buttonModule.addButton."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Button information (including buttonId)."
+        }
+      ]
+    },
+    "clearButtonFunctions": {
+      "desc": "Removes all registered buttons (delegates to buttonModule).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Passed through as is."
+        }
+      }
+    },
+    "getFreeButtonId": {
+      "desc": "Returns a free button identifier (delegates to buttonModule).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Passed through as is."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Free identifier (inferred from the name)."
+        }
+      ]
+    }
+  }
+}

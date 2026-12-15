@@ -1,0 +1,215 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/freeformDelivery.lua",
+  "module": "Main module of the freeform delivery mode. It orchestrates the lifecycle of a delivery described by a delivery.delivery.json file: load (loading via the loader, vehicle setup, routes, odometer, action filter), start (goals, markers, tasklist, hints, timer), finish (stopping the UI, freezing vehicles, \"finished\" state), reset (back to the loaded state) and teardown (removing vehicles and unloading). Every frame it updates all submodules (goals, markers, tasklist, hints, routes, odometer, vehicleSleep), displays the timer and registers a radial menu (quickAccess) to finish the delivery or choose a route.",
+  "usage": "extensions.load('gameplay_freeformDelivery_freeformDelivery')\ngameplay_freeformDelivery_freeformDelivery.load('gameplay/missions/driver_training/delivery/001-deliveryIntro/delivery.delivery.json')\n-- wait for isLoaded() == true (asynchronous setup), then:\ngameplay_freeformDelivery_freeformDelivery.start()",
+  "notes": [
+    "States: loading pending (setupPending), isLoaded (ready to start), isActive (in progress), isFinished (finished or failed, vehicles still present), isFailed + failReason. load() refuses to load if a delivery is already loaded, active or finished: call teardown() first.",
+    "load() starts the setup asynchronously; isLoaded becomes true in onUpdate when setup and odometer are done. Maximum delay 20 s (SETUP_TIMEOUT_SECONDS), otherwise automatic teardown.",
+    "load() blocks the following actions for player 0: vehicleTeleporting, vehicleMenues, physicsControls, aiControls, vehicleSwitching, freeCam, funStuff (freeformDeliveryBlockedActions group); teardown() unblocks them. It also calls gameplay_freeformDelivery_debug.toggleDebugWindow(), which actually opens nothing (see the debug module description).",
+    "Time is measured with os.clock() (real time, not simulated time): pausing does not stop it.",
+    "The automatic finish is triggered by gameplay_freeformDelivery_goals.updateCompletionTimer(dtReal); the manual finish goes through the radial menu /root/sandbox/delivery/ which emits onGameplayActivityAborted then finish().",
+    "The quickAccess menu is only registered when the radial menu opens (onBeforeRadialOpened) and is removed in finish/teardown.",
+    "Each function that changes state (start, finish, reset) returns false with a warning if the state does not allow it.",
+    "The dependencies field is exposed and lists 20 extensions loaded beforehand (core_vehicles, core_gamestate, sitesManager, flowgraphManager, quickAccess, all freeformDelivery submodules, groundMarkers, actionFilter, genericMissionData). The comment indicates that setExtensionUnloadMode(M, \"manual\") is disabled."
+  ],
+  "fields": {
+    "debug": {
+      "type": "table",
+      "desc": "Debug configuration read by the submodules: {enabled = false, targetAreas = {location, zone, parkingSpot = true}, p = nil (LuaProfiler)}."
+    },
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded beforehand: core_vehicles, core_gamestate, gameplay_sites_sitesManager, core_flowgraphManager, core_quickAccess, gameplay_freeformDelivery_{utils, loader, setup, goals, tasklist, markers, endScreen, hints, routes, debug, odometer, vehicleSleep}, core_groundMarkers, core_input_actionFilter, ui_apps_genericMissionData."
+    }
+  },
+  "functions": {
+    "load": {
+      "desc": "Loads a delivery: reads the file via gameplay_freeformDelivery_loader.load, installs vehicles and player (setup), prepares routes, odometer and vehicleSleep, blocks some actions and calls the debug window toggle. The setup finishes later (see isLoaded).",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Path of the delivery.delivery.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if loading started, false if a delivery is already in place or if the file/setup failed."
+        }
+      ]
+    },
+    "start": {
+      "desc": "Starts the loaded delivery: reconfigures routes, odometer and vehicleSleep, then activates goals, markers, tasklist and hints, and starts the timer. Requires isLoaded to be true and the delivery not to be already active.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if started."
+        }
+      ]
+    },
+    "finish": {
+      "desc": "Finishes the active delivery (successful or failed): records the elapsed time in currentDelivery.elapsedTime, hides markers, tasklist, hints, routes and odometer, freezes vehicles, clears the timer and switches to the finished state (isFinished). Goals remain evaluable.",
+      "params": {
+        "failed": {
+          "type": "boolean|nil",
+          "desc": "true if the delivery is a failure."
+        },
+        "reason": {
+          "type": "string|nil",
+          "desc": "Failure reason, kept in getFailReason."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finished, false if there was no active delivery."
+        }
+      ]
+    },
+    "reset": {
+      "desc": "Returns an active or finished delivery to the loaded state: cleans all submodules, unfreezes vehicles, restores their positions and redoes the player placement. start() must be called again afterwards.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if reset, false if there is nothing to reset."
+        }
+      ]
+    },
+    "teardown": {
+      "desc": "Completely tears down the delivery: unblocks actions, cleans submodules, unfreezes then removes the vehicles and the prefab (unless keepVehicles), clears raw POIs, removes the quickAccess menu and resets all states. No effect if nothing is loaded.",
+      "params": {
+        "keepVehicles": {
+          "type": "boolean|nil",
+          "desc": "true to keep the spawned vehicles (false by default)."
+        }
+      }
+    },
+    "cleanup": {
+      "desc": "Old cleanup function, kept for compatibility: calls teardown() without arguments."
+    },
+    "isActive": {
+      "desc": "Returns whether the delivery is in progress (goals and timer active). Used by quickAccess.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ]
+    },
+    "isFinished": {
+      "desc": "Returns whether the delivery is finished (successful or failed) but not yet torn down.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finished."
+        }
+      ]
+    },
+    "isFailed": {
+      "desc": "Returns whether the delivery ended in failure.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if failed."
+        }
+      ]
+    },
+    "getFailReason": {
+      "desc": "Returns the failure reason passed to finish.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Reason, nil otherwise."
+        }
+      ]
+    },
+    "isLoaded": {
+      "desc": "Returns whether loading and setup are complete (ready to start).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if ready."
+        }
+      ]
+    },
+    "getSetupPending": {
+      "desc": "Returns whether the asynchronous setup is still in progress.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true as long as the setup is not finished."
+        }
+      ]
+    },
+    "getCurrentDelivery": {
+      "desc": "Returns the current delivery table (loader data, plus elapsedTime after finish).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Delivery, nil if none."
+        }
+      ]
+    },
+    "getStartTime": {
+      "desc": "Returns the start time (os.clock()), 0 if not started.",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Time in seconds."
+        }
+      ]
+    },
+    "getProgress": {
+      "desc": "Returns the goal progress (gameplay_freeformDelivery_goals.getProgress) when the delivery is active or finished.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{total, completed, required, requiredCompleted, allRequiredComplete}, nil if only loaded."
+        }
+      ]
+    },
+    "getResults": {
+      "desc": "Returns the end statistics (gameplay_freeformDelivery_endScreen.collectStatistics) when the delivery is active or finished and has started.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Statistics (time, goals, damage) or nil."
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: monitors the end of setup (and its 20 s timeout), then if the delivery is active updates the vehicle cache, goals, markers, tasklist, hints, routes, odometer and vehicleSleep, displays the timer via ui_apps_genericMissionData and finishes the delivery when the goal completion timer expires.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta."
+        }
+      },
+      "internal": true
+    },
+    "onBeforeRadialOpened": {
+      "desc": "Hook: when the radial menu opens, registers the delivery's quickAccess entries (finish, routes).",
+      "internal": true
+    },
+    "onQuickAccessLoaded": {
+      "desc": "Hook: quickAccess reloaded; allows the entries to be registered again.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook: extension unload; calls teardown().",
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook: level end; calls teardown().",
+      "internal": true
+    }
+  }
+}

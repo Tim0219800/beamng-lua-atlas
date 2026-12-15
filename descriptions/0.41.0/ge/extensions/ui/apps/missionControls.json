@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/ui/apps/missionControls.lua",
+  "module": "Manages the list of control hints shown by the missionControls interface app during a mission. Each hint is identified by a category, which makes it possible to add or remove one without touching the others (for example from a flowgraph node). The list sorted by order is sent to the interface via the SetMissionControls event.",
+  "usage": "ui_apps_missionControls.setControl({action='accelerate', label='Accelerate', order=1})\nui_apps_missionControls.setControl({action='accelerate', clear=true})",
+  "notes": [
+    "The default category is args.category, otherwise args.action, otherwise args.uiEvent; with none of the three, setControl does nothing.",
+    "In setControls, if the hint has no category, action or uiEvent, the index in the list is used as the key; order defaults to the index.",
+    "The extension stays loaded permanently (manual unload)."
+  ],
+  "functions": {
+    "setControl": {
+      "desc": "Adds, updates or removes (clear=true) a hint, then sends the whole list back to the interface.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{category|action|uiEvent, action=string|nil, uiEvent=string|nil, label=string|nil, order=number|nil (0 by default), clear=boolean|nil}."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setControls": {
+      "desc": "Replaces all hints with the supplied list, then sends it to the interface.",
+      "params": {
+        "list": {
+          "type": "table<integer, table>|nil",
+          "desc": "Hints in the same format as setControl."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearControls": {
+      "desc": "Removes all hints and sends SetMissionControlsResetAll to the interface.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "sendAllData": {
+      "desc": "Sends the current list back to the interface (useful when the app mounts).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onInit": {
+      "desc": "Initialization hook: sets the extension to manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

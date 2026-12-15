@@ -1,0 +1,445 @@
+{
+  "path": "lua/ge/extensions/editor/terrainEditor.lua",
+  "module": "World Editor terrain editor ('Terrain Tools' edit mode, terrainToolsEditMode). It handles the sculpting, material painting and terraforming brushes (via extensions/editor/terraformTool), the choice of the active TerrainBlock, the level's terrain material library (art/terrain/main.materials.json) as 'proxies', the terrain import/export window (heightmap, hole map, texture maps, meshes, presets) and saving the terrain and materials before the level is saved. A modder mostly uses it to get the TerrainBlock/TerrainEditor object (getTerrainBlock, getTerrainEditor), mark the terrain as modified (setTerrainDirty) or manipulate painted materials.",
+  "usage": "local te = extensions.editor_terrainEditor\nlocal tb = te.getTerrainBlock()\nif tb then\n  tb:setHeight(10, 10, 5.0)\n  tb:updateGrid(vec3(10,10), vec3(10,10))\n  te.setTerrainDirty()\nend",
+  "notes": [
+    "Material paths are /art/terrain/main.materials.json (or /art/terrains/... for the old format, detected by checkForTerrainMaterialFileFormat); they are read relative to var.levelPath.",
+    "Brush: size 1 to 256 (changeBrushSize), pressure/softness/height as a percentage in the terrainEditor.general.* preferences; terraforming: terrainEditor.terraform.* preferences (DOI, margin, falloff, roughness, scale).",
+    "Paint material indices on the Lua side are 1-based (k) whereas the C++ TerrainBlock/terrainEditor expects k-1.",
+    "Emitted hooks (extensions.hook) around the terrain save: onEditorBeforeSaveTerrain then onEditorAfterSaveTerrain, for tools with a live paint overlay.",
+    "Automatic migration: if a material has no groundmodelName, it is filled from the uppercase internalName (or 'ASPHALT' for a new material), with a warning and a dirty mark.",
+    "getTerrainBlock() returns nil if there is no active TerrainBlock (e.g. smallgrid level)."
+  ],
+  "functions": {
+    "getTerrainBlock": {
+      "desc": "Returns the active TerrainBlock object (looked up by its id) or nil if there is none.",
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "TerrainBlock"
+        }
+      ]
+    },
+    "getTerrainEditor": {
+      "desc": "Returns the TerrainEditor (C++) object used for world/grid conversions, brushes and actions.",
+      "returns": [
+        {
+          "type": "userdata",
+          "desc": "TerrainEditor"
+        }
+      ]
+    },
+    "setActiveTerrainBlock": {
+      "desc": "Sets the TerrainBlock the tools work on (until the user chooses another): attaches it to the TerrainEditor, resets the selected paint material and selects the first one. No effect if the id is not found.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Id of the TerrainBlock object"
+        }
+      }
+    },
+    "updateEditorTerrainBlocks": {
+      "desc": "Rescans the level's TerrainBlocks, detaches the old ones and attaches all the new ones to the TerrainEditor, then reactivates the preferred block (or the active one, or the first); clears the state if there are none left.",
+      "params": {
+        "preferredId": {
+          "type": "integer|nil",
+          "desc": "Id of the block to activate first."
+        }
+      }
+    },
+    "updateTerrainBlockProxies": {
+      "desc": "Rebuilds the list of the level's TerrainBlocks (proxies {selected, id} by name) and the sorted list of names for the combo.",
+      "params": {}
+    },
+    "getTerrainBlockProxies": {
+      "desc": "Table of TerrainBlock proxies keyed by object name.",
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "{ [name] = { selected = boolean, id = integer } }"
+        }
+      ]
+    },
+    "setTerrainDirty": {
+      "desc": "Marks the terrain as modified (editor.setDirty) and shows the 'unsaved terrain changes' notification. The terrain will be saved when the level is saved. To be called after any direct modification of the heightmap.",
+      "params": {}
+    },
+    "setMaterialsDirty": {
+      "desc": "Marks the terrain materials as modified (editor.setDirty + notification); they will be saved with the level.",
+      "params": {}
+    },
+    "saveMaterials": {
+      "desc": "Saves the modified terrain materials (terrEd_PersistMan:saveDirty).",
+      "params": {}
+    },
+    "saveTerrainAndMaterials": {
+      "desc": "Saves the materials then the terrain file (.ter) of the active TerrainBlock, clears the notifications and displays 'Saved TerrainBlock'.",
+      "params": {}
+    },
+    "changeBrushSize": {
+      "desc": "Increases (value == 1) or decreases (value == 0) the brush size by `step`, clamped to 1-256, and applies it to the TerrainEditor. Any other value of value changes nothing.",
+      "params": {
+        "value": {
+          "type": "integer",
+          "desc": "1 to enlarge, 0 to reduce"
+        },
+        "step": {
+          "type": "number",
+          "desc": "Size increment"
+        }
+      }
+    },
+    "beginChangeBrushSizeWithKeys": {
+      "desc": "Enables auto-repeat of the brush size change with the [ and ] keys.",
+      "params": {
+        "direction": {
+          "type": "integer",
+          "desc": "Direction of the change (changeBrushSize convention: 1 enlarge, 0 reduce, inferred from code)"
+        }
+      }
+    },
+    "endChangeBrushSizeWithKeys": {
+      "desc": "Stops the auto-repeat of the brush size change.",
+      "params": {}
+    },
+    "setupVars": {
+      "desc": "See above: recomputes the UI variables.",
+      "params": {}
+    },
+    "getVars": {
+      "desc": "Returns the internal var table (UI state, levelPath, current brush...).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "var table"
+        }
+      ]
+    },
+    "getLevelPath": {
+      "desc": "Path of the current level (var.levelPath).",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": ""
+        }
+      ]
+    },
+    "getTerrainFolder": {
+      "desc": "Folder of the level's terrain materials: '/art/terrain/' or the old '/art/terrains/'.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": ""
+        }
+      ]
+    },
+    "getMatFilePath": {
+      "desc": "Path (relative to the level) of the terrain materials file, normally '/art/terrain/main.materials.json'.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": ""
+        }
+      ]
+    },
+    "checkForTerrainMaterialFileFormat": {
+      "desc": "Detects the location of the materials file (art/terrain or old art/terrains) and flags the obsolete format (errors.deprecated_material_file).",
+      "params": {}
+    },
+    "getErrors": {
+      "desc": "Table of detected format errors/warnings (key -> true).",
+      "returns": [
+        {
+          "type": "table<string, boolean>",
+          "desc": ""
+        }
+      ]
+    },
+    "fixedFileFormat": {
+      "desc": "Clears the 'deprecated_material_file' error (to be called once the materials file has been upgraded).",
+      "params": {}
+    },
+    "updateMaterialLibrary": {
+      "desc": "Rereads the level's JSON materials file and rebuilds the library (materialsInJson). (A TODO in the code says this should migrate to terrainMaterialsEditor.lua.)",
+      "params": {}
+    },
+    "getMaterialsInJson": {
+      "desc": "Level material library read from the JSON.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Materials keyed by id/persistentId, with internalName, etc."
+        }
+      ]
+    },
+    "deleteMaterialInJson": {
+      "desc": "Removes from the in-memory library the material with the given internalName (does not modify the file).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "internalName of the material"
+        }
+      }
+    },
+    "getUniqueMtlName": {
+      "desc": "Returns a material name absent from the library: initialName, then initialName0, initialName1...",
+      "params": {
+        "initialName": {
+          "type": "string|nil",
+          "desc": "Base name ('NewMaterial' by default)."
+        },
+        "counter": {
+          "type": "integer|nil",
+          "desc": "Starting suffix (recursive, internal)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Unique name."
+        }
+      ]
+    },
+    "getMtlIdByName": {
+      "desc": "Looks up an import material by name (exact, then case-insensitive). Returns its 0-based index, its name and whether it was found; otherwise 0 and the first material with found=false; (0, 'unknown', false) if there are none.",
+      "params": {
+        "matName": {
+          "type": "string",
+          "desc": "Material name"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index (0-based)"
+        },
+        {
+          "type": "string",
+          "desc": "Name retained"
+        },
+        {
+          "type": "boolean",
+          "desc": "true if found"
+        }
+      ]
+    },
+    "createMaterialProxy": {
+      "desc": "Builds a Lua proxy of a terrain material (diffuse/normal/detail/macro maps, sizes, strengths, distances, side projection, parallaxScale, groundmodelName, uniqueID = name-persistentId). Calls fixGroundmodelName; if dirty is true, also marks the terrain as modified.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Index (1-based)"
+        },
+        "pid": {
+          "type": "string|nil",
+          "desc": "persistentId (created if empty)"
+        },
+        "mtlObject": {
+          "type": "userdata",
+          "desc": "Terrain material object"
+        },
+        "name": {
+          "type": "string",
+          "desc": "internalName"
+        },
+        "dirty": {
+          "type": "boolean|nil",
+          "desc": "true to mark dirty"
+        },
+        "isNew": {
+          "type": "boolean|nil",
+          "desc": "true if the material was newly created"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Material proxy."
+        }
+      ]
+    },
+    "copyMaterialProxyWithInputs": {
+      "desc": "Deep copy of a material proxy, recreating the imgui input widgets (name, size, strengths...). Fills groundmodelName from the uppercase internalName if it is empty.",
+      "params": {
+        "mtlProxy": {
+          "type": "table",
+          "desc": "Source proxy"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy with *Input fields."
+        }
+      ]
+    },
+    "fixGroundmodelName": {
+      "desc": "Migration: the groundmodel used to be stored in the internalName; now a dedicated groundmodel field exists. If this field is empty, it is filled from the uppercase internalName (or 'ASPHALT' for a new material), the material is marked dirty and a warning is logged.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "internalName"
+        },
+        "mtlObject": {
+          "type": "userdata",
+          "desc": "Material"
+        },
+        "isNew": {
+          "type": "boolean|nil",
+          "desc": "true if new"
+        }
+      }
+    },
+    "updatePaintMaterialProxies": {
+      "desc": "Rebuilds the paint material proxies of the active TerrainBlock (names, indices, inTerrainBlock), warns if the count does not match and reselects the previous material.",
+      "params": {}
+    },
+    "getPaintMaterialProxies": {
+      "desc": "List of the paint material proxies of the active TerrainBlock.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": ""
+        }
+      ]
+    },
+    "getSelectedPaintMaterialProxy": {
+      "desc": "Proxy of the selected paint material (or nil).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": ""
+        }
+      ]
+    },
+    "selectPaintMaterial": {
+      "desc": "Selects a paint material and sets the TerrainEditor paint index (index - 1).",
+      "params": {
+        "matProxy": {
+          "type": "table",
+          "desc": "Material proxy (with 1-based .index)"
+        }
+      }
+    },
+    "getTerrainBlockMaterialIndex": {
+      "desc": "Index (1-based) of the paint material with this internalName, or -1 if it is not in the block.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "internalName"
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index or -1"
+        }
+      ]
+    },
+    "updateMap": {
+      "desc": "Assigns a texture path to a map of a proxy ('diffuse', 'macro', 'detail', 'normal') or to the importer/exporter fields ('heightMap', 'holeMap', 'textureMap', 'mesh', or table {meshIndex=...}).",
+      "params": {
+        "mtlProxy": {
+          "type": "table",
+          "desc": "Material proxy (ignored for import maps)"
+        },
+        "map": {
+          "type": "string|table",
+          "desc": "Map type"
+        },
+        "path": {
+          "type": "string",
+          "desc": "File path"
+        }
+      }
+    },
+    "removeMap": {
+      "desc": "Clears a map of a proxy (updateMap with an empty path). A TODO in the code questions the origin of mtlProxy.",
+      "params": {
+        "mtlProxy": {
+          "type": "table",
+          "desc": "Material proxy"
+        },
+        "mapType": {
+          "type": "string",
+          "desc": "Map type"
+        }
+      }
+    },
+    "dragDropTarget": {
+      "desc": "imgui drag-and-drop target for an asset (ASSETDRAGDROP payload of 2048 bytes): calls updateMap with the dropped path. To be called right after an imgui widget.",
+      "params": {
+        "mtlProxy": {
+          "type": "table",
+          "desc": "Material proxy"
+        },
+        "map": {
+          "type": "string|table",
+          "desc": "Target map"
+        },
+        "cbData": {
+          "type": "any",
+          "desc": "Unused (inferred from code)"
+        }
+      }
+    },
+    "onEditorGui": {
+      "desc": "Render hook: draws the import dialog, the export dialog, the paint window, the softness curve and the terrain toolbar.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Editor initialization hook: registers the windows (terrainPainter, import, export, softness curve, autoPaint modal) and the 'Terrain Tools' edit mode, then calls initialize().",
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Hook called when the editor is deactivated; does nothing in this version.",
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the mission: clears the in-memory material library.",
+      "internal": true
+    },
+    "onEditorBeforeSaveLevel": {
+      "desc": "Hook called before the level is saved: saves the modified terrain materials then the terrain file (emitting onEditorBeforeSaveTerrain / onEditorAfterSaveTerrain) if changes are pending.",
+      "internal": true
+    },
+    "onEditorObjectAdded": {
+      "desc": "Hook called when an object is added in the editor: if it is a TerrainBlock, rescans the blocks (updateEditorTerrainBlocks).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Id of the added object"
+        }
+      },
+      "internal": true
+    },
+    "onEditorDeleteSelection": {
+      "desc": "Hook called before the selection is deleted: detaches the selected TerrainBlocks from the TerrainEditor and clears the state if it was the active block, to avoid crashes.",
+      "internal": true
+    },
+    "onEditorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes: applies terrainEditor.general.* (size, pressure, softness, height, slopes, soft selection filter) and terrainEditor.terraform.* (DOI, margin, falloff, roughness, scale) to the brush/terraformer.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Preference path"
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value"
+        }
+      },
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Preference registration hook: creates the terrainEditor category (general, import, terrainMaterialLibrary, terraform) with their default values and bounds.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "Editor preferences registry"
+        }
+      },
+      "internal": true
+    }
+  }
+}

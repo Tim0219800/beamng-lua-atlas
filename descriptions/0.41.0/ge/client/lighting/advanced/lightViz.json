@@ -1,0 +1,117 @@
+{
+  "path": "lua/ge/client/lighting/advanced/lightViz.lua",
+  "module": "Debug visualization modes for advanced lighting. It creates PostEffects (priority 9999, target $backBuffer): AL_DepthVisualize, AL_NormalsVisualize, AL_LightColorVisualize, AL_LightSpecularVisualize, AL_VelocityVisualize and AnnotationVisualize, with their shaders and state blocks. It defines toggle globals (toggleDepthViz, toggleNormalsViz, toggleLightColorViz, toggleLightSpecularViz, toggleVelocityViz, toggleAnnotationVisualize, toggleLightVisualizer) and onEnabled/onDisabled callback tables. Only one mode is active at a time: enabling a mode disables the previous one.",
+  "usage": "toggleDepthViz()        -- toggles depth visualization\ntoggleNormalsViz(true)  -- forces enabling\ntoggleNormalsViz(false) -- forces disabling",
+  "notes": [
+    "Argument of the toggleXxxViz(enable) functions: nil or \"\" toggles (and updates the variable $AL_xxxVisualizeVar), true enables, false disables.",
+    "The onEnabled callbacks return true. The one for AnnotationVisualize enables Engine.Annotation.enable(true) if it exists, and onDisabled disables it.",
+    "Inconsistency: the normals callback table is published under the global \"AL_NormalsVisualize\" (same name as the PostEffect object) instead of \"AL_NormalsVisualizeCallbacks\" as for the other modes.",
+    "The callback tables are local with rawset on _G: AL_DepthVisualizeCallbacks, AL_LightColorVisualizeCallbacks, AL_LightSpecularVisualizeCallbacks, AL_VelocityVisualizeCallbacks, AnnotationVisualizeCallbacks."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "al_DepthVisualizeCallbacks": {
+      "desc": "Callbacks of AL_DepthVisualize (global AL_DepthVisualizeCallbacks).",
+      "functions": {
+        "onEnabled": {
+          "desc": "Disables the previous visualization mode, remembers AL_DepthVisualize as the current mode, returns true.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    },
+    "aL_NormalsVisualizeCallbacks": {
+      "desc": "Callbacks of AL_NormalsVisualize (published under the global AL_NormalsVisualize).",
+      "functions": {
+        "onEnabled": {
+          "desc": "Same logic for AL_NormalsVisualize.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    },
+    "aL_LightColorVisualizeCallbacks": {
+      "desc": "Callbacks of AL_LightColorVisualize.",
+      "functions": {
+        "onEnabled": {
+          "desc": "Same logic for AL_LightColorVisualize.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    },
+    "aL_LightSpecularVisualizeCallbacks": {
+      "desc": "Callbacks of AL_LightSpecularVisualize.",
+      "functions": {
+        "onEnabled": {
+          "desc": "Same logic for AL_LightSpecularVisualize.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    },
+    "al_VelocityVisualizeCallbacks": {
+      "desc": "Callbacks of AL_VelocityVisualize (texture #VelocityBuffer).",
+      "functions": {
+        "onEnabled": {
+          "desc": "Same logic for AL_VelocityVisualize.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    },
+    "annotationVisualizeCallbacks": {
+      "desc": "Callbacks of AnnotationVisualize (annotation buffer).",
+      "functions": {
+        "onEnabled": {
+          "desc": "If Engine.Annotation exists: selects the AnnotationVisualize mode and enables Engine.Annotation.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        },
+        "onDisabled": {
+          "desc": "Disables Engine.Annotation if available.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

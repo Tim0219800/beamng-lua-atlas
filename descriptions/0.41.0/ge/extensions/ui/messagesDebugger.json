@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/ui/messagesDebugger.lua",
+  "module": "ImGui debug window for on-screen messages (\"Message\" UI events). It lets you compose a message (text, category, icon, duration in seconds), send it via guihooks.message, clear a category or all messages, and enable a TTL bypass on the UI side. Useful for testing the display of messages and [action=...] bindings.",
+  "usage": "extensions.load('ui_messagesDebugger'); ui_messagesDebugger.show()",
+  "notes": [
+    "guihooks events emitted: Message (with clear = true to clear a category), ClearAllMessages, MessagesDebug ({bypassTtl}).",
+    "The \"Regex clear\" checkbox has no effect: both branches of _clearCategory send the same event (the category is therefore used as is).",
+    "The \"Test 3 Messages\" button sends three messages in the categories <category>.1, .2 and .3 with durations of 3, 4 and 5 s."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: ui_imgui."
+    }
+  },
+  "functions": {
+    "show": {
+      "desc": "Opens the \"Messages Debugger\" window."
+    },
+    "hide": {
+      "desc": "Closes the window."
+    },
+    "toggle": {
+      "desc": "Toggles the window's open state."
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame; draws the window if it is open (nothing otherwise).",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Elapsed real time (s), unused."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Elapsed simulation time (s), unused."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw elapsed time (s), unused."
+        }
+      },
+      "internal": true
+    }
+  }
+}

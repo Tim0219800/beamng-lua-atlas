@@ -1,0 +1,46 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/fadeToBlack.lua",
+  "module": "Flowgraph node \"Fade To Black\" (category once_f_duration): fades the screen to black. Input \"duration\" (0.75 s). Duration output via setDurationState (flow \"complete\", former name \"done\"). Goes directly to 'finished' if the screen is already black (ui_fadeScreen.isBlack).",
+  "notes": [
+    "Sets self.mgr.modules.ui.isFadeScreenActive = true so that Fade From Black knows a fade is active."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Resets the 'inactive' state and isFadeScreenActive = false.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Duration state 'inactive'.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Resets the 'inactive' state.",
+          "internal": true
+        },
+        "onScreenFadeState": {
+          "desc": "Hook: state 1 (black reached) -> finished.",
+          "params": {
+            "state": {
+              "type": "integer",
+              "desc": "Screen fade state (1 = black reached, 3 = fade finished)."
+            }
+          },
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Duration template at 0.75.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Starts ui_fadeScreen.fadeToBlack (unless already black).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

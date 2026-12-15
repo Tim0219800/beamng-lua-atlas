@@ -1,0 +1,260 @@
+{
+  "path": "lua/vehicle/powertrain/hydraulicAccumulator.lua",
+  "module": "Powertrain component `hydraulicAccumulator`: standalone hydraulic accumulator (pressurized tank, without pump or mechanical drive). It supplies hydraulic consumers (`hydraulicCylinder`, declared in `v.data.powertrainHydros` with `connectedPump` = name of the accumulator) and can be filled remotely from the pump of another coupled vehicle (trailer, tool) via shared electrics values (hydraulic PTO). Category `hydraulicPowerSource`, without an output port or torque.",
+  "usage": "local acc = powertrain.getDevice(\"trailerAccumulator\")\nprint(acc.accumulatorPressure, acc.accumulatorInFlow, acc.accumulatorOutFlow) -- Pa, m^3/s, m^3/s",
+  "notes": [
+    "Jbeam keys read: name, type, inputName, inputIndex, gearRatio, friction, dynamicFriction, electricsName, visualShaftAVName, node, showDebugGraph, accumulatorWorkingPressure (Pa, 25000000), accumulatorMaxVolume (m³, 0.001), initialAccumulatorPressure (Pa) or initialAccumulatorOilVolume (m³) (otherwise full at working pressure), reliefOpeningPressure (1.05 * working pressure), reliefPressureRange (2000000), reliefValveArea (m², 0.0001), hydraulicPTOPressureElectricsName / hydraulicPTOMaxFlowRateElectricsName / hydraulicPTOFlowElectricsName (read but barely used), hydraulicPTOPressureBaseSyncName ('hydraulicPTOPressure'), hydraulicPTOFlowBaseSyncName ('hydraulicPTOFlow'), hydraulicPTOMaxFlowRateBaseSyncName ('hydraulicPTOMaxFlowRate'), hydraulicPTOSupplyCouplerNodeNames (nodes through which the accumulator connects to its supply), hydraulicPTOConsumerCouplerNodeNames (nodes through which another vehicle connects to it), consumerPressureDiffFlowRateCoef (0.001), breakTriggerBeam.",
+    "Main fields: accumulatorPressure (Pa) = accumulatorWorkingPressure / accumulatorMaxVolume * accumulatorOilVolume; accumulatorOilVolume (m³, clamped to 0..2*accumulatorMaxVolume); accumulatorMaxVolume; accumulatorOutFlow (m³/s, consumers + discharge); accumulatorInFlow (m³/s, flow received from the remote supply); reliefFlow (m³/s); connectedConsumers; isBroken. outputTorque1/outputAV1 are 0.",
+    "Remote supply: the accumulator reads electrics.values[<PressureBase>_<supplyId>] and [<MaxFlowRateBase>_<supplyId>] and writes its flow into [<FlowBase>_<supplyId>_<myId>]. The incoming flow is min((P_supply - P_local) * consumerPressureDiffFlowRateCoef, 1.1 * max supply flow), never negative (no backflow).",
+    "It also behaves as a supply for other vehicles: it publishes its pressure in electrics '<PressureBase>_<myId>' and receives the flows requested by the remote consumers (subtracted from its volume).",
+    "A broken accumulator (onBreak) is emptied (pressure and volume at 0) and stops receiving supply.",
+    "Bugs: updateGFX writes device.pumpFlowRate (never defined on this device, so nil) into the published max flow electrics ('hydraulicPTOMaxFlowRate_<id>'); downstream vehicles reading this value therefore get 0 because of their \"or 0\". The device.inputAV field never changes (0). applyDeformGroupDamage is empty. M.requiredExternalInertiaOutputs is not defined in this module. Only one consumer per supply is supported (TODO comment in the code).",
+    "Since 0.41, the accumulator pressure is published every frame in electrics, in kPa, under the name given by the jbeam key accumulatorPressureElectricsName (default '<device name>_accumulatorPressure'; empty string to disable)."
+  ],
+  "fields": {
+    "outputPorts": {
+      "type": "table",
+      "desc": "Empty table: no output port."
+    },
+    "deviceCategories": {
+      "type": "table<string, boolean>",
+      "desc": "{hydraulicPowerSource=true}."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Builds the accumulator: working pressure, volume, initial state, relief valve, PTO electrics names, supply and consumer coupler nodes, then creates the hydraulic consumers declared for it in v.data.powertrainHydros.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data of the component."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The device (class `device`)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "device": {
+      "desc": "Object returned by new(jbeamData). velocityUpdate is nop.",
+      "functions": {
+        "torqueUpdate": {
+          "desc": "Called at each physics step: computes the pressure, queries each consumer (consumer:update) to get its flows, computes the relief valve flow, sets outputTorque1 to 0 and subtracts the outgoing flows from the oil volume.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "updateGFX": {
+          "desc": "Per-frame update: updates the consumers, receives the flow from the remote supply (consumer side), publishes the pressure in the electrics (supply side) and subtracts the flows requested by the remote consumers.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Frame duration in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "updateSounds": {
+          "desc": "Calls updateSounds of each consumer (the accumulator has no sound of its own).",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Frame duration in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "onCouplerAttached": {
+          "desc": "Coupler hook. Consumer side: when the supply coupler is attached, creates the electrics names shared with the supplying vehicle and sends it the names to export. Supply side: when a vehicle connects to a consumer coupler, creates the flow electrics value for it and exports it to it.",
+          "params": {
+            "nodeId": {
+              "type": "integer",
+              "desc": "Node of this vehicle carrying the coupler."
+            },
+            "obj2id": {
+              "type": "integer",
+              "desc": "Id of the other vehicle."
+            },
+            "obj2nodeId": {
+              "type": "integer",
+              "desc": "Node of the other vehicle."
+            },
+            "attachForce": {
+              "type": "number",
+              "desc": "Attach force (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "onCouplerDetached": {
+          "desc": "Coupler hook. Consumer side: removes the electrics values of the supply. Supply side: removes the flow value of the departed consumer.",
+          "params": {
+            "nodeId": {
+              "type": "integer",
+              "desc": "Node of this vehicle carrying the coupler."
+            },
+            "obj2id": {
+              "type": "integer",
+              "desc": "Id of the other vehicle."
+            },
+            "obj2nodeId": {
+              "type": "integer",
+              "desc": "Node of the other vehicle."
+            },
+            "breakForce": {
+              "type": "number",
+              "desc": "Breaking force (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "applyDeformGroupDamage": {
+          "desc": "Does nothing (empty body).",
+          "params": {
+            "damageAmount": {
+              "type": "number",
+              "desc": "Ignored."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setPartCondition": {
+          "desc": "Applies isBroken from the integrity (number: not broken; table: isBroken field) by calling onBreak if needed.",
+          "params": {
+            "subSystem": {
+              "type": "any",
+              "desc": "Not used."
+            },
+            "odometer": {
+              "type": "number",
+              "desc": "Not used."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Number 0..1 or table {isBroken}."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "getPartCondition": {
+          "desc": "Returns 1 (0 if broken) and the table {isBroken}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Integrity."
+            },
+            {
+              "type": "table",
+              "desc": "{isBroken}."
+            }
+          ],
+          "internal": true
+        },
+        "validate": {
+          "desc": "Called after the powertrain is built; always returns true.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true."
+            }
+          ],
+          "internal": true
+        },
+        "onBreak": {
+          "desc": "Sets isBroken = true and empties the accumulator: pressure, volume, flows and PTO electrics reset to 0.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "calculateInertia": {
+          "desc": "Purely virtual inertia: cumulativeInertia = virtualInertia / gearRatio²; cumulative ratios = gearRatio.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "getState": {
+          "desc": "Returns the saveable state: oil volume (key '<name>_accumulatorOilVolume') merged with the state of the consumers.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "stateData table."
+            }
+          ],
+          "internal": false
+        },
+        "setState": {
+          "desc": "Restores the oil volume (finite number, clamped, ignored if the accumulator is broken) and the pressure, then passes the state on to the consumers.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "State table produced by getState."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "initSounds": {
+          "desc": "Initializes the sounds of each consumer; the accumulator has no sound of its own.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "resetSounds": {
+          "desc": "Calls resetSounds of each consumer.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the state (initial pressure and volume, flows, PTO electrics, supply names), then reinitializes the consumers.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data of the component (gearRatio, friction)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "The device."
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

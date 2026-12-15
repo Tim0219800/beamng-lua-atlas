@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/rally/loop/rallyExcludeTraffic.lua",
+  "module": "Flowgraph node \"Rally Exclude Traffic\" (category once_instant, tag rally). Applies (enable = true, default value) or clears (false) the traffic exclusion zones of the rally loop via rm:applyTrafficExclusion() / rm:clearTrafficExclusion().",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "workOnce": {
+          "desc": "Applies or clears the traffic exclusion according to the enable pin.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

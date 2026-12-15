@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/voicepackMissionSettings.lua",
+  "module": "Thin layer around gameplay/rally/voicepack for the user settings of a rally mission: builds the \"voice pack\" setting of a stage or a loop, and stores the user's choice in the most recently used (MRU) pack list. The choice is stored in the user settings under the key `rallyVoicepackPick`. All logic is delegated to voicepack.lua.",
+  "functions": {
+    "buildStageSetting": {
+      "desc": "Builds the \"voice pack\" user setting for a stage (delegates to voicepack.buildMissionUserSetting).",
+      "params": {
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "missionId": {
+          "type": "string",
+          "desc": "Mission identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "User setting definition (as returned by voicepack)."
+        }
+      ]
+    },
+    "buildLoopSetting": {
+      "desc": "Builds the \"voice pack\" user setting for a loop-type mission (delegates to voicepack.buildLoopMissionUserSetting).",
+      "params": {
+        "missionTypeData": {
+          "type": "table",
+          "desc": "Loop mission type data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "User setting definition."
+        }
+      ]
+    },
+    "rememberStagePick": {
+      "desc": "Reads the pack choice from userSettings.rallyVoicepackPick and adds it to the mission's MRU. Does nothing if no choice is valid or if the choice is of type 'preferences'.",
+      "params": {
+        "userSettings": {
+          "type": "table|nil",
+          "desc": "Mission user settings."
+        },
+        "missionDir": {
+          "type": "string",
+          "desc": "Mission folder."
+        },
+        "missionId": {
+          "type": "string",
+          "desc": "Mission identifier."
+        }
+      }
+    },
+    "rememberLoopPick": {
+      "desc": "Adds the pack choice (userSettings.rallyVoicepackPick) to the loop missions' MRU via voicepack.addLoopMissionSettingToMRU.",
+      "params": {
+        "missionTypeData": {
+          "type": "table",
+          "desc": "Loop mission type data."
+        },
+        "userSettings": {
+          "type": "table|nil",
+          "desc": "User settings."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/surfaceKit.lua",
+  "module": "Shared kit for painting groundmodels (physics) on mesh roads (groundmodel mode of the Hero Road Editor). The groundmodel is inferred from the name of a triangle's material: grip variants look the same as the base and differ only by groundType. The variants are the road's pavement material plus a suffix (_wet, _snow or _snowy, _ice); Dry is the base material and serves as an eraser. A state can only be painted if its material exists in the level. The paint is stored in world stamps { x, y, r, m } (m = palette index starting at 1).",
+  "notes": [
+    "Palette: 1 Dry (ASPHALT1), 2 Wet (ASPHALT_WET), 3 Snow (SNOW), 4 Ice (ICE). The colors are only used for the editor overlay.",
+    "In materialAt, the stamp with the highest index (painted last) wins, including a Dry eraser stamp.",
+    "The spatial grid has a cell equal to the largest brush radius (at least 0.5) and a 3x3 neighborhood search.",
+    "materialOf falls back to the base material if the variant does not exist; without baseMat, returns 'dry' (palette id)."
+  ],
+  "functions": {
+    "count": {
+      "desc": "Number of palette entries.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "4"
+        }
+      ]
+    },
+    "get": {
+      "desc": "Palette entry (id, label, groundmodel, col, suffixes).",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Index starting at 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Entry."
+        }
+      ]
+    },
+    "isBase": {
+      "desc": "True if the index is that of the base surface (Dry); nil is treated as the base.",
+      "params": {
+        "i": {
+          "type": "integer|nil",
+          "desc": "Palette index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Is the base."
+        }
+      ]
+    },
+    "labelOf": {
+      "desc": "Label of the entry, '?' if unknown.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Index."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Label."
+        }
+      ]
+    },
+    "colOf": {
+      "desc": "Overlay color { r, g, b } (0-255); that of Dry if the index is unknown.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ r, g, b }."
+        }
+      ]
+    },
+    "materialExists": {
+      "desc": "True if a material of this name is present in the level (scenetree.findObject).",
+      "params": {
+        "name": {
+          "type": "string|nil",
+          "desc": "Material name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Exists."
+        }
+      ]
+    },
+    "variantMaterial": {
+      "desc": "Name of the variant material of surface `i` for the pavement `baseMat`, or nil if no variant exists (not paintable). Dry returns the base material.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Palette index."
+        },
+        "baseMat": {
+          "type": "string",
+          "desc": "Base material of the pavement."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Material name."
+        }
+      ]
+    },
+    "isAvailable": {
+      "desc": "True if surface `i` is paintable: Dry always, the others only if a variant exists.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Palette index."
+        },
+        "baseMat": {
+          "type": "string",
+          "desc": "Base material."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Available."
+        }
+      ]
+    },
+    "materialOf": {
+      "desc": "Material actually applied to a painted quad of surface `i`: the variant if it exists, otherwise the base.",
+      "params": {
+        "i": {
+          "type": "integer",
+          "desc": "Index."
+        },
+        "baseMat": {
+          "type": "string",
+          "desc": "Base material."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Material name."
+        }
+      ]
+    },
+    "resolveMaterials": {
+      "desc": "Resolves the material of each surface for a given base, in one pass (called once per mesh build).",
+      "params": {
+        "baseMat": {
+          "type": "string",
+          "desc": "Base material."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Palette index -> material name."
+        }
+      ]
+    },
+    "buildGrid": {
+      "desc": "Builds a uniform spatial hash over the stamps so the per-quad lookup is roughly O(1). Returns nil if nothing is painted.",
+      "params": {
+        "stamps": {
+          "type": "table|nil",
+          "desc": "List of stamps { x, y, r, m }."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ cell, map } or nil."
+        }
+      ]
+    },
+    "materialAt": {
+      "desc": "Palette index of the painted surface at world point (px, py): the highest-index stamp covering the point wins. Returns the base index if nothing covers it.",
+      "params": {
+        "grid": {
+          "type": "table|nil",
+          "desc": "Result of buildGrid."
+        },
+        "stamps": {
+          "type": "table",
+          "desc": "The same stamps."
+        },
+        "px": {
+          "type": "number",
+          "desc": "World X (m)."
+        },
+        "py": {
+          "type": "number",
+          "desc": "World Y (m)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Palette index."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,280 @@
+{
+  "path": "lua/ge/extensions/career/saveSystem.lua",
+  "module": "Career save system. Profiles are folders of settings/cloud/saves/<profile>/; each save is a subfolder (autosave1 to autosave4 in rotation, or a chosen name) containing info.json (version, UTC date, creationDate, displayName, corrupted). saveCurrent first writes info.json as \"corrupted\", triggers the onSaveCurrentProfileAsyncStart then onSaveCurrentProfile(path, thumbnails) hooks so that each extension writes its files, waits for asynchronous extensions, then finalizes info.json and emits onSaveFinished.",
+  "usage": "-- in a career extension\nfunction M.onSaveCurrentProfile(currentSavePath)\n  career_saveSystem.jsonWriteFileSafe(currentSavePath .. \"/career/monModule.json\", data, true)\nend",
+  "notes": [
+    "Format version: saveSystemVersion = 64; saves whose version is lower than backwardsCompVersion (36) are refused by setProfile (returns false).",
+    "Four autosaves: getOldestAutosave picks the first missing one, otherwise the oldest by date.",
+    "For an asynchronous extension: registerAsyncSaveExtension(name) during onSaveCurrentProfile, then asyncSaveExtensionFinished(name) when done; the save finalizes when all are done.",
+    "jsonWriteFileSafe writes to a .tmp file then renames; on failure, it calls saveFailed() (which clears infoData, so the save will be reported as failed) and returns false.",
+    "Profile names created without an existing info.json are sanitized (lowercase alphanumeric, numeric suffix if already taken); the display name keeps the original name.",
+    "removeProfile and renameProfile do nothing (return nil) for the current profile when the career is active; renameProfile returns nil if the folder rename fails.",
+    "onSerialize / onDeserialized keep the current profile across a Lua reload."
+  ],
+  "functions": {
+    "getAllSaveFolders": {
+      "desc": "Lists a profile's saves (content of info.json + name field = folder name), sorted by ascending date.",
+      "params": {
+        "profile": {
+          "type": "string",
+          "desc": "Profile name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of info.json tables."
+        }
+      ],
+      "internal": false
+    },
+    "getNewestSave": {
+      "desc": "Finds the most recent (non-corrupted) save folder of a profile path.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Profile folder."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Folder path, or empty string if none."
+        }
+      ],
+      "internal": false
+    },
+    "setProfile": {
+      "desc": "Selects the current profile (and its most recent save or a specific one). Emits onBeforeSetProfile then onSetProfile(savePath, profile). With profile = nil, deselects.",
+      "params": {
+        "profile": {
+          "type": "string|nil",
+          "desc": "Profile name."
+        },
+        "specificSaveFolder": {
+          "type": "string|nil",
+          "desc": "Name of a specific save subfolder."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if profile is nil or the save is too old, true otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "removeProfile": {
+      "desc": "Deletes a profile's folder (refused for the current profile if the career is active).",
+      "params": {
+        "profile": {
+          "type": "string",
+          "desc": "Profile name."
+        }
+      },
+      "internal": false
+    },
+    "removeSaveFolder": {
+      "desc": "Deletes a profile's save folder, except the current save or an illegal name.",
+      "params": {
+        "profile": {
+          "type": "string",
+          "desc": "Profile name."
+        },
+        "saveFolderName": {
+          "type": "string",
+          "desc": "Save folder name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if deleted."
+        }
+      ],
+      "internal": false
+    },
+    "renameProfile": {
+      "desc": "Renames a profile's folder (refused if the new name exists, or for the current profile in an active career).",
+      "params": {
+        "profile": {
+          "type": "string",
+          "desc": "Old name."
+        },
+        "newName": {
+          "type": "string",
+          "desc": "New name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if renamed, false if refused, nil in other failure cases."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentProfile": {
+      "desc": "Returns the current profile and the path of its current save.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Profile name."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Path of the current save folder (to use as the root of the career files)."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentDisplayName": {
+      "desc": "Display name of the current profile.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Displayed name."
+        }
+      ],
+      "internal": false
+    },
+    "saveCurrent": {
+      "desc": "Saves the career into an autosave (the oldest) or into saveName. Without a current profile, does nothing.",
+      "params": {
+        "vehiclesThumbnailUpdate": {
+          "type": "any",
+          "desc": "Passed to extensions via onSaveCurrentProfile (e.g. list of inventoryIds whose thumbnail must be updated)."
+        },
+        "playSuccessSound": {
+          "type": "boolean|nil",
+          "desc": "Plays a sound on success."
+        },
+        "saveName": {
+          "type": "string|nil",
+          "desc": "Name of a dedicated save instead of an autosave."
+        }
+      },
+      "internal": false
+    },
+    "saveFailed": {
+      "desc": "Marks the current save as failed (clears infoData).",
+      "internal": false
+    },
+    "jsonWriteFileSafe": {
+      "desc": "Writes a JSON via a temporary file then renames (atomic write).",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "Target file."
+        },
+        "obj": {
+          "type": "table",
+          "desc": "Data."
+        },
+        "pretty": {
+          "type": "boolean|nil",
+          "desc": "Human-readable formatting."
+        },
+        "numberPrecision": {
+          "type": "integer|nil",
+          "desc": "Number precision."
+        },
+        "tempFileName": {
+          "type": "string|nil",
+          "desc": "Temporary file, default filename..\".tmp\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "registerAsyncSaveExtension": {
+      "desc": "Declares that an extension will finish its save later (finalization is delayed).",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "internal": false
+    },
+    "asyncSaveExtensionFinished": {
+      "desc": "Signals that an asynchronous extension has finished; finalizes the save when all are done.",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Extension name."
+        }
+      },
+      "internal": false
+    },
+    "getAllProfiles": {
+      "desc": "Lists the profile names (folders of settings/cloud/saves/).",
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Profile names."
+        }
+      ],
+      "internal": false
+    },
+    "getSaveRootDirectory": {
+      "desc": "Saves root: 'settings/cloud/saves/'.",
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path."
+        }
+      ],
+      "internal": false
+    },
+    "getSaveSystemVersion": {
+      "desc": "Save format version (64).",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Version."
+        }
+      ],
+      "internal": false
+    },
+    "getBackwardsCompVersion": {
+      "desc": "Minimum accepted save version (36).",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Version."
+        }
+      ],
+      "internal": false
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook; does nothing.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Lua reload hook: returns the current profile, path, display name and creation date.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State to keep."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Lua reload hook: restores the state returned by onSerialize.",
+      "params": {
+        "v": {
+          "type": "table",
+          "desc": "Saved state."
+        }
+      },
+      "internal": true
+    }
+  }
+}

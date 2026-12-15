@@ -1,0 +1,17 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/crash/trackMultipleVehiclesCrash.lua",
+  "module": "Flowgraph node \"Track Multiple Vehicles Crash\" (category repeat_instant). Adds several vehicles (vehIds pin, table of ids) to the crash tracking of gameplay_util_crashDetection.",
+  "notes": [
+    "Crashes if vehIds is nil (ipairs on nil)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Calls addTrackedVehicleById for each id in vehIds."
+        }
+      }
+    }
+  }
+}

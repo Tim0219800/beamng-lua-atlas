@@ -1,0 +1,14 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/gameplay/race/raceRecoveryUsed.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_gameplay_race_raceRecoveryUsed_C
+local flowgraph_nodes_gameplay_race_raceRecoveryUsed_C = {}
+
+--- Reads the vehicle's events and fills flow, impulse, recoveredTo and recoveriesUsed.
+---*(internal: called by the engine or the main loop)*
+---Source: lua/ge/extensions/flowgraph/nodes/gameplay/race/raceRecoveryUsed.lua:27
+---@param args table Flowgraph engine arguments (unused).
+function flowgraph_nodes_gameplay_race_raceRecoveryUsed_C:work(args) end
+

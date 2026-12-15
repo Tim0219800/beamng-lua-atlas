@@ -1,0 +1,111 @@
+{
+  "path": "lua/ge/extensions/editor/crawlEditor/trails.lua",
+  "module": "\"Trails\" subtool of the Crawl editor. The module returns a class constructor C. A trail links a path (pathId), a boundary (boundaryId) and starting positions (startingPositionId, startingPositionIdReversed) with prefabs, a thumbnail, a preview and rules. The tool shows the list and detail in ImGui (name, file, description, mission properties, missing references in color, prefabs, rules) and draws the referenced starting position in the 3D view.",
+  "notes": [
+    "A trail's Delete context menu also deletes its file on disk (trail._filePath) via FS:removeFile.",
+    "The \"Test From Start\" button launches gameplay_crawl_general.startCrawlFreeroam(trail, player vehicle); without a player vehicle, a warning is logged.",
+    "Prefabs are searched in /levels/<level>/crawls/*.prefab.json (current level only, non-recursive).",
+    "Modifications mark the trail as modified via editor_crawlEditor.markAsDirty(\"trail\", index)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Tool instance. Fields: currentTab (\"paths\" by default), trail (edited trail), snapToTerrain (true), ImGui buffers (name, fileName, description, rules, thumbnail, preview, missionName, pathReversed, isFromMission).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the current tab to \"paths\", no trail selected, snapToTerrain = true.",
+          "internal": true
+        },
+        "getPrefabFiles": {
+          "desc": "Lists the *.prefab.json files of the /levels/<level>/crawls/ folder of the current level.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "file paths (empty if no level)"
+            }
+          ]
+        },
+        "drawTrailsList": {
+          "desc": "Draws the \"Add Trail\" button and the selectable list; right click offers Delete (also deletes the trail's file).",
+          "params": {
+            "allTrails": {
+              "type": "table[]",
+              "desc": "all trails (modified in place)"
+            },
+            "selection": {
+              "type": "table",
+              "desc": "{index, clicked}"
+            }
+          }
+        },
+        "setFields": {
+          "desc": "Fills the ImGui buffers from the trail.",
+          "params": {
+            "trail": {
+              "type": "table",
+              "desc": "trail"
+            }
+          }
+        },
+        "drawTrailDetail": {
+          "desc": "Draws the trail detail panel: Goto buttons (camera to the starting position or the first node of the path) and Test From Start, fields, thumbnail/preview selectors, path/boundary/position references, prefabs, rules.",
+          "params": {
+            "trail": {
+              "type": "table",
+              "desc": "displayed trail"
+            }
+          }
+        },
+        "getNewTrail": {
+          "desc": "Creates a default trail (name \"New Trail\", empty references, pathReversed false, empty prefabs, default rules, metadata version \"1.0\").",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "new trail"
+            }
+          ]
+        },
+        "setTrail": {
+          "desc": "Sets the trail being edited.",
+          "params": {
+            "trailParam": {
+              "type": "table|nil",
+              "desc": "trail"
+            }
+          }
+        },
+        "clearSelection": {
+          "desc": "Does nothing (no selection to clear for trails)."
+        },
+        "setCurrentTab": {
+          "desc": "Stores the editor's current tab.",
+          "params": {
+            "tab": {
+              "type": "string",
+              "desc": "tab name"
+            }
+          }
+        },
+        "input": {
+          "desc": "Mouse handling: empty for trails.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "mouse info (unused)"
+            }
+          },
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the zone sphere (translucent green) and the icon (red) of the starting position referenced by the trail, with labels.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "mouse info"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

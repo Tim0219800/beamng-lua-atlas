@@ -1,0 +1,80 @@
+{
+  "path": "lua/common/libs/copas/copas/http.lua",
+  "module": "HTTP submodule of the third-party Copas library: full copy of LuaSocket's HTTP/1.1 client (Diego Nehab) modified to handle https, http/https redirects and asynchronous Copas sockets. Defines copas.http; copas.http.request(url[, body]) returns body, code, headers, status. To be called from a Copas coroutine.",
+  "usage": "copas.addthread(function()\n  local body, code = copas.http.request(\"http://example.org/\")\nend)",
+  "notes": [
+    "With a string URL: GET (or POST if body is given, content-type application/x-www-form-urlencoded); returns body, code, headers, status, or nil + error.",
+    "With a table, the advanced request accepts url, method, headers, source, sink, create, etc. (as in LuaSocket).",
+    "The first parseRequest defines target (table receiving the body chunks) and sink."
+  ],
+  "fields": {
+    "TIMEOUT": {
+      "type": "number",
+      "desc": "Connection timeout, 60 s."
+    },
+    "PORT": {
+      "type": "integer",
+      "desc": "Default HTTP port, 80."
+    },
+    "USERAGENT": {
+      "type": "string",
+      "desc": "User-Agent field sent, value of socket._VERSION."
+    },
+    "SSLPORT": {
+      "type": "integer",
+      "desc": "Default HTTPS port, 443."
+    },
+    "SSLPROTOCOL": {
+      "type": "string",
+      "desc": "Default SSL protocol, \"tlsv1_2\"."
+    },
+    "SSLOPTIONS": {
+      "type": "string",
+      "desc": "Default SSL options, \"all\"."
+    },
+    "SSLVERIFY": {
+      "type": "string",
+      "desc": "Certificate verification, \"none\" by default (not verified)."
+    },
+    "request": {
+      "type": "function",
+      "desc": "request(url_or_table, body): sends an HTTP/HTTPS request (protected by socket.protect)."
+    }
+  },
+  "functions": {
+    "open": {
+      "desc": "Low-level API: creates the socket (reqt:create()), sets the timeout, connects to reqt.host:reqt.port and returns an HTTP connection object.",
+      "params": {
+        "reqt": {
+          "type": "table",
+          "desc": "Request with host, port, create"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Connection object"
+        }
+      ]
+    },
+    "parseRequest": {
+      "desc": "Converts the short form into an advanced request table with a target field (results); if a body is given: POST method, content-length and content-type headers.",
+      "params": {
+        "u": {
+          "type": "string",
+          "desc": "URL"
+        },
+        "b": {
+          "type": "string|nil",
+          "desc": "POST body"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Request table"
+        }
+      ]
+    }
+  }
+}

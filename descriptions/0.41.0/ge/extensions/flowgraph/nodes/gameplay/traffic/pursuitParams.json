@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/pursuitParams.lua",
+  "module": "Flowgraph node \"Pursuit Parameters\" (once_instant). Sets the police parameters (gameplay_police.setPursuitVars): policeStrictness (strictness), arrestLimit (arrestTime), arrestRadius, evadeLimit (evadeTime), evadeRadius, suspectFrequency, roadblockFrequency. Only non-nil pins are applied.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Builds the variables table from the non-nil pins and calls gameplay_police.setPursuitVars.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

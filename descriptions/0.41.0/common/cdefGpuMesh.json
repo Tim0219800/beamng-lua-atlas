@@ -1,0 +1,9 @@
+{
+  "path": "lua/common/cdefGpuMesh.lua",
+  "module": "FFI declaration of the type gpuPrimitive_t (startIndex, indexCount, materialId: three uint32_t) describing a GPU mesh primitive. The other structures (gpuFlexMesh_t, gpuPropMesh_t, gpuMesh_t) are commented out, kept only for reference.",
+  "notes": [
+    "No Lua function: only an ffi.cdef executed if ffi exists."
+  ],
+  "fields": {},
+  "functions": {}
+}

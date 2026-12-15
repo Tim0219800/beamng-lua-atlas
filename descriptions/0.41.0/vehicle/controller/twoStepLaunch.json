@@ -1,0 +1,118 @@
+{
+  "path": "lua/vehicle/controller/twoStepLaunch.lua",
+  "module": "Auxiliary \"two-step\" controller (standing-start rev limiter). Once enabled, it arms when the vehicle is almost stopped with throttle AND brake pressed, then imposes a temporary rev limiter on the engine (engine:setTempRevLimiter) at tempRevLimiterRPM. Releasing brake or throttle disarms it. A modder enables it through toggleTwoStep/setTwoStep or via the radial menu it registers. Publishes electrics.values.twoStep (jbeam name electricsName).",
+  "usage": "local ts = controller.getController(\"twoStepLaunch\")\nts.setParameters({isEnabled = true, launchRPM = 4500})",
+  "notes": [
+    "jbeam keys read in init: engineName (\"mainEngine\"), electricsName (\"twoStep\"), rpmLimit (2000 RPM).",
+    "Internal states: deactivated -> idle -> armed. Arming with keyboard: speed <= 2 m/s, throttle >= 0.2, brake >= 0.2; otherwise (gamepad/wheel): speed <= 0.5 m/s, throttle >= 0.8, brake >= 0.8.",
+    "Without an engine, updateGFX is nop and the command functions do nothing.",
+    "init registers (only once) \"Two-Step\" quick menu entries (toggle, RPM +/-100) via core_quickAccess; the call assumes core_quickAccess exists in the game VM (no nil check).",
+    "M.updateGFX is nop at declaration then reassigned in init (nop is an engine global not defined in this file)."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "updateGFX": {
+      "type": "function",
+      "desc": "nop at load, then internal updateGFX if an engine is found."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Reads the jbeam keys, gets the engine, sets the rev limit and registers the quick menu entries.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets the engine's temporary limiter and sets the state back to idle if it was active.",
+      "internal": true
+    },
+    "setTwoStep": {
+      "desc": "Enables (idle state) or disables the two-step (resets the temporary limiter) and displays a message unless silent.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Enable?"
+        },
+        "silent": {
+          "type": "boolean|nil",
+          "desc": "Do not display a message."
+        }
+      }
+    },
+    "toggleTwoStep": {
+      "desc": "Toggles the two-step activation."
+    },
+    "changeTwoStepRPM": {
+      "desc": "Adds a value to the two-step rev limit and displays a message.",
+      "params": {
+        "amount": {
+          "type": "number",
+          "desc": "Change in RPM."
+        }
+      }
+    },
+    "setParameters": {
+      "desc": "Applies external parameters: isEnabled (boolean) and launchRPM (RPM).",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Table {isEnabled?, launchRPM?}."
+        }
+      }
+    },
+    "serialize": {
+      "desc": "Returns {state, rpm} for saving.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Current state."
+        }
+      ]
+    },
+    "deserialize": {
+      "desc": "Restores the state and RPM from the serialize table.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table {state, rpm}."
+        }
+      }
+    },
+    "getState": {
+      "desc": "Synchronizable state: <name>_enabled (boolean) and <name>_rpm.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State table."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores activation and RPM from the getState table (silent).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Table produced by getState."
+        }
+      }
+    },
+    "updateGFX": {
+      "desc": "Every frame: advances the state (idle -> armed) and applies/removes the temporary limiter, publishes the electric.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "internal": true
+    }
+  }
+}

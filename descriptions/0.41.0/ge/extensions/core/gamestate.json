@@ -1,0 +1,201 @@
+{
+  "path": "lua/ge/extensions/core/gamestate.lua",
+  "module": "GE extension `core_gamestate`: two roles. (1) Store the GAME state (freeroam, campaign… with app layout and menu items) and broadcast it to the extensions and the UI. (2) Drive the loading screen: modules request to show it (requestEnterLoadingScreen) and to close it (requestExitLoadingScreen); the screen only closes when ALL requesters have finished. A modder uses it to show the loading screen during a long task.",
+  "usage": "core_gamestate.requestEnterLoadingScreen('monMod', function()\n  -- called when the loading screen is actually displayed\n  -- ... load things ...\n  core_gamestate.requestExitLoadingScreen('monMod')\nend)",
+  "notes": [
+    "The state is a table {state, appLayout, menuItems, options}. setGameState only replaces the provided (non-nil) fields; M.state is rebuilt on every call.",
+    "Loading screen: loadingScreenRequests[tag] = true/false; the screen closes when all entries are false. The requestEnterLoadingScreen callback is executed immediately if the screen is already active (loadingActive), otherwise queued until loadingScreenActive() (called by the UI). Safety net: if the UI does not respond, onUpdate forces the continuation after 1 s accumulated.",
+    "In no-UI mode (command line argument -noui) or headless_mode, requestEnterLoadingScreen executes the callback immediately without showing a screen, and does not register it.",
+    "On closing, if getMissionFilename() == '' (no level), the UI is sent to the main menu and the game state is reset.",
+    "Events: extension hook onGameStateUpdate(state); onLoadingScreenInactive(state); UI: GameStateUpdate, LoadingScreen {active, gotoMainMenu, gameState}, ShowEntertainingBackground, requestUIInitialised.",
+    "Inconsistencies: the ignoreMenuswitch parameter of requestExitLoadingScreen is unused; gameStateDecorator does a debug dump() on every call; onDeserialized is empty."
+  ],
+  "fields": {
+    "state": {
+      "type": "table",
+      "desc": "Current game state {state, appLayout, menuItems, options}; {} at start and after a return to the main menu."
+    }
+  },
+  "functions": {
+    "requestGameState": {
+      "desc": "Broadcasts the current game state: onGameStateUpdate hook and UI event GameStateUpdate (alias of sendGameState).",
+      "params": {},
+      "returns": []
+    },
+    "setGameState": {
+      "desc": "Updates the game state (freeroam, campaign…) then broadcasts it. nil parameters keep the old value.",
+      "params": {
+        "state": {
+          "type": "string|nil",
+          "desc": "Name of the game state."
+        },
+        "appLayout": {
+          "type": "any",
+          "desc": "UI apps layout (inferred from code)."
+        },
+        "menuItems": {
+          "type": "any",
+          "desc": "Menu items (inferred from code)."
+        },
+        "options": {
+          "type": "any",
+          "desc": "Additional options."
+        }
+      },
+      "returns": []
+    },
+    "getGameState": {
+      "desc": "Deep copy of the game state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Copy of M.state."
+        }
+      ]
+    },
+    "gameStateDecorator": {
+      "desc": "Returns the game state name if it is non-empty (also displays the state via dump(), debug).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "State name or nil."
+        }
+      ]
+    },
+    "requestMainMenuState": {
+      "desc": "Tells the UI whether to show the main menu background (guihooks ShowEntertainingBackground): true when getMissionFilename() is empty. Does not change the UI route.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if no level is loaded."
+        }
+      ]
+    },
+    "requestEnterLoadingScreen": {
+      "desc": "Requests the display of the loading screen on behalf of a module. On the first request, sends LoadingScreen {active = true} and sets the audio parameters g_GameLoading=1 and g_FadeTimeMS=1000. func is called when the screen is ready.",
+      "params": {
+        "tagName": {
+          "type": "string",
+          "desc": "Requester identifier (same name to reuse for the exit). nil: ignored."
+        },
+        "func": {
+          "type": "function|nil",
+          "desc": "Callback to execute when the screen is displayed."
+        }
+      },
+      "returns": []
+    },
+    "requestExitLoadingScreen": {
+      "desc": "Indicates that the requester has finished. When all have finished, the loading screen is hidden (LoadingScreen {active = false, gotoMainMenu, gameState}) and the callback queue is cleared.",
+      "params": {
+        "tagName": {
+          "type": "string",
+          "desc": "Same identifier as for the entry. An unknown tag produces a warning."
+        },
+        "ignoreMenuswitch": {
+          "type": "boolean|nil",
+          "desc": "Not used in the code."
+        }
+      },
+      "returns": []
+    },
+    "loading": {
+      "desc": "Indicates whether at least one module requests the loading screen. Not to be used during the loading process itself (the code advises against it); prefer getLoadingStatus.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a loading is requested."
+        }
+      ]
+    },
+    "getLoadingStatus": {
+      "desc": "State of a module's request.",
+      "params": {
+        "tagName": {
+          "type": "string",
+          "desc": "Requester identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true = requested, false = finished, nil = never requested."
+        }
+      ]
+    },
+    "loadingScreenActive": {
+      "desc": "Called by the UI when the loading screen is actually displayed: sets loadingActive and executes the pending callbacks.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "loadingScreenInactive": {
+      "desc": "Called by the UI when the loading screen is closed: resets the audio parameters to 0, signals LoadingManager and emits the onLoadingScreenInactive hook.",
+      "params": {
+        "state": {
+          "type": "number|string",
+          "desc": "State sent by the UI (converted to a number if possible)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUIInitialised": {
+      "desc": "Hook (alias of uiReady) called when the UI is ready: if a loading was waiting for the UI, re-emits LoadingScreen {active = true}.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: if callbacks have been waiting for the loading screen for more than 1 s (accumulated time capped at 1/30 s per frame), forces loadingScreenActive.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation delta."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: asks the UI to report its initialization (guihooks requestUIInitialised).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onAfterRouteChange": {
+      "desc": "UI route change hook: updates the main menu music if the global functions exist.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Context with toRoute.name."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restore hook: does nothing.",
+      "params": {
+        "data": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

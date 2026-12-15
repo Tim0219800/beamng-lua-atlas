@@ -1,0 +1,466 @@
+{
+  "path": "lua/ge/extensions/ui/appSelector/general.lua",
+  "module": "Backend (`backendName = \"appSelector\"`) of the interface's app selector, plugged into the generic GridSelector component. It lists the apps known from `ui_apps.getUIAppsData()` as tiles grouped by category (Dashboard, Telemetry, General, Gameplay, Debug, then the others in alphabetical order), handles search, filtering by type, display options (size, auxiliary content, saved in `/settings/appSelectorData.json`) and the details sheet with the \"Add to layout\" button. Useful to understand how the app editing screen is fed; of little direct use to a modder.",
+  "notes": [
+    "In simple menu (`Engine.UI.isSimpleMenu()`), auxiliary apps, those with mandatory interactivity (`required`) and Debug-type apps are hidden from the selector.",
+    "getTiles also discards `photomode == true` apps and, unless the `includeAuxContent` option is set, auxiliary apps.",
+    "The \"Add to layout\" button (and the double-click) triggers the UI hook `appContainer:spawn` then navigates to the route `pause.hudApps.editlayout`.",
+    "The data is recomputed on the next access after onModActivated, onModDeactivated or onModManagerReady.",
+    "setDisplayDataOption and resetDisplayDataToDefaults use `displayDataInstance` directly, which is only created lazily by getDisplayDataInstance (called via getAppData): called before any data access, they would fail on nil.",
+    "toggleFavourite, getManagementDetails, exploreFolder, goToMod, profilerFinish and closedFromUI are empty shells, present to satisfy the GridSelector API."
+  ],
+  "fields": {
+    "backendName": {
+      "type": "string",
+      "desc": "Backend name: \"appSelector\"."
+    },
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: `{'ui_apps'}`."
+    }
+  },
+  "functions": {
+    "getAppData": {
+      "desc": "Returns the selector data (apps, filter instance, filter list, display options), (re)initializing them if needed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table with `apps`, `filterInstance`, `filterList`, `activeFilters`, `lockedFiltersByProp`, `displayData`."
+        }
+      ],
+      "internal": false
+    },
+    "getTiles": {
+      "desc": "Builds the app tile groups (filtered, sorted: non-auxiliary first then by name, grouped by category).",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Navigation path (not used for the content)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "List of `{label, tiles}`."
+        }
+      ],
+      "internal": false
+    },
+    "getFilters": {
+      "desc": "Returns the available filters (\"set\" type filter on app types).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Filters of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "getActiveFilters": {
+      "desc": "Returns the currently active filters.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Active filters."
+        }
+      ],
+      "internal": false
+    },
+    "toggleFilter": {
+      "desc": "Enables or disables a filter value. If `requestId` is provided, also returns a snapshot to the UI.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name (for example \"Type\")."
+        },
+        "value": {
+          "type": "any",
+          "desc": "Value to toggle."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "updateRangeFilter": {
+      "desc": "Updates a range filter (not used by the current filters, which are all of \"set\" type).",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "min": {
+          "type": "number",
+          "desc": "Minimum."
+        },
+        "max": {
+          "type": "number",
+          "desc": "Maximum."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "resetRangeFilter": {
+      "desc": "Resets a range filter.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "resetSetFilter": {
+      "desc": "Resets a \"set\" type filter.",
+      "params": {
+        "filterKey": {
+          "type": "string",
+          "desc": "Filter name."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "clearAllFilters": {
+      "desc": "Clears all filters.",
+      "params": {
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "getDisplayDataOptions": {
+      "desc": "Returns the display options (tile size: list/tiny/small/medium/large/huge; inclusion of auxiliary content).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Display options."
+        }
+      ],
+      "internal": false
+    },
+    "setDisplayDataOption": {
+      "desc": "Changes a display option and saves it.",
+      "params": {
+        "key": {
+          "type": "string",
+          "desc": "Option key (displaySize, includeAuxContent)."
+        },
+        "value": {
+          "type": "any",
+          "desc": "New value."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Updated display data."
+        }
+      ],
+      "internal": false
+    },
+    "resetDisplayDataToDefaults": {
+      "desc": "Resets the display options to their default values.",
+      "params": {
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Updated display data."
+        }
+      ],
+      "internal": false
+    },
+    "getSearchText": {
+      "desc": "Returns the current search text.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Search text."
+        }
+      ],
+      "internal": false
+    },
+    "setSearchText": {
+      "desc": "Sets the search text (compared in lowercase against the translated name, app name and description).",
+      "params": {
+        "val": {
+          "type": "string",
+          "desc": "Searched text."
+        },
+        "requestId": {
+          "type": "any|nil",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of the filters module."
+        }
+      ],
+      "internal": false
+    },
+    "getScreenHeaderTitleAndPath": {
+      "desc": "Builds the screen's title and breadcrumb (Menu, Edit apps, Apps, then \"Filtered\"/\"Search: …\" if needed).",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Current path (not used)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "`{title, pathSegments, isFiltered}`."
+        }
+      ],
+      "internal": false
+    },
+    "getDetails": {
+      "desc": "Builds an app's details sheet: title, preview, description, specifications (interactivity, version, types, folder outside the shipping build) and \"Add to layout\" button. Returns a fallback title if the app is unknown.",
+      "params": {
+        "details": {
+          "type": "table",
+          "desc": "Table containing `appName`."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "`{headerTitle, preview, description, specifications, buttonInfo, appName}`."
+        }
+      ],
+      "internal": false
+    },
+    "requestDetails": {
+      "desc": "Computes an app's details sheet and sends it to the UI via the `appSelectorDetails` hook.",
+      "params": {
+        "item": {
+          "type": "table",
+          "desc": "Selected item (with `appName`)."
+        },
+        "requestId": {
+          "type": "any",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Payload sent: `{backendName, requestId, item, details}`."
+        }
+      ],
+      "internal": false
+    },
+    "executeButton": {
+      "desc": "Runs the callback of a details sheet button via the buttons module.",
+      "params": {
+        "buttonId": {
+          "type": "any",
+          "desc": "Button identifier."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Data passed to the callback."
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Callback return."
+        }
+      ],
+      "internal": false
+    },
+    "executeDoubleClick": {
+      "desc": "On a tile double-click, runs the app's \"Add to layout\" button.",
+      "params": {
+        "details": {
+          "type": "table",
+          "desc": "Table containing `appName`."
+        }
+      },
+      "internal": false
+    },
+    "getManagementDetails": {
+      "desc": "Optional function of the GridSelector API: always returns `{buttons = {}}`.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "`{buttons = {}}`."
+        }
+      ],
+      "internal": false
+    },
+    "toggleFavourite": {
+      "desc": "No effect: apps have no favorites. Returns false.",
+      "params": {
+        "itemDetails": {
+          "type": "table",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always false."
+        }
+      ],
+      "internal": false
+    },
+    "exploreFolder": {
+      "desc": "No effect: only writes a message to the log.",
+      "params": {
+        "path": {
+          "type": "any",
+          "desc": "Path (logged)."
+        }
+      },
+      "internal": false
+    },
+    "goToMod": {
+      "desc": "No effect: only writes a message to the log.",
+      "params": {
+        "modId": {
+          "type": "any",
+          "desc": "Mod ID (logged)."
+        }
+      },
+      "internal": false
+    },
+    "resolveCurrentSelectorPath": {
+      "desc": "Returns the selector's default path: `{keys = {\"allApps\"}}`.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Normalized path."
+        }
+      ],
+      "internal": false
+    },
+    "emitDisplayDataSnapshot": {
+      "desc": "Rebuilds the complete snapshot (tiles, filters, options, header) and sends it to the UI via `appSelectorDisplayDataSnapshot`.",
+      "params": {
+        "requestId": {
+          "type": "any",
+          "desc": "UI-side request identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if sent, false if the build failed (error logged)."
+        }
+      ],
+      "internal": false
+    },
+    "onRouteMount": {
+      "desc": "Hook called by the UI router when the route is mounted: attaches a selector snapshot to `data.appSelector`.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Route context (not used)."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Destination route (not used)."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Source route (not used)."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data to which the snapshot is added."
+        }
+      },
+      "internal": true
+    },
+    "onModActivated": {
+      "desc": "Hook called when a mod is activated: forces the data to reload on next access.",
+      "params": {},
+      "internal": true
+    },
+    "onModDeactivated": {
+      "desc": "Hook called when a mod is deactivated: forces the data to reload on next access.",
+      "params": {},
+      "internal": true
+    },
+    "onModManagerReady": {
+      "desc": "Hook called when the mod manager is ready: forces the data to reload.",
+      "params": {},
+      "internal": true
+    },
+    "profilerFinish": {
+      "desc": "Empty function, present for the GridSelector API.",
+      "params": {},
+      "internal": true
+    },
+    "closedFromUI": {
+      "desc": "Empty function, present for the GridSelector API.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

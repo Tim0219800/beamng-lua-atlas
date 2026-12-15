@@ -1,0 +1,59 @@
+{
+  "path": "lua/vehicle/controller/gauges/analogOdometer.lua",
+  "module": "Auxiliary controller for an analog odometer displayed by an HTML texture (htmlTexture). It sends the total (electrics.values.odometer) and the trip (extensions.odometer.getRelativeRecording()) to the page only when one of them has changed by more than one update step (1000 m, or 1609.34 m in imperial, divided by 10 with a decimal separator).",
+  "notes": [
+    "jbeam keys: configuration (table, merged with the \"configuration_xxx\" keys) with materialName, htmlPath, displayWidth, displayHeight (required to display), unit (\"imperial\" = step of 1609.34, otherwise 1000), odometerHasDecimalSeparator, tripHasDecimalSeparator (step divided by 10). The whole configuration table is sent to the page by callJS(\"setup\").",
+    "The texture is created in \"manual\" mode at 1 FPS. Sending only happens if a player is seated and the UI needs refreshing.",
+    "M.init = nop (global engine function). setParameters does nothing."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "init": {
+      "type": "function",
+      "desc": "nop."
+    }
+  },
+  "functions": {
+    "initSecondStage": {
+      "desc": "Reads the configuration, computes the update step, creates the HTML texture and sends the configuration to the page.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Forces a new data send at the next updateGFX.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Sends trip and odometer to the page when they have changed by at least one step.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setParameters": {
+      "desc": "Does nothing.",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Ignored."
+        }
+      },
+      "returns": []
+    }
+  }
+}

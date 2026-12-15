@@ -1,0 +1,103 @@
+{
+  "path": "lua/common/libs/luamqtt/mqtt/ioloop.lua",
+  "module": "luamqtt I/O loop: runs several MQTT clients (and user functions) in the same thread, in non-blocking mode with a small network timeout, which enables keep_alive PINGREQs and reconnection. Only works with the standard luasocket connectors.",
+  "usage": "local ioloop = require('libs/luamqtt/mqtt/ioloop')\nlocal loop = ioloop.get()\nloop:add(client)\nclient:start_connecting()\n-- in the game's own loop:\nloop:iteration()",
+  "notes": [
+    "run_until_clients is blocking; in the game, call iteration() periodically instead (e.g. from onUpdate) so as not to freeze the thread."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Creates an ioloop instance.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "timeout (default 0.005 s), sleep (default 0), sleep_function."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "ioloop_mt instance."
+        }
+      ]
+    },
+    "get": {
+      "desc": "Returns the default ioloop (singleton), created on demand.",
+      "params": {
+        "autocreate": {
+          "type": "boolean",
+          "desc": "Create automatically (default true)."
+        },
+        "args": {
+          "type": "table",
+          "desc": "Creation arguments."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "ioloop instance."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "ioloop_mt": {
+      "desc": "ioloop instance returned by create/get.",
+      "functions": {
+        "__init": {
+          "desc": "Initializes the instance with timeout, sleep and sleep_function (default socket.sleep).",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "timeout (0.005 s), sleep (0), sleep_function."
+            }
+          },
+          "internal": true
+        },
+        "add": {
+          "desc": "Adds an MQTT client or a loop function. For a client, calls client:set_ioloop(self) to associate it with the loop.",
+          "params": {
+            "client": {
+              "type": "table|function",
+              "desc": "Client or function."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true, or false and error message."
+            }
+          ]
+        },
+        "remove": {
+          "desc": "Removes a client or a function from the ioloop.",
+          "params": {
+            "client": {
+              "type": "table|function",
+              "desc": "Client or function."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true, or false and error message."
+            }
+          ]
+        },
+        "iteration": {
+          "desc": "Performs one iteration: calls _ioloop_iteration of each client and each added function, then sleeps args.sleep seconds if sleep > 0.",
+          "params": {}
+        },
+        "can_sleep": {
+          "desc": "If no network timeout has occurred yet during the iteration, calls sleep_function(args.timeout) once (socket.sleep by default) so as not to spin idle.",
+          "internal": true
+        },
+        "run_until_clients": {
+          "desc": "Blocking loop: iterates as long as at least one client remains in the ioloop.",
+          "params": {}
+        }
+      }
+    }
+  }
+}

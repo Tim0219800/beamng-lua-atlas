@@ -1,0 +1,196 @@
+{
+  "path": "lua/ge/extensions/editor/createObjectTool.lua",
+  "module": "World Editor \"Create Object(s)\" tool: toolbar for creating level objects (SimObjects). It defines the button groups (Environment, Level, BeamNG, Other Classes), the editor.editModes.createObject edit mode (placement on click in the 3D view, preview by raycast, rotation around the vertical axis with Ctrl+wheel, grid snapping), a selector of all SimObject classes with filter and usage frequency, and the undo history of each creation. An editor modder uses it to add their own creation groups or create an object by script via the functions injected into editor.",
+  "usage": "local items = {\n  editor.makeCreateObjectItem(editor.icons.add_circle, \"BeamNGTrigger\", \"My trigger\", function(obj) obj:setField(\"triggerType\", 0, \"Box\") end)\n}\neditor.addObjectCreateGroup(\"My group\", editor.icons.folder, items)",
+  "notes": [
+    "The functions editor.addObjectCreateGroup, getObjectCreateGroup, getAllObjectCreateGroups, makeCreateObjectItem, getObjectCreateItem, createObjectInstance, getCurrentSelectedParent and createCustomClassObject are only attached to editor after a call to initGroups() (done by onEditorInitialized).",
+    "initGroups() resets the groups table: groups previously added by addObjectCreateGroup are lost.",
+    "The MeshRoad, DecalRoad and River classes are hidden from the \"Other Classes\" selector (they have their own dedicated editor).",
+    "The default creation parent is the group locked in focus, otherwise the SimSet or group of the selected object (except MissionCleanup), otherwise scenetree.MissionGroup.",
+    "Created object names are <Class>_<n> with the smallest free n.",
+    "A TSStatic created without a mesh receives the placeholder shape /core/art/shapes/no_mesh.dae to avoid the \"No shape set\" error on save.",
+    "The creation of a BeamNGVehicle is commented out in the code (\"crashes\").",
+    "Preferences registered in the createObjectTool.general category: infiniteCreateByClick (true), verticalToolbar (false), classFrecency (hidden)."
+  ],
+  "functions": {
+    "initGroups": {
+      "desc": "Recreates the four standard groups (Environment, Level, BeamNG, Other Classes) with their buttons and attaches the creation functions to editor (addObjectCreateGroup, makeCreateObjectItem, createObjectInstance...). Can be called even if the editor is not active.",
+      "returns": []
+    },
+    "navigateList": {
+      "desc": "Moves the selection in the class search list (up if up is true, otherwise down), clamped to the list.",
+      "params": {
+        "up": {
+          "type": "boolean",
+          "desc": "true to go up, false to go down"
+        }
+      }
+    },
+    "selectClass": {
+      "desc": "Validates the class currently highlighted in the class selector (equivalent to Enter, triggered by the action map)."
+    },
+    "onEditorDeactivated": {
+      "desc": "Hook called when the World Editor closes; removes the \"CreateObjectTool\" action map.",
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Hook called every editor frame; removes the \"CreateObjectTool\" action map as long as no class selection popup is open.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Hook called at editor initialization: declares the \"Create Object(s)\" edit mode, the auxiliary shortcuts (Ctrl+wheel to rotate, Alt for snapping), editor.stopCreatingObjects, editor.togglePlaceNewObjectAtCamera, calls initGroups() and loads the list of SimObject classes (Sim.getSimObjectDerivedClassNames).",
+      "internal": true
+    },
+    "onEditorRegisterPreferences": {
+      "desc": "Hook called to register the preferences of the createObjectTool category.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "editor preferences registry"
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the global editor table by initGroups().",
+      "functions": {
+        "addObjectCreateGroup": {
+          "desc": "Adds a creation group button to the toolbar.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "group name"
+            },
+            "icon": {
+              "type": "any",
+              "desc": "icon (editor.icons.xxx)"
+            },
+            "objectClasses": {
+              "type": "table[]",
+              "desc": "items created with editor.makeCreateObjectItem"
+            }
+          }
+        },
+        "createCustomClassObject": {
+          "desc": "Creates an object of the given class under a scene tree node. Emits the hook onEditorCustomClassBuildFunc(obj) before registration, gives a placeholder shapeName to TSStatics without a shape, registers the object with a numbered name and adds it to the parent.",
+          "params": {
+            "clsName": {
+              "type": "string",
+              "desc": "C++ class name"
+            },
+            "parentNode": {
+              "type": "userdata|nil",
+              "desc": "parent (default: current selection)"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "created object"
+            }
+          ]
+        },
+        "createObjectInstance": {
+          "desc": "Creates an instance via worldEditorCppApi.createObject, names it (<Class>_<n>), runs the item's buildFunc, then registers it (triggers onAdd). Does not add it to a group.",
+          "params": {
+            "classname": {
+              "type": "string",
+              "desc": "C++ class"
+            },
+            "createObjectItem": {
+              "type": "table|nil",
+              "desc": "creation item (default: looked up by classname)"
+            }
+          },
+          "returns": [
+            {
+              "type": "userdata|nil",
+              "desc": "instance"
+            }
+          ]
+        },
+        "getAllObjectCreateGroups": {
+          "desc": "Returns the complete table of creation groups.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "groups {name, icon, objectClasses}"
+            }
+          ]
+        },
+        "getCurrentSelectedParent": {
+          "desc": "Returns the default parent for new objects (focused group, selection's group, or MissionGroup).",
+          "returns": [
+            {
+              "type": "userdata",
+              "desc": "SimSet/SimGroup"
+            }
+          ]
+        },
+        "getObjectCreateGroup": {
+          "desc": "Returns a creation group by its name.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "group name"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "group"
+            }
+          ]
+        },
+        "getObjectCreateItem": {
+          "desc": "Searches all groups for the item whose classname matches (the first found).",
+          "params": {
+            "classname": {
+              "type": "string",
+              "desc": "C++ class"
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "creation item"
+            }
+          ]
+        },
+        "makeCreateObjectItem": {
+          "desc": "Builds a creation item {icon, classname, title, buildFunc, singleInstance}. title defaults to classname.",
+          "params": {
+            "icon": {
+              "type": "any",
+              "desc": "button icon"
+            },
+            "classname": {
+              "type": "string",
+              "desc": "C++ class to instantiate"
+            },
+            "title": {
+              "type": "string|nil",
+              "desc": "displayed name"
+            },
+            "buildFunc": {
+              "type": "function|nil",
+              "desc": "called with the instance just before its registration"
+            },
+            "singleInstance": {
+              "type": "boolean|nil",
+              "desc": "true: a single instance created on button click; otherwise creation by clicks in the 3D view until Esc"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "item"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

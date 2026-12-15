@@ -1,0 +1,29 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imSeparator.lua",
+  "module": "Flowgraph node \"im Separator\" (category repeat_instant, tag imgui): horizontal separator in an imgui window, with adjustable space above and below (data.aboveSpacing and data.belowSpacing, 5 px by default). No pins.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Effectively empty (no outputs).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Spacings at 5.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Draws space, separator, space.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

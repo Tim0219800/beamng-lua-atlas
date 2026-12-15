@@ -1,0 +1,401 @@
+{
+  "path": "lua/ge/extensions/core/hotlapping.lua",
+  "module": "GE extension `core_hotlapping`: freeroam \"timed laps\" mode (Hotlapping app). The player places checkpoints (waypoints with position, direction and radius) to define a circuit, the timer starts when passing through the first one, then laps and sections are timed with gaps relative to the best lap. The circuit can be saved/loaded (gameplay/hotlapping/<level>/*.race.json) and AI vehicles can drive it. The module also serves as a time display for race scenarios (old `onRace*` system) and for the new race system (`newRace*`).",
+  "usage": "extensions.load('core_hotlapping')\ncore_hotlapping.startHotlapping()      -- enters edit mode (creates the 1st checkpoint at the vehicle's position)\n-- drive to the next point then:\ncore_hotlapping.addCheckPoint()\n-- go through the 1st checkpoint again to start the timer\ncore_hotlapping.save()                 -- saves as <date>.race.json",
+  "notes": [
+    "Units: all internal times are in MILLISECONDS (os.clock()*1000, or race.time*1000 for the new system). formatMillis gives 'MM:SS.mmm'. Checkpoint radii are in meters: automatic default (autoRadius) = 5, otherwise max(3, interpolated road radius + 1) if a road is within 30 m; changeRadius clamps to 1..15.",
+    "Structure of getTimeInfoRaw(): times[lap] = {startTime, endTime, duration, diff, skipped, lap, [cp] = {startTime, endTime, duration, diff, cp, current}}; lap and cp are numbered from 1. The gap (diff) of a lap/section is in ms relative to the best lap (bestLapIndex), absent during the 1st lap and for branching circuits.",
+    "getTimeInfo() returns {normal = list per lap, detail = flat list sections then lap} ready for the UI (formatted fields duration, total, diff, diffColor 'red'/'green', durationStyle in inline CSS, best, isSection, isLap).",
+    "UI events: HotlappingTimer (timer state, sent when passing a checkpoint, at the end of a lap or when forceSendToGui is true), HotlappingTimerPause, HotlappingResetApp, HotlappingSuccessfullyLoaded(name), HotlappingSuccessfullySaved(name).",
+    "Pause: when be:getEnabled() is false (simulation paused), the pause duration is accumulated then subtracted from the total time.",
+    "Three feeding paths depending on the race source: the internal freeroam mode (onCheckPointPassed + onUpdate), the old scenario system (onRaceStart, onRaceWaypointReached, onRaceResult, scenario timer in seconds x1000) and the new system (newRaceStart, newRacePathnodeReached, newRaceLapSkipped, newRaceStop).",
+    "Inconsistencies: the comment of refreshTracklist says it sends the list to the app but it only returns it; rename calls renameFile then removeFile of the old path (the second call is useless); onCheckPointPassed is never called in this file; the automatic list cites the same onRace* hooks twice, which are hooks of the old system.",
+    "In freeroam mode, the AI mode (startAi) imposes on non-player, non-traffic/non-parked vehicles ai.driveUsingPath with 1000 laps, aggression 0.9, turnForceCoef 4, awarenessForceCoef 0.15; it marks these vehicles with the dynamic field isHotlapping."
+  ],
+  "functions": {
+    "startHotlapping": {
+      "desc": "Enters circuit edit mode: resets the state, creates a path object (gameplay/race/path) and adds the first checkpoint at the vehicle's position. Disables the mode (warning) if there is no player vehicle.",
+      "params": {},
+      "returns": []
+    },
+    "stopHotlapping": {
+      "desc": "Stops everything: stops the timer, leaves edit mode, destroys the path and removes the isHotlapping marking from the vehicles.",
+      "params": {},
+      "returns": []
+    },
+    "start": {
+      "desc": "Starts the timer (called automatically when the player passes through the first checkpoint). In edit mode, validates the path, creates the race object (1000 laps, hotlapping app, checkpoint audio), the visual markers and plays the UI_Checkpoint sound. Stops immediately if the path is invalid.",
+      "params": {},
+      "returns": []
+    },
+    "stopTimer": {
+      "desc": "Stops the timer, clears the times, stops the race and the markers; goes back to edit mode if a race was running; stops the AI.",
+      "params": {},
+      "returns": []
+    },
+    "skipLap": {
+      "desc": "Skips the current lap (marked 'skipped' in the times) via raceData:skipLap for the player vehicle.",
+      "params": {
+        "keepLapProgress": {
+          "type": "boolean|nil",
+          "desc": "Passed to raceData:skipLap: whether or not to keep the progress within the lap (inferred from code)."
+        }
+      },
+      "returns": []
+    },
+    "startAi": {
+      "desc": "Makes all non-traffic/non-parked AI vehicles drive the circuit in a loop (1000 laps, vehicle avoidance enabled). If no race is started and we are in edit mode, starts the race first.",
+      "params": {},
+      "returns": []
+    },
+    "stopAi": {
+      "desc": "Stops the vehicles marked isHotlapping (ai.setMode('stop')) and, if respawn, puts them back at their saved position (recovery.loadHome).",
+      "params": {
+        "respawn": {
+          "type": "boolean|nil",
+          "desc": "true = put the vehicles back to their 'home'."
+        }
+      },
+      "returns": []
+    },
+    "addCheckPoint": {
+      "desc": "Adds a checkpoint to the circuit (edit mode only) and links it to the previous one with a segment. Without arguments, uses the player vehicle's position placed on the surface (or the camera), its direction if the vehicle is within 5 m, and the current radius (automatic or set by changeRadius).",
+      "params": {
+        "cpPos": {
+          "type": "vec3|nil",
+          "desc": "World position of the center."
+        },
+        "cpDir": {
+          "type": "vec3|nil",
+          "desc": "Direction/normal; nil = no normal (passing in both directions)."
+        },
+        "cpRadius": {
+          "type": "number|nil",
+          "desc": "Radius in meters."
+        }
+      },
+      "returns": []
+    },
+    "clearAllCP": {
+      "desc": "Forgets the counter and the id of the last checkpoint and stops the AI. Does not clear the path itself.",
+      "params": {},
+      "returns": []
+    },
+    "setVisible": {
+      "desc": "Shows or hides the race markers and mutes/unmutes the checkpoint sound.",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "true = visible."
+        }
+      },
+      "returns": []
+    },
+    "changeRadius": {
+      "desc": "Changes the radius of all checkpoints: +1 m if sign > 0, -1 m if sign < 0 (clamped 1..15), back to the automatic radius if sign == 0 (the 1st change starts from 5).",
+      "params": {
+        "sign": {
+          "type": "number",
+          "desc": "+1, -1 or 0."
+        }
+      },
+      "returns": []
+    },
+    "save": {
+      "desc": "Saves the circuit as JSON (gameplay/hotlapping/<level>/<date>.race.json by default), sends HotlappingSuccessfullySaved to the UI. Refuses if the path is invalid.",
+      "params": {
+        "filePath": {
+          "type": "string|nil",
+          "desc": "Output path; default dated in the current level's folder."
+        }
+      },
+      "returns": []
+    },
+    "load": {
+      "desc": "Loads a circuit from gameplay/hotlapping/<level>/<name>.race.json; failing that, looks for the old format in settings/hotlapping (files whose path contains the name). Then stops the timer, clears, restarts hotlapping mode and notifies the UI.",
+      "params": {
+        "originalFilename": {
+          "type": "string",
+          "desc": "Circuit name without extension."
+        }
+      },
+      "returns": []
+    },
+    "rename": {
+      "desc": "Renames a circuit of the current level (<old>.race.json -> <new>.race.json).",
+      "params": {
+        "oldName": {
+          "type": "string",
+          "desc": "Old name without extension."
+        },
+        "newName": {
+          "type": "string",
+          "desc": "New name without extension."
+        }
+      },
+      "returns": []
+    },
+    "refreshTracklist": {
+      "desc": "Lists the available circuits (current level, plus older ones in settings/hotlapping) without extension.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Circuit names (alphanumeric characters, '-' and '_' before the first other character)."
+        }
+      ]
+    },
+    "getTimeInfoRaw": {
+      "desc": "Raw table of times per lap and section (see notes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "times (internal reference)."
+        }
+      ]
+    },
+    "getTimeInfo": {
+      "desc": "Time data formatted for the UI: {normal = summary per lap, detail = sections then lap}. The table is reused on every call.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{normal, detail}."
+        }
+      ]
+    },
+    "setTime": {
+      "desc": "Updates the current times: creates the lap and checkpoint record if needed, closes the previous one, computes durations, gaps relative to the best lap and updates the best lap (comparisons disabled for branching races).",
+      "params": {
+        "ignoreNewLap": {
+          "type": "any",
+          "desc": "Not used in the code."
+        }
+      },
+      "returns": []
+    },
+    "setEndTime": {
+      "desc": "Freezes the section and lap times at totalTime at the end of the race and updates the gap and best lap.",
+      "params": {},
+      "returns": []
+    },
+    "passTimeToGUI": {
+      "desc": "Sends the timer state (getTimeInfo plus stop, justLapped, delta, closed, running, justStarted) to the UI (HotlappingTimer) if a checkpoint was just passed, a lap was completed or a forced send is requested.",
+      "params": {},
+      "returns": []
+    },
+    "formatMillis": {
+      "desc": "Formats milliseconds as 'MM:SS.mmm' (rounded to the integer); with addSign, prefixes '+' or '-'.",
+      "params": {
+        "timeInMillis": {
+          "type": "number|nil",
+          "desc": "Time in ms."
+        },
+        "addSign": {
+          "type": "boolean|nil",
+          "desc": "true = adds the sign (gaps)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Text; nil if timeInMillis is nil."
+        }
+      ]
+    },
+    "getDiffColor": {
+      "desc": "CSS color of a gap: 'red' if > 0 (slower), 'green' if < 0, '' if zero.",
+      "params": {
+        "val": {
+          "type": "number",
+          "desc": "Gap in ms."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "'red', 'green' or ''."
+        }
+      ]
+    },
+    "onCheckPointPassed": {
+      "desc": "Intended for passing a checkpoint (legacy freeroam mode): if index is the next expected one, advances the lap/checkpoint counter. No call in this file.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Index of the passed checkpoint (0 = start line)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Render hook: in edit mode, draws spheres, vertical columns (the first in orange) and direction arrows of the checkpoints; otherwise renders the race markers.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Render time delta in seconds."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Per-frame hook: starts the race when the player enters the first checkpoint, handles pause, updates the race and the total time, then sends the state to the UI.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Real-time delta in seconds."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "Vehicle reset hook: if the player is reset near (less than 80 m) the start during a race, stops the AI and puts it back at its start point.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Level start hook: stops hotlapping mode and resets the app (HotlappingResetApp).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Level end hook: stops hotlapping mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Unload hook: stops hotlapping mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onGameStateUpdate": {
+      "desc": "Game state change hook: forces the next send to the UI.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onMenuToggled": {
+      "desc": "Menu open/close hook: forces the next send to the UI.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScreenFadeState": {
+      "desc": "Screen fade hook: forces the next send to the UI.",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "newRaceStart": {
+      "desc": "New race system hook: starts tracking (closed race, laps from 1, clock = race.time*1000) and detects branching circuits (comparisons disabled).",
+      "params": {
+        "race": {
+          "type": "table",
+          "desc": "Race object (time, path.pathnodes, path.config.branching)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "newRacePathnodeReached": {
+      "desc": "New system hook: player passes a pathnode. Ends the race if state.complete, otherwise advances lap/checkpoint (ignores recoveries) and updates the times.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Vehicle state in the race (complete, events)."
+        },
+        "info": {
+          "type": "table",
+          "desc": "Passing info (lapped)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "newRaceLapSkipped": {
+      "desc": "New system hook: the current lap was skipped; marks it 'skipped' and resets the checkpoint to 1 if state.skippedLap.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Vehicle state."
+        },
+        "info": {
+          "type": "table",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "newRaceStop": {
+      "desc": "New system hook: race stop (started = false).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onRaceStart": {
+      "desc": "Old race scenario system hook: starts tracking with the scenario timer (scenario.timer in seconds), closed race, laps from 1; branching circuits if lapConfigBranches is defined.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onRaceWaypointReached": {
+      "desc": "Old system hook: the player reached a waypoint. Handles race end, lap change (lapDiff == 1) or checkpoint change and updates the times. Ignores the other vehicles.",
+      "params": {
+        "wpInfo": {
+          "type": "table",
+          "desc": "{vehicleId, next, lapDiff, …}."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceResult": {
+      "desc": "Old system hook: race end; stops the timer and stores the detailed times in scenario.detailedTimes.",
+      "params": {
+        "final": {
+          "type": "any",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

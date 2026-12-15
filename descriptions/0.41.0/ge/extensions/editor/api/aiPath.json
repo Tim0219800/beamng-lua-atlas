@@ -1,0 +1,16 @@
+{
+  "path": "lua/ge/extensions/editor/api/aiPath.lua",
+  "module": "Editor API module \"aiPath\": empty shell. It only stores the editor instance received at initialization and defines no other function in this version.",
+  "functions": {
+    "initialize": {
+      "desc": "Called by the editor when loading the API modules: stores the editor instance (local variable); does nothing else.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "Editor instance."
+        }
+      },
+      "internal": true
+    }
+  }
+}

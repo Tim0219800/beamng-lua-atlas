@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/startTrigger.lua",
+  "module": "\"StartTrigger\" panel of the mission editor. It edits mission.startTrigger: type \"coordinates\" (level + position, rotation and radius editable with a gizmo, drawn with debugDrawer), \"league\" (startable from the career progress screen in a given level) or \"none\". Changing the type remembers the previous values of each type. The module returns a constructor: require(...)(missionEditor).",
+  "notes": [
+    "Default values of a new trigger: coordinates = {level = 'gridmap', pos = {0,0,0}, radius = 3, rot = {0,0,0,1}}; league = {level = 'gridmap'}.",
+    "The gizmo and the drawing (red sphere, prisms) are only active if getCurrentLevelIdentifier() equals startTrigger.level.",
+    "The transform helper's scale is used as the radius; pos and rot are stored as tables.",
+    "The types \"automatic\", \"world\" and \"level\" exist in newStartTrigger but not in startTriggerTypes (not offered in the combo)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the panel. Fields: missionEditor, name = 'StartTrigger', mission, fields, sortedLevels (sorted levels).",
+      "functions": {
+        "init": {
+          "desc": "Constructor: lists and sorts the levels (getAllLevelIdentifiers).",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Sets the mission, resets the fields, stops the gizmo and repositions it if the trigger is of type coordinates.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Current mission."
+            }
+          },
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the trigger type combo then the editor of the chosen type (level, position, radius).",
+          "internal": true
+        },
+        "getStartTriggerTransform": {
+          "desc": "Returns the transform helper if the current level is the trigger's level.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "transformUtil helper (pos, rot, scl), or nil in another level."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

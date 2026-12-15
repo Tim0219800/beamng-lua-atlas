@@ -1,0 +1,178 @@
+{
+  "path": "lua/ge/extensions/mcp/tools/fs.lua",
+  "module": "MCP file system tools: read/write text files, list, search, delete, copy, rename, create folders. Read/write go through io.open (relative to the game's current folder: loose files on disk only); listing and search go through BeamNG's VFS (also see the contents of zips).",
+  "notes": [
+    "Security warning: these tools allow reading, writing and deleting files with no path restriction on the Lua side (the only limit is io.open's sandbox; delete/copy/rename/make_dir go through FS:).",
+    "read_file/write_file strip leading '/' from the path (VFS path -> relative disk path); read_file truncates at maxBytes (default 100000).",
+    "find_files returns at most 1000 entries (count gives the total); depth -1 = fully recursive.",
+    "delete_file, copy_file, rename_file, make_dir treat return code 0 as success and return \"failed\" in the text without setting isError to true."
+  ],
+  "fields": {
+    "schemas": {
+      "type": "table<string, table>",
+      "desc": "Schemas of the file tools."
+    }
+  },
+  "functions": {
+    "read_file": {
+      "desc": "Reads a text file (jbeam, json, lua…) and returns it, truncated at maxBytes.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string, maxBytes?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Content or error message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "write_file": {
+      "desc": "Writes (overwrites) a text file, creating the parent folders (FS:directoryCreate).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string, content: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"wrote N bytes to …\" or error."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "list_dir": {
+      "desc": "Lists a folder (VFS) as JSON via FS:directoryList.",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{path?: string (default '/'), files?: boolean, dirs?: boolean}; if neither files nor dirs, both are included."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "always false."
+        }
+      ],
+      "internal": false
+    },
+    "find_files": {
+      "desc": "Searches for files by glob pattern (FS:findFiles).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{path?: string (default '/'), pattern?: string (default '*'), depth?: integer (default 1, -1 = all)}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON {count, files}."
+        },
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": false
+    },
+    "delete_file": {
+      "desc": "Deletes a file (FS:removeFile).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"deleted …\" or \"delete failed: …\"."
+        },
+        {
+          "type": "boolean",
+          "desc": "true only if path is missing."
+        }
+      ],
+      "internal": false
+    },
+    "copy_file": {
+      "desc": "Copies a file (FS:copyFile).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{from: string, to: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Result."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if from/to are missing."
+        }
+      ],
+      "internal": false
+    },
+    "rename_file": {
+      "desc": "Renames or moves a file (FS:renameFile).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{from: string, to: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Result."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if from/to are missing."
+        }
+      ],
+      "internal": false
+    },
+    "make_dir": {
+      "desc": "Creates a folder recursively (FS:directoryCreate).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Result."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if path is missing."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

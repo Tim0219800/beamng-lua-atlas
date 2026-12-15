@@ -1,0 +1,35 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/simplex3.lua",
+  "module": "3D simplex noise (Ken Perlin's simplicial grid, after Stefan Gustavson's reference). Deterministic, continuous with continuous first derivative. The gradient indices (perm % 12 + 1) are precomputed to speed up massive calls.",
+  "usage": "local simplex3 = extensions.editor_toolUtilities_simplex3\nlocal n = simplex3.noise(x * 0.05, y * 0.05, z * 0.05)",
+  "notes": [
+    "Value roughly in [-1, 1] (scale factor 32).",
+    "The auto page flags an assigned global \"i\": these are initialization loop variables, not a real global."
+  ],
+  "functions": {
+    "noise": {
+      "desc": "3D simplex noise at point (xin, yin, zin).",
+      "params": {
+        "xin": {
+          "type": "number",
+          "desc": "x coordinate."
+        },
+        "yin": {
+          "type": "number",
+          "desc": "y coordinate."
+        },
+        "zin": {
+          "type": "number",
+          "desc": "z coordinate."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Noise value, roughly [-1, 1]."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

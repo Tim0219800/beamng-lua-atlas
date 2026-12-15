@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/playerAttribute.lua",
+  "module": "Flowgraph node \"Add Or Remove Player Attribute\" (category once_instant, career color/icon). Adds or removes an amount of a player attribute (default \"money\") in the current career save slot, via career_modules_playerAttributes.addAttributes. Inputs: add (bool, true = add, default true), amount (number, default 0), playerAttribute (string, default 'money'), reason (string, log text; otherwise key \"ui.career.attributeLog.unknownFlowgraphReason\"). Acts only in career and only once until reset.",
+  "notes": [
+    "The internal flag prevents a second application until the node is reset (reset pin or onNodeReset).",
+    "The pin descriptions talk about money (\"money\") even though the attribute is configurable."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "onNodeReset": {
+          "desc": "Sets the applied flag back to false.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Calls onNodeReset when the graph starts.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If career is active and not yet applied, adds amount (signed according to add) to the attribute and marks it applied; resets if the reset pin is active."
+        }
+      }
+    }
+  }
+}

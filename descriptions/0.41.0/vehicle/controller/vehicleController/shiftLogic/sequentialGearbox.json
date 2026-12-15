@@ -1,0 +1,244 @@
+{
+  "path": "lua/vehicle/controller/vehicleController/shiftLogic/sequentialGearbox.lua",
+  "module": "Sequential gearbox logic (one step at a time with up/down, no H-shifter) with ignition cut on upshift and optional automatic clutch. Loaded by vehicleController when the \"gearbox\" device is of type sequentialGearbox. In arcade the gearbox chooses the gear by itself according to shift points; in realistic the driver shifts gears and the change is almost instantaneous (ignition cut then setGearIndex).",
+  "notes": [
+    "jbeam keys read in init: ignitionCutTime (0.15 s), clutchLaunchTargetRPM (3000), clutchLaunchStartRPM (2000).",
+    "Local constants: neutralRejectTime 0.75 s (refuses a shift to neutral right after a neutral request via H-shifter, useful for H-shifter -> sequential).",
+    "gearboxSafety: a gear that would exceed engine.maxAV is refused.",
+    "By default shiftToGearIndex limits the jump to +/-1 gear unless ignoreSequentialBounds is true (used by setState). Index 0 is ignored if the current gear has an absolute value > 1.",
+    "In arcade, shiftUp/Down display a warning (warnCannotShiftSequential); shiftToGearIndex switches to realistic.",
+    "Ignition cut (engine:cutIgnition) on an upshift with throttle > 0 on a forward gear.",
+    "updateExposedData sets shiftingAggression to 1 permanently.",
+    "Inconsistency: updateInGear reads engine.idleAVStartOffset without a nil check (unlike manualGearbox), error if the engine does not have this field. M.running is written without being declared; M.isShifting is declared afterwards (initial value in the file). init sets M.minGearIndex = abs(...) then updateExposedData rewrites it signed.",
+    "Common shiftLogic contract: gearboxHandling, timer, timerConstants, inputValues, shiftPreventionData, shiftBehavior, smoothedValues injected by vehicleController."
+  ],
+  "fields": {
+    "throttle": {
+      "type": "number",
+      "desc": "Decided throttle (0..1)."
+    },
+    "brake": {
+      "type": "number",
+      "desc": "Decided brake (0..1)."
+    },
+    "clutchRatio": {
+      "type": "number",
+      "desc": "Clutch ratio (1 = engaged)."
+    },
+    "currentGearIndex": {
+      "type": "integer",
+      "desc": "Current gear."
+    },
+    "minGearIndex": {
+      "type": "integer",
+      "desc": "Smallest index (reverse)."
+    },
+    "maxGearIndex": {
+      "type": "integer",
+      "desc": "Highest forward gear."
+    },
+    "shiftingAggression": {
+      "type": "number",
+      "desc": "Always 1."
+    },
+    "isArcadeSwitched": {
+      "type": "boolean",
+      "desc": "Throttle/brake swapped (arcade, reverse)."
+    },
+    "isSportModeActive": {
+      "type": "boolean",
+      "desc": "Always false."
+    },
+    "smoothedAvgAVInput": {
+      "type": "number",
+      "desc": "Gearbox output angular velocity (rad/s)."
+    },
+    "rpm": {
+      "type": "number",
+      "desc": "Engine speed (RPM)."
+    },
+    "idleRPM": {
+      "type": "number",
+      "desc": "Idle."
+    },
+    "maxRPM": {
+      "type": "number",
+      "desc": "Max RPM."
+    },
+    "engineThrottle": {
+      "type": "number",
+      "desc": "Throttle applied to the engine."
+    },
+    "engineLoad": {
+      "type": "number",
+      "desc": "Engine load."
+    },
+    "engineTorque": {
+      "type": "number",
+      "desc": "Combustion torque."
+    },
+    "flywheelTorque": {
+      "type": "number",
+      "desc": "Engine torque."
+    },
+    "gearboxTorque": {
+      "type": "number",
+      "desc": "Gearbox output torque."
+    },
+    "ignition": {
+      "type": "boolean",
+      "desc": "ignitionLevel > 1."
+    },
+    "isEngineRunning": {
+      "type": "number",
+      "desc": "1 if the engine is running."
+    },
+    "oilTemp": {
+      "type": "number",
+      "desc": "Oil temperature."
+    },
+    "waterTemp": {
+      "type": "number",
+      "desc": "Coolant temperature."
+    },
+    "checkEngine": {
+      "type": "boolean",
+      "desc": "Engine disabled."
+    },
+    "energyStorages": {
+      "type": "table<integer, string>",
+      "desc": "Engine tanks."
+    },
+    "gearboxHandling": {
+      "type": "table|nil",
+      "desc": "Injected by vehicleController."
+    },
+    "timer": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "timerConstants": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "inputValues": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "shiftPreventionData": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "shiftBehavior": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "smoothedValues": {
+      "type": "table|nil",
+      "desc": "Injected."
+    },
+    "updateGearboxGFX": {
+      "type": "function",
+      "desc": "nop then inGear/whileShifting of the active mode."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Gets mainEngine and gearbox, builds the arcade/realistic logics, reads ignitionCutTime and the clutch launch parameters. Called by vehicleController (init and reset).",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        },
+        "sharedFunctionTable": {
+          "type": "table",
+          "desc": "sharedFunctions."
+        }
+      },
+      "internal": true
+    },
+    "gearboxBehaviorChanged": {
+      "desc": "Chooses the mode logic; switching to realistic without autoClutch with gear 1/-1 puts the gearbox back in neutral.",
+      "params": {
+        "behavior": {
+          "type": "string",
+          "desc": "\"arcade\" or \"realistic\"."
+        }
+      },
+      "internal": true
+    },
+    "areShiftLEDsInUse": {
+      "desc": "True outside arcade.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "LEDs used?"
+        }
+      ],
+      "internal": true
+    },
+    "getGearName": {
+      "desc": "Numeric gear index of the gearbox.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "gearbox.gearIndex"
+        }
+      ]
+    },
+    "getGearPosition": {
+      "desc": "Always 0, 0 (unused).",
+      "returns": [
+        {
+          "type": "number",
+          "desc": "0"
+        },
+        {
+          "type": "number",
+          "desc": "0"
+        }
+      ]
+    },
+    "shiftUp": {
+      "desc": "Next gear (bounded, over-rev safety); will be executed in whileShifting."
+    },
+    "shiftDown": {
+      "desc": "Previous gear (bounded, over-rev safety)."
+    },
+    "shiftToGearIndex": {
+      "desc": "Requests a gear (by default limited to +/-1 from the current one).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Wanted gear."
+        },
+        "ignoreSequentialBounds": {
+          "type": "boolean|nil",
+          "desc": "If true, allows a jump of several gears."
+        }
+      }
+    },
+    "sendTorqueData": {
+      "desc": "Asks the engine to send its torque curves to the UI.",
+      "internal": true
+    },
+    "getState": {
+      "desc": "Saveable state {grb_idx = current gear}.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "State."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the gear (free jump).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table produced by getState."
+        }
+      }
+    }
+  }
+}

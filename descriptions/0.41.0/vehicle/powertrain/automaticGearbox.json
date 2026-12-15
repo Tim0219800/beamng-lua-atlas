@@ -1,0 +1,224 @@
+{
+  "path": "lua/vehicle/powertrain/automaticGearbox.lua",
+  "module": "Powertrain device type `automaticGearbox`: simplified planetary/hydraulic automatic gearbox. It has indexed gears (gearIndex), drive / neutral / park modes, a progressive interpolation of the ratio during shifts (simulates the opening/closing of internal clutches), friction, a loss on upshifts, a parking lock, an anti-rollback viscous damper and gear whine sounds. The parent must be a viscous coupling device (category viscouscoupling, in practice a torque converter). Gear selection is driven by a controller (gearbox controller), not by this module.",
+  "usage": "local gb = powertrain.getDevice('transmission')\ngb:setGearIndex(2, 0.3)   -- 2nd gear, shift lasting at least 0.3 s\npowertrain.setDeviceMode('transmission', 'neutral')",
+  "notes": [
+    "JBEAM KEYS: gearRatios (list; values >= 0 become the forward ratios of index 0, 1, 2… in order, negative ones the reverse gears), gearRatio (initial, default 1), friction (0), dynamicFriction (0), torqueLossCoef (0..1), shiftEfficiency (0.5: fraction of the torque transmitted during a shift), gearChangeTime (0.5 s, minimum interpolation duration), parkLockTorque (1000 N·m), parkLockSpring, parkLockDampRatio (0.4), oneWayViscousCoef (5), oneWayViscousTorque (coef x 25), oneWayViscousSmoothing (50), gearboxNode_nodes (gearbox node for the sounds), breakTriggerBeam, gearWhineCoefs / gearWhineCoefsInput / gearWhineCoefsOutput, gearWhineFixedCoefInput (0.4) / Output (0.7), gearWhineInputEvent / gearWhineOutputEvent, forward/reverse Input/OutputPitchCoef (1 / 0.7), gearWhine*Smoothing.",
+    "INDEXING: gearIndex 0 = neutral (ratio 0 or first element), 1..N forward, -1..-M reverse, bounded by minGearIndex / maxGearIndex. Careful: for the reverse gears the loop in new() maps gearRatios[-k] in a particular order (with 2 reverse gears, [-2] receives the 1st negative value of the jbeam list and [-1] the 2nd), to be checked before relying on it.",
+    "FIELDS: gearRatio (current interpolated ratio), desiredGearRatio, gearIndex, mode, isShifting / isShiftingUp / isShiftingDown, inputAV, outputAV1 (rad/s), outputTorque1 (N·m), virtualMassAV (speed of the virtual mass in neutral/park), lockCoef (1 normal, 0 locked by setLock), shiftLossCoef, parkClutchAngle / parkEngaged, wear/damage coefs, cumulativeInertia, cumulativeGearRatio, maxCumulativeGearRatio, transmissionNodeID.",
+    "Physics: in drive, inputAV = outputAV1 x gearRatio x lockCoef and outputTorque = ((input torque x shiftLossCoef - friction) x gearRatio - anti-rollback torque) x lockCoef. In neutral/park, a virtual mass takes its place (the gearbox disconnects from the output) and park locks the output with a spring when the vehicle is almost stopped (|outputAV1| < 100 rad/s).",
+    "Inconsistencies spotted: the device has no onBreak method; powertrain.breakDevice (breakTriggerBeam beam broken) and setPartCondition with isBroken call device:onBreak(), which would crash. Moreover, powertrain.setDeviceMode / toggleDeviceMode use device.availableModes (not defined here): mode changes go through setMode called by the gearbox controller.",
+    "Device category: gearbox (the engine does not accept it as a direct child: a viscous coupling or a clutch is needed between the two)."
+  ],
+  "fields": {
+    "outputPorts": {
+      "type": "table<integer, boolean>",
+      "desc": "{[1] = true}."
+    },
+    "deviceCategories": {
+      "type": "table<string, boolean>",
+      "desc": "{gearbox = true}."
+    },
+    "requiredExternalInertiaOutputs": {
+      "type": "integer[]",
+      "desc": "{1}: powertrain adds a dummy shaft on this port if nothing is connected to it."
+    }
+  },
+  "functions": {
+    "new": {
+      "desc": "Device factory called by powertrain.init for the type 'automaticGearbox'. Builds the ratio, sound, parking lock and anti-rollback tables, then selects gear 0.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "jbeam data; gearRatios is mandatory."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The automaticGearbox device."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "device": {
+      "desc": "Object returned by new(jbeamData).",
+      "functions": {
+        "setGearIndex": {
+          "desc": "Selects a gear by its index (bounded to [minGearIndex, maxGearIndex]). The real ratio is then interpolated in updateGFX; during the shift the torque is reduced by shiftEfficiency.",
+          "params": {
+            "index": {
+              "type": "integer",
+              "desc": "Gear index (0 neutral, positive forward, negative reverse)."
+            },
+            "gearChangeTime": {
+              "type": "number|nil",
+              "desc": "Desired shift duration in s (at least minimumGearChangeTime = jbeam gearChangeTime)."
+            }
+          },
+          "returns": []
+        },
+        "setMode": {
+          "desc": "Changes the mode ('drive', 'neutral' or 'park') and selects the corresponding update functions.",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'drive', 'neutral' or 'park'."
+            }
+          },
+          "returns": []
+        },
+        "setLock": {
+          "desc": "Enables (true) or disables the lock: lockCoef = 0 disconnects the input and leaves only the parking lock, 1 normal operation; resets parkClutchAngle to 0.",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "true to disconnect/lock."
+            }
+          },
+          "returns": []
+        },
+        "updateGFX": {
+          "desc": "Once per frame: advances gearRatio toward desiredGearRatio at the speed gearRatioChangeRate (influenced by wear/damage), recomputes the inertia when the ratio is reached, updates isShifting*, and engages park if mode is 'park' and speed is low.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "velocityUpdate": {
+          "desc": "Physics step (velocities). Function selected according to the mode: updateVelocity (drive), neutralUpdateVelocity or parkUpdateVelocity (virtual mass). Writes the input speed into the parent.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Physics step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "torqueUpdate": {
+          "desc": "Physics step (torques). Computes outputTorque1 according to the mode, the friction, the parking lock and the anti-rollback, and feeds the gear noise smoothers.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Physics step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "updateSounds": {
+          "desc": "Called by powertrain.updateGFX: updates volume and pitch of the input and output gear whine loops.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "initSounds": {
+          "desc": "Creates the whine sound loops (input/output) and their smoothers from the gearWhine* jbeam keys.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "Jbeam data."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "resetSounds": {
+          "desc": "Resets the gear noise smoothers and values.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "applyDeformGroupDamage": {
+          "desc": "Applies deformation damage: increases friction, reduces the shift speed (floor 0.2).",
+          "params": {
+            "damageAmount": {
+              "type": "number",
+              "desc": "Damage added."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setPartCondition": {
+          "desc": "Applies wear and integrity (number or table): friction and shift speed coefficients; calls onBreak if isBroken (nonexistent method, see notes).",
+          "params": {
+            "subSystem": {
+              "type": "string|nil",
+              "desc": "Not used."
+            },
+            "odometer": {
+              "type": "number",
+              "desc": "Cumulative wear."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Integrity 0..1 or state table."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "getPartCondition": {
+          "desc": "Returns the integrity 0..1 (0 if broken) and the state table {damageFrictionCoef, damageGearRatioChangeRateCoef, isBroken}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Integrity 0..1."
+            },
+            {
+              "type": "table",
+              "desc": "Detailed state."
+            }
+          ],
+          "internal": true
+        },
+        "validate": {
+          "desc": "Checks that the parent is a viscous coupling (viscouscoupling); computes the expected torques/speeds (from the grandparent engine if present, otherwise 100 N·m and 6000 RPM) to normalize the sounds.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "false if the parent is not a viscous coupling."
+            }
+          ],
+          "internal": true
+        },
+        "calculateInertia": {
+          "desc": "Computes the cumulative inertia referred to the input (child inertia / ratio²), the parking lock parameters and the cumulative ratios.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets everything to the initial state (speeds, 'drive' mode, wear, damage, parking) and selects gear 0.",
+          "params": {
+            "jbeamData": {
+              "type": "table",
+              "desc": "jbeam data (gearRatio, friction)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

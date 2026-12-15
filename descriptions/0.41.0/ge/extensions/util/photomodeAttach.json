@@ -1,0 +1,73 @@
+{
+  "path": "lua/ge/extensions/util/photomodeAttach.lua",
+  "module": "Attaches the free camera to the player's vehicle during photo mode: the camera keeps its offset relative to the vehicle and follows it every frame (onPreRender). Optionally, it also follows the vehicle's rotation, in yaw only, without pitch or roll. Only works if the active camera is the \"free\" free camera.",
+  "usage": "extensions.util_photomodeAttach.enable(true, {followRotation = true})",
+  "fields": {
+    "enabled": {
+      "type": "boolean",
+      "desc": "true while the attachment is active"
+    },
+    "followRotation": {
+      "type": "boolean",
+      "desc": "true if the camera also follows the vehicle's yaw"
+    },
+    "offsetWorld": {
+      "type": "vec3|nil",
+      "desc": "Camera-to-vehicle offset in world frame (no-rotation mode)"
+    },
+    "offsetLocal": {
+      "type": "vec3|nil",
+      "desc": "Offset in the vehicle frame, yaw only (rotation mode)"
+    },
+    "rotOffset": {
+      "type": "quat|nil",
+      "desc": "Camera rotation relative to the vehicle's yaw"
+    }
+  },
+  "notes": [
+    "enable silently disables the attachment (M.enabled = false) if the active camera is not \"free\", if there is no player vehicle or if its position/rotation cannot be found.",
+    "The vehicle position is that of the reference node (getRefNodeAbsPositionXYZ) when it exists."
+  ],
+  "functions": {
+    "enable": {
+      "desc": "Enables or disables the attachment. On activation, stores the free camera's current offset relative to the player vehicle (and its relative orientation if followRotation).",
+      "params": {
+        "en": {
+          "type": "boolean",
+          "desc": "true to enable, any other value disables"
+        },
+        "opts": {
+          "type": "table|nil",
+          "desc": "Options: followRotation (boolean) to follow the vehicle's yaw"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "syncCameraToVehicle": {
+      "desc": "Immediately applies the stored transform to the camera (same processing as done every frame). No effect if the attachment is inactive.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onPreRender": {
+      "desc": "Hook called every frame before rendering: repositions the camera relative to the vehicle.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real-time delta in seconds (unused)"
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (unused)"
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (unused)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

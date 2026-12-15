@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/trafficSpawnGroup.lua",
+  "module": "Flowgraph node \"Spawn Vehicle Group\" (default category). Spawns a group of vehicles with core_multiSpawn.spawnGroup. Pins: group (without a group: default traffic group), quantity (-1 or nil: trafficAmount value from the game settings), shuffle, spawnMode (roadAhead, roadBehind, traffic, lineAhead, lineBehind, lineLeft, lineRight, lineAbove, raceGrid, raceGridAlt; default road), spawnGap (15), startPos, startRot, randomColors, dontDelete; reset deletes the created vehicles. Outputs: flow, loaded pulse, vehicleIds. The vehicles are added to the flowgraph vehicle module.",
+  "notes": [
+    "The default of spawnMode ('road') is not in the list of offered modes (inferred from code).",
+    "State machine self.state: 0 waiting, 1 spawning in progress, 2 loaded, 3 finished."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls resetState().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls resetState().",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Deletes the vehicles created by this node (scene and editor) then resets the state.",
+          "internal": true
+        },
+        "onVehicleGroupSpawned": {
+          "desc": "Hook called when a group has been created; if groupId matches, registers the vehicles, publishes vehicleIds and goes to state 2.",
+          "internal": false,
+          "params": {
+            "vehIds": {
+              "type": "any",
+              "desc": "table of created vehicle ids"
+            },
+            "groupId": {
+              "type": "any",
+              "desc": "identifier of the group created by core_multiSpawn"
+            }
+          }
+        },
+        "postInit": {
+          "desc": "Defines the preset values of the spawnMode pin.",
+          "internal": true
+        },
+        "resetState": {
+          "desc": "Resets state, groupId, id list and flow output.",
+          "internal": false
+        },
+        "work": {
+          "desc": "On the first flow, launches spawnGroup (or finishes directly if the quantity is 0), then emits loaded and lets the flow through once loaded.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/handheld.lua",
+  "module": "\"Shoulder-mounted\" camera filter: the aiming direction follows the target through a damped spring and the horizon tilts slightly according to the force (hand-held camera effect). Hidden module (isFilter, hidden). Returns a constructor.",
+  "notes": [
+    "The extracted page says init(damping, rotspring) but the code defines init(spring, damping, rotspring).",
+    "Default values: k = 20, damping = 5, rotk = 3. With an OpenXR session, the up axis stays (0,0,1)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Spring filter on the aiming direction.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the spring parameters and forces a direction reset on the next update.",
+          "params": {
+            "spring": {
+              "type": "number|nil",
+              "desc": "stiffness (20 by default)"
+            },
+            "damping": {
+              "type": "number|nil",
+              "desc": "damping (5 by default)"
+            },
+            "rotspring": {
+              "type": "number|nil",
+              "desc": "horizon tilt stiffness (3 by default)"
+            }
+          }
+        },
+        "update": {
+          "desc": "Computes data.res.rot from the smoothed direction from data.res.pos to data.res.targetPos.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "camData"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "always true"
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

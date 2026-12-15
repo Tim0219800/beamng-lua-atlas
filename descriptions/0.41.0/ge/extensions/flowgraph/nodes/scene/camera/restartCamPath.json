@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/camera/restartCamPath.lua",
+  "module": "Flowgraph node 'Restart Cam Path' (once_instant category, behaviour once). Restarts the active camera path (or the one with id 'id', hidden pin) via camera:restartActivePath.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "workOnce": {
+          "desc": "Calls self.mgr.modules.camera:restartActivePath(id).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the middle of the node (empty).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

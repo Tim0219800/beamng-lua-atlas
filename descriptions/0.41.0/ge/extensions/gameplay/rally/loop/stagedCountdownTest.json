@@ -1,0 +1,67 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/loop/stagedCountdownTest.lua",
+  "module": "Test simulation for the stage start countdown (staged countdown). Reproduces a wall clock from the environment's time of day and schedules the start event at the next full minute (or the following one if less than 15 s remain). Used in test mode by the countdown node; the epoch is advanced by the caller.",
+  "notes": [
+    "The module returns a constructor: require('gameplay_rally_loop_stagedCountdownTest')().",
+    "The start time in seconds = ((tod.time * 24 + 12) % 24) * 3600 (tod.time = 0 corresponds to noon); if core_environment is absent, midnight (0).",
+    "In calculateScheduledEventTime the variable minutesToAdd is computed but never used (the 60 s offset is applied separately)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Test instance. Fields: epoch (seconds elapsed since the start), environmentStartTimeSecs (starting wall-clock time in seconds), scheduledEventTime (epoch of the scheduled event).",
+      "functions": {
+        "init": {
+          "desc": "Reads the environment time, initializes epoch = 0 and schedules the event.",
+          "internal": true
+        },
+        "calculateScheduledEventTime": {
+          "desc": "Schedules scheduledEventTime at the next full minute of the wall clock; if less than 15 s remain before it, uses the following minute. The result is expressed as an epoch (relative to the start)."
+        },
+        "reschedule": {
+          "desc": "Reschedules the event: full minute following the old time plus slotSizeMinutes minutes. Marks as already triggered the warnings whose remaining delay has already passed.",
+          "params": {
+            "slotSizeMinutes": {
+              "type": "number",
+              "desc": "Size of the added slot, in minutes."
+            },
+            "rescheduleCount": {
+              "type": "integer",
+              "desc": "Number of reschedulings already done (only used for the log)."
+            },
+            "maxReschedules": {
+              "type": "integer",
+              "desc": "Maximum number of reschedulings (log)."
+            },
+            "defaultWarningTimes": {
+              "type": "number[]",
+              "desc": "Warning delays in seconds before the event."
+            },
+            "warningsTriggered": {
+              "type": "table<number, boolean>",
+              "desc": "Table modified in place: warningsTriggered[delay] = true if the delay has passed."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Always true."
+            },
+            {
+              "type": "number",
+              "desc": "New epoch of the scheduled event."
+            }
+          ]
+        },
+        "getWallClockTime": {
+          "desc": "Simulated wall-clock time = (environmentStartTimeSecs + epoch) modulo 86400.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Seconds since midnight."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/terrainPolyPaint.lua",
+  "module": "Terrain material painting on a polygonal ring (scanline fill) or on a list of cells, with an undo record. A record is { xs, ys, prev, cnt }: world coordinates of each painted cell and its ORIGINAL material index, to restore the previous state exactly. Each record is a live overlay until revert or release; records stack in paint order, and liftAll/layAll remove and put them all back (terrain save, repainting the network underneath). A single grid update is done on the touched area.",
+  "notes": [
+    "Terrain holes (index 255) are never repainted or restored over.",
+    "liftAll/layAll nest by counter: only the outermost call does the work. Always call them as a pair in the same frame.",
+    "liftAll forgets the records painted on a terrain block that no longer exists.",
+    "All functions use extensions.editor_terrainEditor; without a terrain block or without the terrain editor, paintRing and paintCells return nil."
+  ],
+  "functions": {
+    "paintRing": {
+      "desc": "Paints the terrain cells inside `ring` (scanline fill), then refreshes the grid over the touched box. Returns the undo record, nil if nothing was painted.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "Ring of points in world XY (at least 3)."
+        },
+        "mat": {
+          "type": "integer|function",
+          "desc": "Layer index for the whole ring, or a function mat(gx, gy, wx, wy) queried per cell that returns an index, or nil to leave the cell."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Record { xs, ys, prev, cnt, ... }."
+        }
+      ]
+    },
+    "paintCells": {
+      "desc": "Paints an explicit list of cells (world xs/ys) all with `matIdx`.",
+      "params": {
+        "xs": {
+          "type": "number[]",
+          "desc": "World X of the cells."
+        },
+        "ys": {
+          "type": "number[]",
+          "desc": "World Y of the cells."
+        },
+        "matIdx": {
+          "type": "integer",
+          "desc": "Material index."
+        },
+        "prev": {
+          "type": "integer[]|nil",
+          "desc": "Original materials already known; if absent or empty, they are read from the terrain."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Undo record, nil if the list is empty or there is no terrain."
+        }
+      ]
+    },
+    "revert": {
+      "desc": "Puts the cells of a record back to their original materials then does a single grid update. Records painted over it since are removed first then put back, so each cell gets back what was really underneath.",
+      "params": {
+        "rec": {
+          "type": "table|nil",
+          "desc": "Record returned by paintRing or paintCells."
+        }
+      },
+      "returns": []
+    },
+    "release": {
+      "desc": "Hands the paint of a record over to the terrain (engraving, baking): it stays painted and is no longer removed with the rest.",
+      "params": {
+        "rec": {
+          "type": "table|nil",
+          "desc": "Record."
+        }
+      },
+      "returns": []
+    },
+    "liftAll": {
+      "desc": "Removes the paint of all live records, from newest to oldest. Nests: only the outermost call acts. No grid refresh, layAll always follows in the same frame.",
+      "params": {},
+      "returns": []
+    },
+    "layAll": {
+      "desc": "Puts the paint back, from oldest to newest, over what is now underneath, then refreshes the grid over the touched area.",
+      "params": {},
+      "returns": []
+    }
+  }
+}

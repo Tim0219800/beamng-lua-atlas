@@ -29,7 +29,7 @@ TOK_RE = re.compile(r"""
  |(?P<com>--[^\n]*)
  |(?P<lstr>\[(?P<seq>=*)\[)
  |(?P<str>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')
- |(?P<num>0[xX][0-9a-fA-F.]+(?:[pP][+-]?\d+)?(?:ULL|LL|ull|ll|i)?|\d+\.?\d*(?:[eE][+-]?\d+)?(?:ULL|LL|ull|ll|i)?|\.\d+(?:[eE][+-]?\d+)?)
+ |(?P<num>0[xX][0-9a-fA-F.]+(?:[pP][+-]?\d+)?(?:ULL|LL|ull|ll|i)?|\d[\d_]*\.?\d*(?:[eE][+-]?\d+)?(?:ULL|LL|ull|ll|i)?|\.\d+(?:[eE][+-]?\d+)?)
  |(?P<name>[A-Za-z_][A-Za-z0-9_]*)
  |(?P<op>\.\.\.|\.\.|==|~=|<=|>=|::|[-+*/%^\#<>=(){}\[\];:,.])
  |(?P<other>.)
@@ -70,6 +70,10 @@ def tokenize(src):
             val = val[1:-1]
         toks.append((kind, val, line))
         i = m.end()
+    # LuaJIT modifié par BeamNG : « const NOM = ... » (vu pour la première fois en 0.41) est une déclaration locale
+    for k in range(len(toks) - 2):
+        if toks[k][:2] == ("name", "const") and toks[k + 1][0] == "name" and toks[k + 2][1] in ("=", ","):
+            toks[k] = ("name", "local", toks[k][2])
     return toks
 
 

@@ -1,0 +1,39 @@
+{
+  "path": "lua/vehicle/extensions/mqttGrafanaDemo.lua",
+  "module": "Demo: publishes the vehicle telemetry to an MQTT broker (127.0.0.1) on the topic 'car_data', as JSON, every frame, to display it for example in Grafana. Data: geometry and state of each wheel, dashboard electrics values, acceleration and steering wheel force sensors, position and attitude.",
+  "usage": "extensions.load('mqttGrafanaDemo')   -- (file comment)",
+  "notes": [
+    "The broker is hard-coded (mqttBrokerURI = '127.0.0.1'). The connection is started by client:start_connecting(); on failure the client is set to nil and nothing is published.",
+    "Published keys: wheel_<name> {caster, sai, camber, toe (degrees), pressure (psi), angularVelocity, brakeSurfaceTemperature, brakeCoreTemperature, isBrakeMolten, radius, wheelDir, propulsionTorque, lastSlip, downForce, brakingTorque, brakeTorque}, temp (°C), electrics values (signal_L/R, lights, highbeam, lowpressure, lowfuel, parkingbrake, checkengine, hazard, oil, cruiseControlActive, gear, rpmTacho, fuel, watertemp, engineRunning, wheelspeed, esc, escActive, tcs, tcsActive, clutch, brake, throttle), engineInfo, gx/gy/gz/gx2/gy2/gz2, forceAtWheelNorm, forceAtDriverNorm, curForceLimitNorm, position, roll, pitch, yaw, gravity.",
+    "Anomaly: data.pwr receives `powerDisplay`, a variable not defined in this file (nil); the key therefore does not exist in the JSON.",
+    "Anomaly: M.reset = reset assigns an undefined global variable `reset` (nil): no effective reset hook.",
+    "Message reception (subscribe/on_message) is commented-out code (TODO).",
+    "Publishing every frame, with a full jsonEncode, is costly; this is a demo."
+  ],
+  "fields": {},
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called on load: creates the MQTT client and starts the connection.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload: disconnects the MQTT client.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Called every frame: collects the data and publishes it on the topic 'car_data' if the client is connected.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

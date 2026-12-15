@@ -1,0 +1,177 @@
+{
+  "path": "lua/ge/extensions/career/modules/valueCalculator.lua",
+  "module": "Computation of the value and repair state of career vehicles and parts: depreciation per year of age (depreciationByYear table), loss related to mileage (odometer), scrap value (5% of the value), value of an inventory vehicle taking added/removed parts and damage into account, repair cost and duration (parts with integrity 0).",
+  "notes": [
+    "Constants: loss of 0.0000025 per relative km, scrap 5%, 20 s of repair per part, threshold of 3 broken parts to consider the vehicle in need of repair, minimum value min(500, 5% of the new value).",
+    "The reference year is hardcoded to 2023 (age = 2023 - year) in getPartValue and getVehicleValue.",
+    "Repair price: 60% of part.value (700 by default) for each part whose integrityValue is 0.",
+    "In a vehicle's value, added parts count for 50% of their value and removed parts are subtracted at 50%.",
+    "partConditionsNeedRepair does not take exceptions into account (bumpers, doors, mirrors, front end): the old logic is commented out."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{'career_career'}."
+    }
+  },
+  "functions": {
+    "getVehicleMileageById": {
+      "desc": "Returns the mileage (odometer of the main part) of an inventory vehicle. 0 if not found.",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Odometer (game unit for partCondition.odometer, inferred from code)."
+        }
+      ],
+      "internal": false
+    },
+    "getAdjustedVehicleBaseValue": {
+      "desc": "Adjusted value of an item according to its age and mileage: yearly depreciation, mileage loss, plus the scrap value.",
+      "params": {
+        "value": {
+          "type": "number",
+          "desc": "Base value."
+        },
+        "vehicleCondition": {
+          "type": "table",
+          "desc": "{age = years, mileage = odometer}."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Adjusted value."
+        }
+      ],
+      "internal": false
+    },
+    "getPartDifference": {
+      "desc": "Compares a vehicle's original parts to the current parts and returns the added and removed parts per slot.",
+      "params": {
+        "originalParts": {
+          "type": "table<string, table>",
+          "desc": "Original parts per slot (with .name)."
+        },
+        "newParts": {
+          "type": "table<string, string>",
+          "desc": "Names of the current parts per slot."
+        },
+        "changedSlots": {
+          "type": "table<string, boolean>",
+          "desc": "Modified slots (to detect an identical part being replaced)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, string>",
+          "desc": "addedParts (slot -> name)."
+        },
+        {
+          "type": "table",
+          "desc": "removedParts."
+        }
+      ],
+      "internal": false
+    },
+    "getPartValue": {
+      "desc": "Value of a part: value adjusted by age and mileage, -5% if primered, reduced according to the number of repairs.",
+      "params": {
+        "part": {
+          "type": "table",
+          "desc": "Part with value, year, partCondition.odometer, primered, repairCount."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Part value."
+        }
+      ],
+      "internal": false
+    },
+    "getRepairDetails": {
+      "desc": "Damage API: computes the price, duration and number of parts to replace for an inventory vehicle.",
+      "params": {
+        "invVehInfo": {
+          "type": "table",
+          "desc": "Inventory vehicle (id, partConditions, config.partsTree)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{price, repairTime, partsCountToBeReplaced}."
+        }
+      ],
+      "internal": false
+    },
+    "getInventoryVehicleValue": {
+      "desc": "Current value of an inventory vehicle (adjusted base + parts - repairs, floored at the minimum value).",
+      "params": {
+        "inventoryId": {
+          "type": "integer",
+          "desc": "Inventory id."
+        },
+        "ignoreDamage": {
+          "type": "boolean|nil",
+          "desc": "If true, does not deduct the repair cost."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Value, or nil if the vehicle does not exist."
+        }
+      ],
+      "internal": false
+    },
+    "getNumberOfBrokenParts": {
+      "desc": "Counts the parts whose integrityValue is 0.",
+      "params": {
+        "partConditions": {
+          "type": "table|nil",
+          "desc": "Conditions per part path."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of broken parts (0 if the argument is not a table)."
+        }
+      ],
+      "internal": false
+    },
+    "partConditionsNeedRepair": {
+      "desc": "Indicates whether the number of broken parts reaches the threshold (3).",
+      "params": {
+        "partConditions": {
+          "type": "table|nil",
+          "desc": "Conditions per part path."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle needs repair."
+        }
+      ],
+      "internal": false
+    },
+    "getBrokenPartsThreshold": {
+      "desc": "Returns the broken parts threshold (3).",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Threshold."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

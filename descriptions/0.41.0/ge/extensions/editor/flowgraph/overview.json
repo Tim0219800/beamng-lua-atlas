@@ -1,0 +1,82 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/overview.lua",
+  "module": "\"Overview\" window (fg_treeview) of the Flowgraph editor: tree of the project's graphs (and macros) with a text filter. The filter applies to the graph names, and to the node names if the flowgraph.debug.displayNodesInOverview preference is enabled. A context menu on a node offers Focus and Delete.",
+  "notes": [
+    "Only graphs whose name (or a parent's) passes the filter are drawn; otherwise only the current graph (mgr.graph) remains displayed (skipDrawing).",
+    "In debug mode (flowgraph.debug.editorDebug), a \"Print Graphs\" button prints the structure of all graphs and macros to the console.",
+    "Drawing of the root macros is commented out in the code: only mgr.graphs are displayed in the tree."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Window class (windowName 'fg_treeview', windowDescription 'Overview').",
+      "functions": {
+        "init": {
+          "desc": "Creates the text filter and registers the window (150x300, hidden by default).",
+          "internal": true
+        },
+        "attach": {
+          "desc": "Stores the current manager.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "drawPopups": {
+          "desc": "Draws the \"nodeOverviewPopup\" popup: Focus (selects the node and navigates to it) and Delete (graph:deleteNode).",
+          "internal": true
+        },
+        "skipDrawing": {
+          "desc": "Indicates whether a graph must be hidden: false if it (or one of its parents) passes the filter, otherwise true except for the current graph.",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph tested."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the graph must be skipped."
+            }
+          ]
+        },
+        "drawGraph": {
+          "desc": "Draws a graph of the tree (and recursively its children).",
+          "params": {
+            "graph": {
+              "type": "table",
+              "desc": "Graph to draw."
+            }
+          }
+        },
+        "fillPassedGraphsArray": {
+          "desc": "Fills self.passedGraphIds with the ids of the graphs and macros whose name (or a node, depending on the preference) passes the filter."
+        },
+        "TreeView": {
+          "desc": "Draws the window content: filter, debug button, sorted list of root graphs.",
+          "internal": true
+        },
+        "draw": {
+          "desc": "Draws the window if it is visible (calls TreeView).",
+          "internal": true
+        },
+        "selectNode": {
+          "desc": "Selects a node in the editor (fge.SelectNode).",
+          "params": {
+            "node": {
+              "type": "table",
+              "desc": "Node (uses node.id)."
+            },
+            "append": {
+              "type": "boolean",
+              "desc": "Add to the selection."
+            }
+          }
+        }
+      }
+    }
+  }
+}

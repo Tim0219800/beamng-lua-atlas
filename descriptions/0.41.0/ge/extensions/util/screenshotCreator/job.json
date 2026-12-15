@@ -1,0 +1,187 @@
+{
+  "path": "lua/ge/extensions/util/screenshotCreator/job.lua",
+  "module": "Orchestrator of the vehicle thumbnail creator. It runs, in a coroutine driven by onPreRender, the complete loop: replace/place the vehicle, let it settle, freeze the physics, compute the camera (framing via framingManager or saved camera), adjust the lighting, wait 2 s, capture the image with util_screenshotCreator_capture, check the produced file then restore the environment and the physics. It also handles the camera preview (startPreview) and exposes progress and the report for the UI. A modder uses it to batch-generate the vehicles/<model>/<config>.jpg images.",
+  "usage": "util_screenshotCreator_job.startWork({selection = 'selectedModels', onlyMissingThumbnails = true})\n-- then, every UI frame:\nlocal p = util_screenshotCreator_job.getProgress() -- {completed, total, current}\nif util_screenshotCreator_job.consumeRunDone() then dump(util_screenshotCreator_job.getReviewData()) end",
+  "notes": [
+    "The work advances by one coroutine step per onPreRender call; only one job at a time (startWork and startPreview return false if a coroutine already exists).",
+    "startWork options: selection (\"selectedModels\" by default, \"selectedModelDefaults\", or a config name for the current vehicle), targets (list {model, config}, max 2000), onlyMissingThumbnails, shippedConfigsOnly (true by default unless shippedOnly == false), lowBeamsEnabled, sample (writes to screenshots/thumbnailSamples/<date>/), comparison (copies the existing thumbnail to *_existing), cameraOverridePolicy (\"useSaved\" or \"ignore\"), framingModeId, vehicleId, configName, outputPath, onDoneHook (guihooks event name triggered at the end).",
+    "Output folder: vehicles/ by default (vehicles/<model>/<config><ext>), screenshots/showroom/ if the destination setting is 1; for the current vehicle, in its vehicleDirectory. If the config is the default one (outside sample mode), the thumbnail is also copied to vehicles/<model>/default<ext>.",
+    "Physics is frozen during framing and capture; its state (running, speedFactor) is saved then restored at the end or when the extension is unloaded.",
+    "A failed capture sets forceQuit: the batch stops (abortRun) unless it was the last item. Capture wait timeout: 5 s, then 2 s waiting for the file.",
+    "On the command line, if the arguments contain -onLevelLoad_ext / 'util/createThumbnails' twice, the game is closed (shutdown(0)) at the end of the job.",
+    "Vehicles are replaced by core_vehicles.replaceVehicle (plate \"BeamNG\"), parking brake engaged and engine off."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before: core_camera, core_vehicles, core_vehicle_manager, ui_vehicleSelector_general and several util_screenshotCreator_* (settings, thumbnailConfig, vehicleSetup, capture, lightingSetup, framing_configured, framingManager, modelSelection, shippedConfigs)."
+    }
+  },
+  "functions": {
+    "startWork": {
+      "desc": "Starts thumbnail generation. Normalizes the options, builds the list of items (selected models, explicit targets or the current vehicle), takes control of the physics, enables the environment settings (settings.beginWork) and creates the work coroutine. Returns false if a job is already in progress, if the targets are invalid or if the physics API is missing.",
+      "params": {
+        "workOptions": {
+          "type": "table|nil",
+          "desc": "Job options (see notes). If it is not a table: selection = \"selectedModels\", onlyMissingThumbnails = false."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the job started."
+        }
+      ]
+    },
+    "startPreview": {
+      "desc": "Places the vehicle as for a thumbnail, waits for it to settle then positions the player's free camera on the computed framing, without capturing an image. Returns false if a job is running or if vehicle is nil.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "configName": {
+          "type": "string",
+          "desc": "Configuration name."
+        },
+        "modeOrOptions": {
+          "type": "string|table|nil",
+          "desc": "Framing mode id, or options table {framingModeId, fixedRotation, delayedPreview}."
+        },
+        "fixedRotation": {
+          "type": "quat|nil",
+          "desc": "Imposed camera rotation (ignored if modeOrOptions is a table)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the preview started."
+        }
+      ]
+    },
+    "startPreviewWithDelay": {
+      "desc": "Like startPreview, but for vehicles whose thumbnailConfig.getPauseDelay is > 0: the physics runs during this delay before freezing. Returns false if the model is unknown or if the delay is zero.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "configName": {
+          "type": "string",
+          "desc": "Configuration name."
+        },
+        "modeOrOptions": {
+          "type": "string|table|nil",
+          "desc": "Framing mode id or options table."
+        },
+        "fixedRotation": {
+          "type": "quat|nil",
+          "desc": "Imposed camera rotation."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the preview started."
+        }
+      ]
+    },
+    "stop": {
+      "desc": "Requests the current job to stop (forceQuit); the coroutine stops at its next checkpoint.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there is no job in progress, otherwise true."
+        }
+      ]
+    },
+    "isRunning": {
+      "desc": "Indicates whether a work coroutine exists.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true during a job or a preview."
+        }
+      ]
+    },
+    "getProgress": {
+      "desc": "Returns the job progress.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{completed = integer, total = integer, current = string \"model/config\"}."
+        }
+      ]
+    },
+    "getReviewData": {
+      "desc": "Returns the report of the last job.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{onlyMissingThumbnails, shippedConfigsOnly, lowBeamsEnabled, selection, framingModeId, cameraOverridePolicy, sampleOutputFolder, configs = [{vehName, camName, status (done/failed/skipped), thumbnailPath}]}; nil before any job."
+        }
+      ]
+    },
+    "consumeRunDone": {
+      "desc": "Reads then resets the \"job done\" flag to false.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true only once after a job ends (or a startup failure for lack of a vehicle)."
+        }
+      ]
+    },
+    "clearRunDone": {
+      "desc": "Resets the \"job done\" flag to false without reading it."
+    },
+    "resetCamera": {
+      "desc": "Returns the player's camera to \"orbit\" mode and restores the FOV saved before the preview (60 by default)."
+    },
+    "isCameraSet": {
+      "desc": "Indicates whether a preview moved the camera (cameraSet).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true as long as resetCamera has not been called."
+        }
+      ]
+    },
+    "onPreRender": {
+      "desc": "Hook called every frame before rendering: advances the work coroutine. On a Lua error, the trace is logged and the job is abandoned; at the end, the lighting and the physics are restored.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before an extension reload: returns progress, review, runDone, previousFov and cameraSet. The coroutine is not saved.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "State to restore."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after reload with the serialized state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "State returned by onSerialize."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension is unloaded: stops the job, restores the lighting, the settings and the physics state. Also used as onClientEndMission and onExit.",
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the mission/level; same function as onExtensionUnloaded.",
+      "internal": true
+    },
+    "onExit": {
+      "desc": "Hook called when the game closes; same function as onExtensionUnloaded.",
+      "internal": true
+    }
+  }
+}

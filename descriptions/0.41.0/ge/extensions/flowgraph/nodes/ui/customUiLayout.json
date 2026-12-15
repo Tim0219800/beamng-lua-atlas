@@ -1,0 +1,73 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/customUiLayout.lua",
+  "module": "Flowgraph node \"Custom UI Layout\" (category provider): stores a UI apps layout in the node for reuse. Output \"layout\" (table layoutData: {apps, layoutName = 'procedural Layout <id>'}) to connect to Set UI Layout. Properties: Capture (reads the current layout via 'getCurrentLayoutToLua'), Clear, Load Stored Layout, Load Freeroam layout.",
+  "notes": [
+    "The \"Copy Layout from...\" list is empty (layouts = {} , call to ui_apps.getLayouts commented out).",
+    "setLayout is called by the UI via getCmd(), which returns a function name without parentheses (command that receives the data from the UI)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Writes {apps = storedLayout, layoutName = ...} to \"layout\".",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores storedLayout.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Saved / received data."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves storedLayout.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Capture, Clear, Load Stored Layout, Load Freeroam layout buttons and copy list.",
+          "internal": true
+        },
+        "getCmd": {
+          "desc": "Returns the string of this node's Lua callback function (setLayout).",
+          "params": {
+            "action": {
+              "type": "string",
+              "desc": "Name of the activated button or output pin."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "setLayout": {
+          "desc": "Receives the layout captured by the UI and stores data.apps in storedLayout.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Saved / received data."
+            }
+          },
+          "internal": false
+        },
+        "uniqueId": {
+          "desc": "Returns \"<idManager>_<nodeId>\", used to name the temporary game state.",
+          "internal": false
+        }
+      }
+    }
+  }
+}

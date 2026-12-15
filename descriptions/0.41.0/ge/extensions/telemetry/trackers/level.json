@@ -1,0 +1,125 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/level.lua",
+  "module": "Levels and scenarios telemetry tracker: which levels are played and for how long (activity \"levelLoaded\"), plus the scenario lifecycle (activity \"scenarioRunning\" with the result). The level load time (loadMs) is added at the end of the levelLoaded activity, because loading is only finished well after its opening. The per-frame tracking of collisions and damage that existed here was removed (too many events).",
+  "notes": [
+    "loadMs goes from onClientPreStartMission to state 2 of onWorldReadyState. The wait for materials in state 2 gives up after 5 s: a very slow load reports the moment of giving up. A level without a player vehicle reaches state 2 immediately and seems fast.",
+    "Entering a level the game is already in skips onClientPreStartMission: the level is then reported without a load time rather than with that of the previous one.",
+    "Flowgraph scenarios never reach scenario_scenarios (onScenarioLoaded does not fire for them) and have no end signal: onFlowgraphScenarioStarted is the same callback as onScenarioLoaded and endLevel closes them with the result \"aborted\".",
+    "Scenario results: success, failed (pooledResults[1].failed), restarted, aborted.",
+    "At the end of a level, the tracker asks for the report to be written (telemetry_core.triggerReportWrite)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onClientPreStartMission": {
+      "desc": "Hook called at the very top of the loading chain (before datablocks, objects and physics), on every load including restarts: stores the load start time.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when the level starts (loading screen still displayed): starts the levelLoaded activity.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onWorldReadyState": {
+      "desc": "Hook called on world readiness state changes. State 2 is the first moment the player can drive (camera with its control object, vehicle materials ready): computes loadMs.",
+      "params": {
+        "state": {
+          "type": "integer",
+          "desc": "Readiness state (only 2 is used)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called on leaving the level: ends any scenario and the level.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Level path."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioLoaded": {
+      "desc": "Hook called when a scenario loads: starts the scenarioRunning activity (name and source file).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario (name, sourceFile)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onFlowgraphScenarioStarted": {
+      "desc": "Hook called when a flowgraph scenario starts; same function as onScenarioLoaded.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioFinished": {
+      "desc": "Hook called at the end of a scenario: ends the activity with \"failed\" or \"success\" according to pooledResults[1].failed.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Finished scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioRestarted": {
+      "desc": "Hook called when a scenario restarts: ends the activity with \"restarted\" then starts a new one.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: manual unload; if a level is already loaded, starts the activity immediately.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExit": {
+      "desc": "Hook called when the game closes: closes the open activities so as not to leave starts without ends in the session file.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: a Lua reload destroys the trackers without onExit, so the activities are also closed here (same function as endLevel).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

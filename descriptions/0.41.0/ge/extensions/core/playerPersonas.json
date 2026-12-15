@@ -1,0 +1,245 @@
+{
+  "path": "lua/ge/extensions/core/playerPersonas.lua",
+  "module": "GE extension `core_playerPersonas`: visual identity of local players in multiplayer (multiseat). A 'persona' groups a displayed name, an icon, a color and optionally a favorite vehicle, numbered from 1 (player 0 = persona 1). Default values are generated: translated name 'ui.multiseat.playerTag', icon drawn from a pool (random offset per session), color from a palette of 8 hues (computed in OKLCH). A modder uses it to get the name, color and icon of a local player.",
+  "usage": "local n = core_playerPersonas.getNumberForPlayer(0) -- 1\nlocal p = core_playerPersonas.get(n)\nlog('I','', p.displayName .. ' ' .. p.colorHex .. ' ' .. p.icon)",
+  "notes": [
+    "get(number) returns a table built on the fly: { id ('local-persona:N' by default), number, displayName, icon, color = {r,g,b} (0..1), colorHex ('#rrggbb'), vehicleFallbackPaint (paint from /vehicles/common/paintLibraries/common.paintLibrary.json closest to the color, by squared RGB distance), vehicle }. Modifying the returned table does not change the stored persona.",
+    "set(number, data) stores id, displayName, icon, color, vehicle; a displayName equal to the default name is not stored (to follow language changes). Each modification increments the revision (getRevision), which lets UIs detect a change.",
+    "'Solo' color: applySoloColor replaces a persona's color with a gray (0.37, 0.37, 0.39) and recomputes colorHex and vehicleFallbackPaint; useful when there is only one player.",
+    "Allowed icons (pool of 19): explosion, hingeBroken, drag01, trafficCone, engine, mirrorInteriorMiddle, doorFrontDetached, vehicleTrunk, carCrash, barrelKnocker01, bollard, drift01, hazardLights, N2OHoriz, rangeboxHi, rallyHelmet, road, tire3Fourth, tireDeflated. Default icons advance one step per persona number, so there are no duplicates as long as there are fewer than 19 players.",
+    "The module is a simple module of functions (no hooks)."
+  ],
+  "fields": {},
+  "functions": {
+    "get": {
+      "desc": "Builds and returns the persona of the given number (stored values + default values).",
+      "params": {
+        "personaNumber": {
+          "type": "integer",
+          "desc": "Persona number >= 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Persona, or nil if the number is not valid."
+        }
+      ],
+      "internal": false
+    },
+    "preview": {
+      "desc": "Builds a purely default persona (without the stored values) for a number (1 if invalid).",
+      "params": {
+        "personaNumber": {
+          "type": "integer|nil",
+          "desc": "Persona number."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Default persona."
+        }
+      ],
+      "internal": false
+    },
+    "applySoloColor": {
+      "desc": "Replaces in place a persona's color with the 'solo' gray and recomputes colorHex and vehicleFallbackPaint.",
+      "params": {
+        "persona": {
+          "type": "table",
+          "desc": "Persona returned by get/preview."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The same table (or the received value if it is not a table)."
+        }
+      ],
+      "internal": false
+    },
+    "getNumberForPlayer": {
+      "desc": "Converts a local player index (0, 1, 2...) to a persona number (index + 1).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index >= 0."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Number, or nil if invalid."
+        }
+      ],
+      "internal": false
+    },
+    "getDefaultDisplayName": {
+      "desc": "Default name: translation of 'ui.multiseat.playerTag' with { number }, otherwise 'Player N' if core_locales is not loaded.",
+      "params": {
+        "personaNumber": {
+          "type": "integer",
+          "desc": "Persona number."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Default name."
+        }
+      ],
+      "internal": false
+    },
+    "getDefaultIcon": {
+      "desc": "Default icon of a persona, taken from the pool with a random offset fixed for the session.",
+      "params": {
+        "personaNumber": {
+          "type": "integer",
+          "desc": "Persona number."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Icon name."
+        }
+      ],
+      "internal": false
+    },
+    "getIconPool": {
+      "desc": "Returns a copy of the list of available persona icons.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "Icon names."
+        }
+      ],
+      "internal": false
+    },
+    "isPersonaIcon": {
+      "desc": "Indicates whether an icon is part of the persona icon pool.",
+      "params": {
+        "icon": {
+          "type": "string",
+          "desc": "Icon name."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if valid."
+        }
+      ],
+      "internal": false
+    },
+    "set": {
+      "desc": "Stores a persona's data (id, displayName, icon, color, vehicle) and increments the revision.",
+      "params": {
+        "personaNumber": {
+          "type": "integer",
+          "desc": "Number >= 1."
+        },
+        "data": {
+          "type": "table",
+          "desc": "{ id, displayName, icon, color = {r,g,b}, vehicle }"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if stored, false if the arguments are invalid."
+        }
+      ],
+      "internal": false
+    },
+    "clear": {
+      "desc": "Clears a persona's stored data (back to default values).",
+      "params": {
+        "personaNumber": {
+          "type": "integer",
+          "desc": "Persona number."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something was cleared."
+        }
+      ],
+      "internal": false
+    },
+    "clearAll": {
+      "desc": "Clears all stored personas.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if something was cleared."
+        }
+      ],
+      "internal": false
+    },
+    "getRevision": {
+      "desc": "Returns the revision counter, incremented on every persona change.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Current revision."
+        }
+      ],
+      "internal": false
+    },
+    "invalidate": {
+      "desc": "Increments the revision without changing anything, to force UIs to refresh.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "snapshot": {
+      "desc": "Deep copy of the state: { personas, revision }.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Snapshot."
+        }
+      ],
+      "internal": false
+    },
+    "replaceAll": {
+      "desc": "Replaces all personas with those of a table (keys = numbers, or the number field of each element) then increments the revision.",
+      "params": {
+        "values": {
+          "type": "table",
+          "desc": "Table of personas { id, displayName, icon, color, vehicle }."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if values is not a table."
+        }
+      ],
+      "internal": false
+    },
+    "restoreSnapshot": {
+      "desc": "Restores the state from a snapshot() snapshot and increments the revision.",
+      "params": {
+        "value": {
+          "type": "table",
+          "desc": "Snapshot with a personas field."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the snapshot is invalid."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "path": "lua/ge/extensions/ui/photomode/flash.lua",
+  "module": "Photo mode flash settings. Keeps the flash state in memory (enabled, fire on capture, intensity, angle, hue, saturation) and passes it to the util/photomodeFlash extension, which it loads on demand. Acts as a facade for the photo mode UI panel and for the capture module (ui_photomode_capture) which triggers captures with flash.",
+  "usage": "ui_photomode_flash.applyStatePatch({enabled = true, intensity = 30000})\nui_photomode_flash.applyRuntimeSettings()",
+  "notes": [
+    "Default values: enabled=false, fireOnCapture=false, intensity=25000, outerAngle=55, hue=0, saturation=0.",
+    "applyStatePatch only changes the Lua state; applyRuntimeSettings (or applyPresetState) must be called for util/photomodeFlash to actually be updated. Numeric values are not validated.",
+    "Functions that fail return false plus a reason: extensions_unavailable, flash_unavailable, flash_apply_failed, screenshot_request_failed.",
+    "getCaptureUiHoldFrames is 5 only if the flash is enabled and fires on capture, otherwise 0."
+  ],
+  "functions": {
+    "buildState": {
+      "desc": "Returns a copy of the flash state: enabled, fireOnCapture, intensity, outerAngle, hue, saturation.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Serializable flash state"
+        }
+      ],
+      "internal": false
+    },
+    "capturePresetState": {
+      "desc": "Flash state to save in a preset (same as buildState).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Current state"
+        }
+      ],
+      "internal": false
+    },
+    "captureDefaultPresetState": {
+      "desc": "Returns a flash state with default values, without modifying the current state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Default values"
+        }
+      ],
+      "internal": false
+    },
+    "applyStatePatch": {
+      "desc": "Merges into the state the fields present in partialState (enabled and fireOnCapture converted to booleans). Does not act on the render engine.",
+      "params": {
+        "partialState": {
+          "type": "table",
+          "desc": "Fields to change; any other type is ignored"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "always true"
+        }
+      ],
+      "internal": false
+    },
+    "applyPresetState": {
+      "desc": "Applies a preset state (merge then applyRuntimeSettings). Does nothing if the argument is not a table.",
+      "params": {
+        "flashState": {
+          "type": "table",
+          "desc": "Flash state from a preset"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "success"
+        },
+        {
+          "type": "string|nil",
+          "desc": "failure reason"
+        }
+      ],
+      "internal": false
+    },
+    "applyRuntimeSettings": {
+      "desc": "If the flash is disabled, turns off util/photomodeFlash (enable(false)). Otherwise loads this extension and calls applyFromUi with the current settings.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "success"
+        },
+        {
+          "type": "string|nil",
+          "desc": "failure reason (flash_unavailable, flash_apply_failed...)"
+        }
+      ],
+      "internal": false
+    },
+    "runCapture": {
+      "desc": "Delegates a capture to util/photomodeFlash.runCapture(kind, ...) with the call protected by pcall.",
+      "params": {
+        "kind": {
+          "type": "any",
+          "desc": "Capture type passed as is to util/photomodeFlash (inferred from code)"
+        },
+        "...": {
+          "type": "any",
+          "desc": "Additional arguments passed as is"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the capture was requested"
+        },
+        {
+          "type": "string|nil",
+          "desc": "failure reason (screenshot_request_failed by default)"
+        }
+      ],
+      "internal": false
+    },
+    "getCaptureUiHoldFrames": {
+      "desc": "Number of frames during which to keep the UI hidden/frozen during a capture with flash: 5 if flash enabled and fireOnCapture, otherwise 0.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "0 or 5"
+        }
+      ],
+      "internal": false
+    },
+    "resetSettings": {
+      "desc": "Turns off the flash on the engine side then resets the Lua settings to default values.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "restoreRuntimeState": {
+      "desc": "Turns off the flash on the engine side (util/photomodeFlash.enable(false)) if it is loaded, without touching the Lua settings.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

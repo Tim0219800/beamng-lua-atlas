@@ -1,0 +1,134 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/setup.lua",
+  "module": "Setup and teardown of a freeform delivery. Associates the vehicles already spawned by the loader (delivery._vehicleIndex, by internalName) with the delivery's IDs, applies their starting state (gearbox mode, gear, engine, ignition level), registers previews, schedules couplings (couplings) via util_stepHandler, places the player (in a vehicle, on foot or on a parking spot) and stores the initial positions for a reset.",
+  "notes": [
+    "Vehicles are not spawned here: setup() finds them via delivery._vehicleIndex[internalName]; a missing entry is logged as an error and ignored.",
+    "startupCode accepts driveMode (setGearboxMode), gear (setGear on the transmission device), engineOn (startEngine/stopEngine); setIgnitionLevel goes through core_vehicleBridge.executeAction.",
+    "playerStart.type: \"vehicle\" (vehicleId), \"walking\" (position {x,y,z}, optional rotation {x,y,z,w}) or \"parkingSpot\" (targetAreaId of a parkingSpot-type zone).",
+    "Couplings: wait for vehicles to be ready (8 s max), activation via beamstate.activateAutoCoupling(nodeTag), then verification in core_trailerRespawn (8 s max). The timeouts are safeguards: on timeout the sequence continues without blocking.",
+    "Check isSetupComplete() before starting: it stays false as long as a vehicle is not ready or a coupling is pending.",
+    "A vehicle with enterable == false is added to the gameplay_walk blacklist."
+  ],
+  "functions": {
+    "setup": {
+      "desc": "Prepares the delivery: resolves the target area images, indexes the spawned vehicles, applies the starting state, blacklists non-enterable vehicles, collects and launches the couplings, places the player and stores the initial transforms.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data (vehicles, targetAreas, playerStart, _vehicleIndex, _basePath...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if delivery is nil, otherwise true (asynchronous operations continue afterwards)."
+        }
+      ],
+      "internal": true
+    },
+    "isSetupComplete": {
+      "desc": "Returns whether the asynchronous setup is finished (all vehicles ready and no coupling pending). When so, sets setupInProgress back to false.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if finished or not started."
+        }
+      ],
+      "internal": false
+    },
+    "restoreVehicleTransforms": {
+      "desc": "Puts each vehicle back at its initial position/rotation (physics reset, flexmesh repaired), reapplies the starting state then restarts the coupling sequence.",
+      "internal": false
+    },
+    "getVehicleId": {
+      "desc": "Converts a delivery vehicle ID into a game object ID.",
+      "params": {
+        "deliveryVehicleId": {
+          "type": "string",
+          "desc": "Vehicle ID in the delivery definition."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Object ID or nil."
+        }
+      ],
+      "internal": false
+    },
+    "isSetupInProgress": {
+      "desc": "Returns the internal setup-in-progress flag.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true as long as setup/reset is not finished."
+        }
+      ],
+      "internal": false
+    },
+    "setupPlayer": {
+      "desc": "Places the player according to delivery.playerStart (vehicle, walking at a position, or walking on a parking spot).",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data containing playerStart."
+        }
+      },
+      "internal": false
+    },
+    "getPendingCouplings": {
+      "desc": "List of vehicle IDs with a pending coupling.",
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Object IDs."
+        }
+      ],
+      "internal": false
+    },
+    "getAllCouplingSetup": {
+      "desc": "Returns the list of couplings collected during the last setup.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Entries {vehId, nodeTag, targetVehId}."
+        }
+      ],
+      "internal": false
+    },
+    "getSpawnedVehicles": {
+      "desc": "Returns the vehicles keyed by object ID.",
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Entries {vehicleId, vehicle, deliveryVehicle}."
+        }
+      ],
+      "internal": false
+    },
+    "freezeAllVehicles": {
+      "desc": "Freezes or unfreezes all vehicles of the delivery (setFreeze action via core_vehicleBridge).",
+      "params": {
+        "freeze": {
+          "type": "boolean|nil",
+          "desc": "true by default; false to unfreeze."
+        }
+      },
+      "internal": false
+    },
+    "cleanup": {
+      "desc": "Tears down the delivery: if keepVehicles, extracts the vehicles from the prefabs (exploding the prefab) and puts them back in MissionGroup; removes the created prefabs (and reloads collision if needed); otherwise removes the vehicles. Then clears all state.",
+      "params": {
+        "delivery": {
+          "type": "table|nil",
+          "desc": "Delivery data (_prefabIds, _hasColliders)."
+        },
+        "keepVehicles": {
+          "type": "boolean|nil",
+          "desc": "true to keep the vehicles (false by default)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

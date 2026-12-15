@@ -1,0 +1,292 @@
+{
+  "path": "lua/vehicle/bdebug.lua",
+  "module": "Lightweight facade of the vehicle's visual debug tool (nodes, beams, collision triangles, center of gravity...). As long as nobody uses it, bdebugImpl.lua (large module) is not loaded: the functions marked \"initialize\" load bdebugImpl on their first call and then redirect to it. A modder mainly uses it to display text on nodes (setNodeDebugText) or to enable/disable the tool. The GE receives the state via guihooks BdebugUpdate and extensions.hook onBDebugUpdate (sent by bdebugImpl).",
+  "usage": "-- vehicle VM\nbdebug.setNodeDebugText('myTest', 12, 'node 12')\nbdebug.setEnabled(true)\n-- cleanup\nbdebug.clearTypeNodeDebugText('myTest')",
+  "notes": [
+    "setPartsSelected, setNodeDebugText, clearNodeDebugText, clearTypeNodeDebugText and clearAllNodeDebugText can be called before bdebugImpl is initialized: the data is stored in a local state and then passed to bdebugImpl at its init. After init, these functions are replaced by those of bdebugImpl.",
+    "Before initialization, isEnabled() always returns false; receiveViewportSize is an empty function; nodeCollision, beamBroke, debugDraw, onPlayersChanged and reset are nop. They are replaced by redirections to bdebugImpl at init.",
+    "initState, state and stateNoReset are proxy tables: the first read or write of a field loads bdebugImpl and redirects to its tables.",
+    "toggleEnabled, nodetextModeChange, nodevisModeChange, nodedebugtextModeChange, skeletonModeChange, colTrisModeChange, cogChange and resetModes are reserved for input events; the code says not to use them from the UI.",
+    "bdebug.init does nothing (loading is lazy). bdebug.setPartsSelected is assigned twice in the file (harmless).",
+    "Persistence: onSerialize saves bdebugImpl.state if bdebugImpl has been initialized; onDeserialize reinitializes it right after a vehicle reload."
+  ],
+  "fields": {
+    "initState": {
+      "type": "table",
+      "desc": "Proxy to bdebugImpl.initState (default state of the modes). Loads bdebugImpl on access."
+    },
+    "state": {
+      "type": "table",
+      "desc": "Proxy to bdebugImpl.state (current state). Loads bdebugImpl on access."
+    },
+    "stateNoReset": {
+      "type": "table",
+      "desc": "Proxy to bdebugImpl.stateNoReset (state not reset by resetModes). Loads bdebugImpl on access."
+    },
+    "nodeCollision": {
+      "type": "function",
+      "desc": "Node collision hook; nop until bdebugImpl is loaded, then redirects nodeCollision(p) to bdebugImpl."
+    },
+    "beamBroke": {
+      "type": "function",
+      "desc": "Beam break hook beamBroke(id, energy); nop before init, then redirection to bdebugImpl."
+    },
+    "debugDraw": {
+      "type": "function",
+      "desc": "Debug drawing debugDraw(focusPos) called by the main loop; nop before init, then redirection to bdebugImpl."
+    },
+    "onPlayersChanged": {
+      "type": "function",
+      "desc": "Player change hook; nop before init, then bdebugImpl.onPlayersChanged."
+    },
+    "reset": {
+      "type": "function",
+      "desc": "Vehicle reset; nop before init, then bdebugImpl.reset."
+    }
+  },
+  "functions": {
+    "requestState": {
+      "desc": "Initializes bdebugImpl and requests that the current state be sent to the UI/GE (BdebugUpdate).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setState": {
+      "desc": "Initializes bdebugImpl then applies a state coming from the UI to it. Ignored if state.objectId is not the current object.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State (objectId, vehicleDebugVisible, vehicle = {...modes...})."
+        },
+        "stateNoReset": {
+          "type": "table",
+          "desc": "State kept across mode resets."
+        },
+        "notSendBack": {
+          "type": "boolean|nil",
+          "desc": "true to not send the state back to the UI."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestDrawnNodesGE": {
+      "desc": "Requests that at the next draw, the list of drawn nodes be sent to a GE Lua function, called as geFuncName(nodesDrawn, nodeScale).",
+      "params": {
+        "geFuncName": {
+          "type": "string",
+          "desc": "Name of the GE function (global path, e.g. 'myModule.receive')."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "requestDrawnBeamsGE": {
+      "desc": "Like requestDrawnNodesGE but for beams: calls geFuncName(beamsDrawn, beamScale) in the GE.",
+      "params": {
+        "geFuncName": {
+          "type": "string",
+          "desc": "Name of the GE function."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isEnabled": {
+      "desc": "Indicates whether the tool is visible. Always returns false before bdebugImpl is loaded, then bdebugImpl.isEnabled.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if vehicleDebugVisible."
+        }
+      ],
+      "internal": false
+    },
+    "setEnabled": {
+      "desc": "Initializes bdebugImpl then shows/hides the vehicle's visual debug.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "toggleEnabled": {
+      "desc": "Toggles the debug display. Reserved for the input system, do not call from the UI.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "nodetextModeChange": {
+      "desc": "Switches to the next/previous node text mode (off, names, numbers, names+numbers, weights, materials, groups, forces, relativePositions, worldPositions, clusters). Called by input actions.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 next, -1 previous (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodevisModeChange": {
+      "desc": "Changes the node visualization mode (off, simple, highlighted, weights, displacement, velocities, forces, density, clusters, mainCluster, nodeStability).",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1 (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "nodedebugtextModeChange": {
+      "desc": "Changes the displayed node debug text group (off then the groups created by setNodeDebugText).",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1 (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "skeletonModeChange": {
+      "desc": "Changes the beam (skeleton) visualization mode: off, simple, highlighted, type, type+broken, brokenOnly, supportOnly, stress, displacement, deformation, etc.",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1 (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "colTrisModeChange": {
+      "desc": "Changes the collision triangle mode (off, simple, type, withoutBroken, withBroken, brokenOnly, collideableOnly).",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1 (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "cogChange": {
+      "desc": "Changes the center of gravity display mode (cogModes, including 'off' and 'on').",
+      "params": {
+        "change": {
+          "type": "integer",
+          "desc": "+1 / -1 (cyclic)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetModes": {
+      "desc": "Resets all modes to their default value (copy of initState) and displays the message vehicle.bdebug.clear.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setPartsSelected": {
+      "desc": "Defines the selected parts whose nodes/beams are highlighted. Usable before the init of bdebugImpl.",
+      "params": {
+        "parts": {
+          "type": "table",
+          "desc": "Part selection (partsSelected format used by bdebugImpl, inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setNodeDebugText": {
+      "desc": "Adds a text on a node in a debug text group (the group is created if it does not exist). Several calls on the same node stack the texts. Usable before the init of bdebugImpl.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Name of the text group."
+        },
+        "nodeCID": {
+          "type": "integer",
+          "desc": "Runtime node ID (cid)."
+        },
+        "text": {
+          "type": "string",
+          "desc": "Text to display."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearNodeDebugText": {
+      "desc": "Removes the texts of a node in a group.",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Group name."
+        },
+        "nodeCID": {
+          "type": "integer",
+          "desc": "Runtime node ID."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearTypeNodeDebugText": {
+      "desc": "Removes an entire text group (and shifts the indices of the following groups).",
+      "params": {
+        "type": {
+          "type": "string",
+          "desc": "Group name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clearAllNodeDebugText": {
+      "desc": "Removes all node debug text groups.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onSerialize": {
+      "desc": "Save hook before vehicle reload: returns {bdebugImplState = state} if bdebugImpl has already been initialized.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{bdebugImplState = table|nil}."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialize": {
+      "desc": "Restore hook after reload: if a bdebugImpl state was saved, initializes bdebugImpl with it.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "receiveViewportSize": {
+      "desc": "Empty function until bdebugImpl is loaded; then replaced by bdebugImpl.receiveViewportSize(sizeX, sizeY).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Empty function called at vehicle initialization; loading is lazy.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/ai/arrive.lua",
+  "module": "Node \"AI Arrive\" (color ai, once_f_duration, duration behavior). Sends a vehicle to a navgraph waypoint (\"manual\" AI mode + ai.setTarget) and considers it arrived when the distance between the front of the vehicle and the waypoint is less than checkDistance (waypoint radius if empty) and the speed is less than checkVelocity. Inputs: aiVehId, waypointName, checkDistance (hidden, 1), checkVelocity (hidden, 0.1). Output: distance (hidden). Data: autoDisableOnArrive (true) disables the AI on arrival.",
+  "notes": [
+    "The legacy pin inRadius is remapped to complete.",
+    "The arrival test precedes sending the command: the finished state can be overwritten by \"started\" on the first frame (the same work then calls setDurationState('started')).",
+    "An empty checkVelocity gives a threshold of 10000 m/s (equivalent to no limit)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Initializes sentCommand, data.autoDisableOnArrive=true and the duration state \"inactive\".",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Resets sentCommand to false and the state to \"inactive\".",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the state and whether the command was sent.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        },
+        "getVeh": {
+          "desc": "Returns the vehicle of aiVehId, or the player's without input.",
+          "internal": false
+        },
+        "work": {
+          "desc": "If flow is active and not finished: checks the waypoint and the vehicle (node error otherwise), computes the distance from the middle of the front, goes to \"finished\" on arrival (and disables the AI if autoDisableOnArrive), then sends ai.setState manual and ai.setTarget once.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

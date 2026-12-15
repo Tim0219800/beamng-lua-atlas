@@ -1,0 +1,13 @@
+{
+  "path": "lua/ge/extensions/ui/router/guards/legal.lua",
+  "module": "Entry guard \"onlineConsentSet\": allows navigation to a route only if online consent has been given, i.e. if the onlineFeatures and telemetry settings are no longer \"ask\". Routes of the \"legal\" module (first segment of the route name) are always allowed so that the consent wizard can finish. The guards are registered by GuardManager from M.guards.",
+  "notes": [
+    "The settings are read with core_settings_settings.getValue(\"onlineFeatures\") and (\"telemetry\")."
+  ],
+  "fields": {
+    "guards": {
+      "type": "table<string, function>",
+      "desc": "Table of exposed guards: {onlineConsentSet = function(route) -> boolean}."
+    }
+  }
+}

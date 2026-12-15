@@ -1,0 +1,446 @@
+{
+  "path": "lua/vehicle/main.lua",
+  "module": "Entry point of a vehicle's Lua VM: it is the first script run. It configures LuaJIT and package.path, loads the common utilities, creates the base globals (extensions, settings, playerInfo, lastDt, physicsDt), then defines GLOBAL functions that the C++ engine calls directly (init, onPhysicsStep, onGraphicsStep, onDebugDraw, onVehicleReset, beam/coupler callbacks, etc.). Each callback relays the event to the internal modules (wheels, powertrain, controller, beamstate…) then, in general, to the extensions via extensions.hook. A modder almost never calls these functions: they write extensions that receive the hooks (updateGFX, onPhysicsStep, onReset…) or read the globals.",
+  "usage": "-- a vehicle extension receives the hooks emitted by main.lua\nlocal M = {}\nM.onReset = function(retainDebug) end\nM.updateGFX = function(dtSim) end\nM.onPlayersChanged = function(anyPlayerSeated) end\nreturn M",
+  "notes": [
+    "ORDER of the graphics loop onGraphicsStep(dtSim): sensors.updateGFX -> mapmgr.sendTracking -> wheels.updateGFX -> ai.updateGFX -> input.updateGFX -> electrics.updateGFX -> controller.updateGFX -> electrics.updateGFXSecondStep -> extensions.hook('updateGFX') -> hydros.updateGFX -> powertrain.updateGFX -> energyStorage.updateGFX -> drivetrain.updateGFX -> beamstate.updateGFX -> protocols.updateGFX -> sounds.updateGFX -> thrusters.updateGFX -> (guihooks.sendStreams if streams are active) -> damageTracker.updateGFX (only if the first player is seated) -> props.updateGFX -> material.updateGFX -> fire.updateGFX -> recovery.updateGFX -> powertrain.updateGFXLastStage. The code comments require: sensors before input and ai, input as early as possible, extensions after electrics and before drivetrain/hydros.",
+    "ORDER of the physics loop onPhysicsStep(dtPhys): wheels.updateWheelVelocities -> powertrain.update -> controller.updateWheelsIntermediate -> wheels.updateWheelTorques -> controller.update -> thrusters.update -> hydros.update -> beamstate.update -> protocols.update -> extensions.hook('onPhysicsStep') (only if enablePhysicsStepHook() has been called). The C++ engine only calls onPhysicsStep if obj:setPhysicsStepEnabled(true), computed by updateCorePhysicsStepEnabled() (at least one module or the extension hook needs it).",
+    "ORDER of initialization (initSystems): backwardsCompatibility.init, material.init, bdebug.init, electrics.init, damageTracker.init, beamstate.init, protocols.init, wheels.init, powertrain.init, energyStorage.init, input.init, controller.init, wheels.initSecondStage, controller.initSecondStage, drivetrain.init, sensors.reset, thrusters.init, hydros.init, sounds.init, props.init, input.initSecondStage, recovery.init, sensors.init, fire.init, wheels.initSounds, powertrain.initSounds, controller.initSounds, extensions.hook('onInit'), mapmgr.init, electrics.initLastStage, controller.initLastStage, powertrain.sendTorqueData, detectGlobalWrites(), updateCorePhysicsStepEnabled.",
+    "ORDER of the reset (onVehicleReset): guihooks.reset, extensions.hook('onReset'), ai.reset, mapmgr.reset, damageTracker, beamstate, protocols, wheels, electrics, powertrain, energyStorage, controller, wheels.resetSecondStage, controller.resetSecondStage, drivetrain, props, sensors, bdebug, thrusters, input, hydros, material, fire, powertrain.resetSounds, controller.resetSounds, sounds, partCondition, electrics.resetLastStage, controller.resetLastStage, powertrain.sendTorqueData, updateCorePhysicsStepEnabled. Note: the extensions receive onReset BEFORE the core modules.",
+    "MODULES LOADED AS GLOBALS by init() (in this order): damageTracker, drivetrain, powertrain, energyStorage, controller, wheels, sounds, bdebug, input, props, particles, particlefilter, material, v (= require('jbeam/stage2')), electrics, beamstate, protocols, sensors, bullettime (to be deprecated), thrusters, hydros, guihooks (name must not be changed or the GUI callback breaks), streams (= guistreams), gui (alias of guihooks), ai, recovery, mapmgr, fire, partCondition. Globals created before init: extensions, settings, backwardsCompatibility, playerInfo, lastDt, physicsDt, vehiclePath, ghostOnReset, ghostOnTp, float3 (alias of vec3), profilerPushEvent/PopEvent(1), shippingBuild, vmType='vehicle'.",
+    "Extensions loaded by init: all those in <vehicle>/lua (except controller, powertrain, energyStorage), core_quickAccess, input_haptics (before the modules), then skeleton, the whole lua/vehicle/extensions/auto folder, gameplayStatistic; the onVehicleLoaded hook is emitted right after the auto folder.",
+    "init returns false (the engine then unloads the vehicle's Lua) if the spawn data is invalid, if the stage2 loading fails or if v.data.information.simpleObject == true. If no node exists (nodesMissing), init raises error('nodesMissing') at the end to show the spawn failure.",
+    "playerInfo: seatedPlayers (table player index -> true, 0-based, nil at start), persona, firstPlayerSeated (player 0 seated), anyPlayerSeated.",
+    "Bug spotted: `profilerPopEvent1 = profilerPushEvent or nop` and `profilerPushEvent1 = profilerPushEvent or nop` (Pop1 actually receives the Push function); if the profiler exists, profilerPopEvent1 pushes instead of popping.",
+    "Minor bug: init passes `retainDebug` to extensions.hook('onVehicleLoaded', retainDebug) although this variable is not defined anywhere in main.lua (nil global unless defined elsewhere).",
+    "print is redefined: print(...) calls log('A','print',tostring(...)) and therefore only prints the FIRST argument.",
+    "onNodeCollision fills the shared table particlefilter.particleData (fields id1, pos, normal, nodeVel, perpendicularVel, slipVec, slipVel, slipForce, normalForce, depth, materialID1, materialID2) then passes it to wheels, fire, controller, particlefilter, bdebug (not to the extensions).",
+    "onDynamicBeamAdded/onDynamicBeamDeleted/onDynamicBeamBroke exist but are empty."
+  ],
+  "fields": {},
+  "functions": {
+    "print": {
+      "desc": "Replaces the standard print: sends the first argument converted to a string to the log (level 'A', tag 'print').",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Only the first argument is used (tostring(...))."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateCorePhysicsStepEnabled": {
+      "desc": "Enables or disables, on the engine side, the call of onPhysicsStep: obj:setPhysicsStepEnabled(true) if controller, powertrain, wheels, thrusters, hydros, beamstate or protocols need it (isPhysicsStepUsed) or if the extension hook is active. Called at the end of init and reset.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "enablePhysicsStepHook": {
+      "desc": "Makes onPhysicsStep relay extensions.hook('onPhysicsStep', dt) and forces the re-evaluation of the engine flag. To be called in onExtensionLoaded by any extension that defines onPhysicsStep (the hook is never disabled afterwards).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onPhysicsStep": {
+      "desc": "Called by the engine at each physics step (high frequency) if the step is enabled. Runs the physics chain (see notes) then the 'onPhysicsStep' extension hook.",
+      "params": {
+        "dtPhys": {
+          "type": "number",
+          "desc": "Physics step in seconds (= physicsDt)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onGraphicsStep": {
+      "desc": "Called by the engine every graphics frame (once per render/simulation frame). Stores lastDt, updates GUI streams, sensors, wheels, AI, inputs, electrics, controllers, extensions (hook 'updateGFX'), hydros, powertrain, etc. in the order described in the notes.",
+      "params": {
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time elapsed since the last frame, in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDebugDraw": {
+      "desc": "Called by the engine every debug draw frame. Updates the shared focus position, calls bdebug.debugDraw, ai.debugDraw, beamstate.debugDraw, controller.debugDraw, hydros.debugDraw, then extensions.hook('onDebugDraw', focusPos) and, if a player is seated, 'onDebugDrawActive'.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "X of the focus position (camera)."
+        },
+        "y": {
+          "type": "number",
+          "desc": "Y of the focus."
+        },
+        "z": {
+          "type": "number",
+          "desc": "Z of the focus."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSystems": {
+      "desc": "Initializes all subsystems in the order described in the notes, emits the 'onInit' hook, enables global write detection (detectGlobalWrites) and sets the physics step flag. Called by init().",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "init": {
+      "desc": "Called by the engine at vehicle spawn. Adjusts package.path to the vehicle folder, loads the modules as globals, decodes initData (lpack) and builds the vehicle data (v.loadVehicleStage2), calls initSystems, loads the base extensions (skeleton, auto folder, gameplayStatistic) and emits 'onVehicleLoaded'.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Vehicle folder (added to package.path and used to load its lua/ scripts)."
+        },
+        "initData": {
+          "type": "string",
+          "desc": "Spawn data serialized with lpack, must contain `vdata`."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "false = asks the engine to unload the Lua; true on success; nil if obj is absent."
+        }
+      ],
+      "internal": true
+    },
+    "onCallEvent": {
+      "desc": "Generic callback used by the engine to call a Lua function by name. Resolves `funName` either as a global (\"maFonction\") or as \"module.function\" (a single level, the module must be a global table) and calls it with `data`. Silently ignores anything that is not a function.",
+      "params": {
+        "funName": {
+          "type": "string",
+          "desc": "Function name, with at most one dot."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Single argument passed."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBeamBroke": {
+      "desc": "Called by the engine when a beam breaks. Relays to beamstate, wheels, powertrain, energyStorage, controller, bdebug, then extensions.hook('onBeamBroke').",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Beam identifier (cid)."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Energy of the break."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBeamDeformed": {
+      "desc": "Called by the engine only for beams that have deformation triggers. Relays to beamstate and controller then to the 'onBeamDeformed' hook.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Beam identifier (cid)."
+        },
+        "ratio": {
+          "type": "number",
+          "desc": "Deformation ratio."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTorsionbarBroken": {
+      "desc": "Called by the engine when a torsion bar breaks; relays to beamstate and to the 'onTorsionbarBroken' hook.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Identifier of the torsion bar."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Energy of the break."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerFound": {
+      "desc": "Called by the engine when a coupler finds a compatible coupler in range. Relays to beamstate, controller, powertrain, energyStorage then to the 'onCouplerFound' hook.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of this vehicle."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the other vehicle."
+        },
+        "nodeDist": {
+          "type": "number",
+          "desc": "Distance between the nodes."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerAttached": {
+      "desc": "Called by the engine when a coupler attaches. Relays to the same modules as onCouplerFound then to the 'onCouplerAttached' hook.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of this vehicle."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the other vehicle."
+        },
+        "attachSpeed": {
+          "type": "number",
+          "desc": "Relative speed at attachment."
+        },
+        "attachEnergy": {
+          "type": "number",
+          "desc": "Energy at attachment."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCouplerDetached": {
+      "desc": "Called by the engine when a coupler detaches. Relays to the same modules then to the 'onCouplerDetached' hook.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of this vehicle."
+        },
+        "obj2id": {
+          "type": "integer",
+          "desc": "Id of the other vehicle."
+        },
+        "obj2nodeId": {
+          "type": "integer",
+          "desc": "Coupler node of the other vehicle."
+        },
+        "breakForce": {
+          "type": "number",
+          "desc": "Detachment force."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSlidenodeDetached": {
+      "desc": "Called by the engine when a slidenode leaves its rail; relays only to the 'onSlidenodeDetached' extension hook.",
+      "params": {
+        "nodeId": {
+          "type": "integer",
+          "desc": "Slidenode node."
+        },
+        "railId": {
+          "type": "integer",
+          "desc": "Rail left."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDynamicBeamAdded": {
+      "desc": "Engine callback when a dynamic beam is added; empty body.",
+      "params": {
+        "dbId": {
+          "type": "integer",
+          "desc": "Dynamic beam id."
+        },
+        "nodeId": {
+          "type": "integer",
+          "desc": "Node."
+        },
+        "tag": {
+          "type": "any",
+          "desc": "Label."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDynamicBeamDeleted": {
+      "desc": "Engine callback when a dynamic beam is removed; empty body.",
+      "params": {
+        "dbId": {
+          "type": "integer",
+          "desc": "Dynamic beam id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDynamicBeamBroke": {
+      "desc": "Engine callback when a dynamic beam breaks; empty body.",
+      "params": {
+        "dbId": {
+          "type": "integer",
+          "desc": "Dynamic beam id."
+        },
+        "energy": {
+          "type": "number",
+          "desc": "Energy."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onDespawnObject": {
+      "desc": "Called by the engine when the vehicle is removed: hydros.destroy(), protocols.destroy() and, if the global odometer exists, odometer.submitStatistic().",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSetClusterPosRelRot": {
+      "desc": "Called by the engine when a node cluster is teleported/repositioned. Enables ghost mode (obj:setGhostEnabled(true)) if ghostOnTp, then emits the 'onSetClusterPosRelRot' hook.",
+      "params": {
+        "cNodeId": {
+          "type": "integer",
+          "desc": "Reference node of the cluster."
+        },
+        "pos": {
+          "type": "vec3",
+          "desc": "New position."
+        },
+        "relRot": {
+          "type": "quat",
+          "desc": "Relative rotation."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleReset": {
+      "desc": "Called by the engine on vehicle reset (I key, recovery…). Re-enables ghost mode if ghostOnReset, resets all modules (order in the notes) and emits the 'onReset' hook.",
+      "params": {
+        "retainDebug": {
+          "type": "boolean|nil",
+          "desc": "Indicates whether the debug state must be kept; passed to onReset (inferred from the name, not used directly here)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onNodeCollision": {
+      "desc": "Called by the engine on each filtered node collision. Fills particlefilter.particleData and passes it to wheels, fire, controller, particlefilter and bdebug.",
+      "params": {
+        "id1": {
+          "type": "integer",
+          "desc": "Colliding node."
+        },
+        "pos": {
+          "type": "vec3",
+          "desc": "Contact position."
+        },
+        "normal": {
+          "type": "vec3",
+          "desc": "Contact normal."
+        },
+        "nodeVel": {
+          "type": "vec3",
+          "desc": "Node velocity."
+        },
+        "perpendicularVel": {
+          "type": "number",
+          "desc": "Velocity perpendicular to the surface."
+        },
+        "slipVec": {
+          "type": "vec3",
+          "desc": "Slip vector."
+        },
+        "slipVel": {
+          "type": "number",
+          "desc": "Slip speed."
+        },
+        "slipForce": {
+          "type": "number",
+          "desc": "Slip force."
+        },
+        "normalForce": {
+          "type": "number",
+          "desc": "Normal force."
+        },
+        "depth": {
+          "type": "number",
+          "desc": "Penetration depth."
+        },
+        "materialId1": {
+          "type": "integer",
+          "desc": "Node material."
+        },
+        "materialId2": {
+          "type": "integer",
+          "desc": "Material of the surface hit."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setControllingPlayers": {
+      "desc": "Called by the engine when the list of players seated in this vehicle changes. Updates playerInfo (seatedPlayers, anyPlayerSeated, firstPlayerSeated), notifies the main controller/powertrain/damageTracker if a player is seated, notifies bdebug, protocols, ai, sounds, then emits 'onPlayersChanged'.",
+      "params": {
+        "players": {
+          "type": "table<integer, boolean>",
+          "desc": "Seated players, 0-based (e.g. {[0]=true})."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setPlayerPersona": {
+      "desc": "Sets playerInfo.persona (the player's persona identifier).",
+      "params": {
+        "persona": {
+          "type": "any",
+          "desc": "Persona identifier."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "exportPersistentData": {
+      "desc": "Called by the engine before a Lua reload: serializes the extensions (serializePackages('reload')) and hands them to the engine via obj:setPersistentData.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "importPersistentData": {
+      "desc": "Called by the engine after a reload: deserializes the persistent data and gives it back to the extensions (deserializePackages).",
+      "params": {
+        "s": {
+          "type": "string",
+          "desc": "Serialized data produced by exportPersistentData."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSettingsChanged": {
+      "desc": "Called by the engine when the settings change: settings.settingsChanged, 'onSettingsChanged' hook, then controller, input, wheels and protocols.settingsChanged.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

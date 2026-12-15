@@ -1,0 +1,123 @@
+{
+  "path": "lua/ge/extensions/gameplay/markers/zoneMarker.lua",
+  "module": "Zone marker without visual: makes a POI interactive when the player's vehicle (the four ground corners of its bounding box) is entirely inside one of the given zone polygons. No icon or decal is drawn. The module returns {create, cluster}; each zoneMarker POI forms its own cluster.",
+  "notes": [
+    "cluster: one per POI (id 'zoneMarker#<poi.id>'). Reads poi.markerInfo.zoneMarker.{zones, pos, radius}; elemData = {poi.data}.",
+    "interactInPlayMode does nothing if the player is walking (interactData.isWalking). The vehicle's 2D distance to the center must be <= radius + 2 m, then points 1, 4, 5 and 8 of bbPoints (bottom or top corners of the box, inferred from code) must all be in a zone (containsPoint2D).",
+    "The 'inside' result is evaluated even without canInteract; adding to the interactive elements requires canInteract.",
+    "All the other methods (update, hide, show, createObjects, clearObjects, setHidden, instantFade) are empty."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Builds a zone marker (instance of C).",
+      "params": {
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed to C:init (unused)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Marker instance."
+        }
+      ],
+      "internal": false
+    },
+    "cluster": {
+      "desc": "Turns each zoneMarker POI into a distinct cluster (no merging) and adds it to allClusters.",
+      "params": {
+        "pois": {
+          "type": "table[]",
+          "desc": "POIs with markerInfo.zoneMarker {zones, pos, radius}."
+        },
+        "allClusters": {
+          "type": "table[]",
+          "desc": "List of clusters completed in place."
+        }
+      },
+      "internal": true
+    }
+  },
+  "classes": {
+    "C": {
+      "desc": "Zone marker without rendering.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "update": {
+          "desc": "Does nothing.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Ignored."
+            }
+          },
+          "internal": true
+        },
+        "setup": {
+          "desc": "Stores zones, cluster, 2D center (visibilityPos with z = 0) and radius (visibilityRadius).",
+          "params": {
+            "cluster": {
+              "type": "table",
+              "desc": "Cluster from cluster()."
+            }
+          },
+          "internal": true
+        },
+        "setHidden": {
+          "desc": "Does nothing.",
+          "params": {
+            "value": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "createObjects": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "hide": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "show": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "instantFade": {
+          "desc": "Does nothing.",
+          "params": {
+            "visible": {
+              "type": "boolean",
+              "desc": "Ignored."
+            }
+          },
+          "internal": false
+        },
+        "clearObjects": {
+          "desc": "Does nothing.",
+          "internal": false
+        },
+        "interactInPlayMode": {
+          "desc": "Adds the cluster's data (elemData) to the interactive elements if the vehicle is entirely in a zone and canInteract is true; no effect on foot.",
+          "params": {
+            "interactData": {
+              "type": "table",
+              "desc": "Frame data: isWalking, vehPos2d, bbPoints, canInteract."
+            },
+            "interactableElements": {
+              "type": "table[]",
+              "desc": "List completed in place."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

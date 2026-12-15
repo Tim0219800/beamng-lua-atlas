@@ -1,0 +1,238 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/driveline/rallyRouteTracker.lua",
+  "module": "Tracking of a vehicle's position along a static rally route. On each update, the position is projected onto the route's segments (local window around the previous segment, then full search if progress is inconsistent), which gives the segment, the remaining distance to the finish (distToTarget) and the lateral offset. A lateral corridor determines the 'onRoute' / 'offRoute' state (with hysteresis in ticks); when off the route, the departure point is stored to compute a recovery position close to the exit point. The module returns a constructor: require(...)(path, options).",
+  "usage": "local tracker = require('/lua/ge/extensions/gameplay/rally/driveline/rallyRouteTracker')(route.path)\ntracker:update(vehPos)\nlocal st = tracker:getState()  -- st.state, st.distToTarget, st.lateralDist",
+  "notes": [
+    "path is a list of points {pos, distToTarget} ordered from start to finish; distToTarget decreases along the route.",
+    "Default options: searchBehind 4, searchAhead 8 (segments), offRouteDistance 8 m (corridor half-width), onRouteDistance 7.9 m, transitionTicks 2, recoveryBackoffDistanceMeters 3 m, maxForwardJump 80 m, maxBackwardJump 20 m. The option recoveryBackoffDistance is accepted as an alias of recoveryBackoffDistanceMeters.",
+    "A local projection is rejected if progress exceeds maxForwardJump/maxBackwardJump; the full projection is then tried, and if it is rejected too the previous projection is kept ('held').",
+    "States: 'unknown' (initial), 'onRoute', 'offRoute'. Switching from one state to the other takes transitionTicks consecutive updates; the offset must be >= offRouteDistance to leave, <= onRouteDistance to return.",
+    "setCorridorWidth clamps the width to [0.1; 15] m.",
+    "The debug* fields (debugLocalCandidate, debugFullCandidate, debugWindow) do not affect behavior."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Tracker returned by the module constructor.",
+      "functions": {
+        "init": {
+          "desc": "Stores the route, merges the options with the default values and resets the state.",
+          "params": {
+            "path": {
+              "type": "table[]",
+              "desc": "Points of the static route."
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "Options overriding the defaults."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "reset": {
+          "desc": "Resets the tracking state. If a position is given, immediately performs an update with full search and jump allowed.",
+          "params": {
+            "pos": {
+              "type": "vec3|nil",
+              "desc": "Initial position."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setDebugCapture": {
+          "desc": "Enables diagnostic capture (computes an additional full projection on each update).",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "true to enable."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setPath": {
+          "desc": "Replaces the tracked route and resets the state.",
+          "params": {
+            "path": {
+              "type": "table[]",
+              "desc": "New points."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setCorridorWidth": {
+          "desc": "Sets the corridor half-width (offRouteDistance, clamped to [0.1; 15] m) and the return threshold (onRouteDistance = offRouteDistance - 0.1).",
+          "params": {
+            "width": {
+              "type": "number",
+              "desc": "Half-width in meters."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "getCorridorWidth": {
+          "desc": "Current half-width of the corridor.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Meters."
+            }
+          ],
+          "internal": false
+        },
+        "getOptions": {
+          "desc": "Current options table (shared, not a copy).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Options."
+            }
+          ],
+          "internal": false
+        },
+        "project": {
+          "desc": "Projects a position onto the route without changing state: full search if options.forceFullSearch, otherwise local around the current segment.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Position."
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "{forceFullSearch = boolean}."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{segmentIdx, xnorm, distSq, lateralDist, distToTarget, routePos}."
+            }
+          ],
+          "internal": false
+        },
+        "_acceptProjection": {
+          "desc": "Accepts or rejects a projection according to the maximum forward/backward jumps relative to the current distance (always accepted if allowJump or first computation).",
+          "params": {
+            "projection": {
+              "type": "table|nil",
+              "desc": "Candidate projection."
+            },
+            "allowJump": {
+              "type": "boolean|nil",
+              "desc": "true to ignore the limits."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if accepted."
+            }
+          ],
+          "internal": true
+        },
+        "_updateRecoveryCandidate": {
+          "desc": "Stores the last recoverable point (distToTarget and position on the route) and computes recoveryDistToTarget = distToTarget + backoff, capped at the start of the route.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Vehicle position."
+            },
+            "projection": {
+              "type": "table",
+              "desc": "Current projection."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "_snapshotDeparture": {
+          "desc": "Records the route exit point (distToTarget, routePos, vehiclePos, lateralDist, segmentIdx) on switching to 'offRoute' and sets the recovery distance.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Vehicle position."
+            },
+            "projection": {
+              "type": "table",
+              "desc": "Current projection."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "_computeDebugWindow": {
+          "desc": "Diagnostic: returns the segment window examined by the local projection ({firstIdx, lastIdx}) or {fullSearch=true}.",
+          "params": {
+            "segmentIdx": {
+              "type": "integer|nil",
+              "desc": "Previous segment."
+            },
+            "forceFullSearch": {
+              "type": "boolean|nil",
+              "desc": "Full search."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Window."
+            }
+          ],
+          "internal": true
+        },
+        "update": {
+          "desc": "Updates tracking with the vehicle position: projection (local then full if needed), update of segmentIdx, xnorm, distToTarget, distFromStart, routePos, lateralDist, then of the onRoute/offRoute state with hysteresis. Returns the retained projection (or the last one if the new one is rejected).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Vehicle position."
+            },
+            "updateOptions": {
+              "type": "table|nil",
+              "desc": "{allowJump, forceFullSearch}."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Projection, nil if pos is nil or projection impossible."
+            }
+          ],
+          "internal": false
+        },
+        "getRecoveryDistToTarget": {
+          "desc": "Remaining distance to the finish at which to reposition the vehicle: starting point of the route exit (if off the route) or last recoverable point, plus a backoff, capped at the start of the route.",
+          "params": {
+            "backoffDistance": {
+              "type": "number|nil",
+              "desc": "Backoff in meters (3 m by default)."
+            }
+          },
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Recovery distToTarget."
+            }
+          ],
+          "internal": false
+        },
+        "getState": {
+          "desc": "Snapshot of the tracker state: state, segmentIdx, xnorm, distToTarget, distFromStart, routePos, lateralDist, offRouteDistance, onRouteDistance, lastRecoverable*, recoveryDistToTarget, departure, projectionSource ('local', 'full', 'held'), localCandidate, fullCandidate, window, searchBehind, searchAhead.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "State."
+            }
+          ],
+          "internal": false
+        }
+      }
+    }
+  }
+}

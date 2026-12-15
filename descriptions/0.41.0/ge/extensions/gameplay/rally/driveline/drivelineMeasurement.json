@@ -1,0 +1,22 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/driveline/drivelineMeasurement.lua",
+  "module": "Empty class (skeleton) intended for measurements on a rally driveline. The constructor require(...)(driveline) calls C:init, which does nothing. No data is stored.",
+  "classes": {
+    "C": {
+      "desc": "Object returned by the module constructor; no attributes or other methods.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing (the driveline parameter is not stored).",
+          "params": {
+            "driveline": {
+              "type": "any",
+              "desc": "Driveline to measure (unused)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

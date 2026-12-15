@@ -1,0 +1,72 @@
+{
+  "path": "lua/ge/extensions/core/cameraModes/autopoint.lua",
+  "module": "Camera filter (isFilter = true, hidden = true): makes the camera aim at a point offset from the vehicle, expressed in vehicle-local coordinates (localOffset), with spring smoothing. It is NOT a selectable camera: camera.lua loads the file like any mode but initCam ignores filters. It is instantiated by other modes (e.g. cameraModes/external.lua: self.autopoint = autopoint(), then autopoint:update(data) every frame). The module returns a constructor: require('core/cameraModes/autopoint')(options), which creates the object C with the given options as initial values.",
+  "usage": "local autopoint = require('core/cameraModes/autopoint')\nlocal ap = autopoint()\nap:setRefNodes(ref, left, back)\nap.localOffset = vec3(0, 0, 1)  -- aim 1 m above the reference point\nap:setSpring(5, 1)\n-- every frame: ap:update(data)",
+  "notes": [
+    "The automatic index gives abbreviated signatures (setRefNodes(leftNodeID, backNodeID), setSpring(accel), update()): the real signatures are setRefNodes(centerNodeID, leftNodeID, backNodeID), setSpring(rate, accel) and update(data).",
+    "update modifies data.res.targetPos (adds the smoothed offset converted to the vehicle basis) then sets data.res.rot to look from data.res.pos toward targetPos. It assumes data.res.pos and data.res.targetPos are already filled by the calling camera, and uses data.veh:getNodePosition (vehicle-local positions).",
+    "The local basis is built from the reference nodes: x = (left - ref), y = (back - ref), z = x cross y (so the y offset is positive toward the rear of the vehicle, per the code's convention)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Filter object returned by the constructor. Fields: isFilter, hidden, localOffset (vec3), refNodes {ref,left,back}, smX/smY/smZ (smoothers).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the filter: isFilter and hidden to true, localOffset to (0,0,0) and default spring (rate 5, accel 1). Called by the constructor.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "setSpring": {
+          "desc": "Creates or recreates the three sigmoid temporal smoothers (X, Y, Z), keeping their current value.",
+          "params": {
+            "rate": {
+              "type": "number",
+              "desc": "Maximum rate of change (units per second)"
+            },
+            "accel": {
+              "type": "number",
+              "desc": "Smoothing acceleration"
+            }
+          },
+          "returns": []
+        },
+        "setRefNodes": {
+          "desc": "Stores the vehicle reference nodes used to build the local basis.",
+          "params": {
+            "centerNodeID": {
+              "type": "integer",
+              "desc": "Center node (ref)"
+            },
+            "leftNodeID": {
+              "type": "integer",
+              "desc": "Left node (left)"
+            },
+            "backNodeID": {
+              "type": "integer",
+              "desc": "Rear node (back)"
+            }
+          },
+          "returns": []
+        },
+        "update": {
+          "desc": "Applies the smoothed offset to data.res.targetPos and orients data.res.rot toward it. Called by the camera that owns this filter.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Frame data: veh, dt, res {pos, targetPos, rot, fov}"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Always true"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

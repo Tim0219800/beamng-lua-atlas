@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/vehiclePing.lua",
+  "module": "\"Vehicle Ping\" node (category `once_f_duration`). Sends a `ping` to the vehicle (`core_vehicleBridge.requestValue(veh, cb, 'ping')`) to make sure previous commands have arrived before continuing. Input pin: `vehId` (default: player). Duration: inactive/started/finished.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Called by the manager when the flowgraph project execution starts; resets the internal state to zero.",
+          "internal": true
+        },
+        "init": {
+          "desc": "Node constructor, called at its creation by the flowgraph editor/manager; initializes the internal state.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Clears the response and goes to `inactive` duration.",
+          "internal": true
+        },
+        "work": {
+          "desc": "When the ping returns, goes to `finished`.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Sends the ping and switches to `started`.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

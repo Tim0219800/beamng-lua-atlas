@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/issues.lua",
+  "module": "\"Issues\" panel of the mission editor. It aggregates the issues detected by the other panels (each window's getMissionIssues method) for all the missions, stores them in mission._issueList and displays a sortable table window \"Mission Issues Overview\". The module returns a constructor: require(...)(missionEditor).",
+  "notes": [
+    "Recognized severities: unknown (-1), minor (1), warning (10), error (50), critical (100). Only warning and error count in importantCount.",
+    "calculateMissionIssues ignores devMission missions when shipping_build is false (development build).",
+    "In drawIssuesWindow, the \"Level\" column is sorted by sortByLevel (column 4) and the \"Availability\" column by sortByAvailability (column 5).",
+    "The window's menus can automatically fix the missionTypeData issues of all the missions (checkContainer(mission, true)) or remove the excess data (checkContainer(mission, true, {})): bulk action, to be used with caution."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the Issues panel. Fields: missionEditor, mission, issues = {list = {...}}.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: remembers missionEditor and initializes issues.list.",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Sets the current mission.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Displayed mission."
+            }
+          },
+          "internal": true
+        },
+        "draw": {
+          "desc": "Displays, for the current mission, the bulleted list of issue labels (or \"No Issues!\"). Does nothing if mission._issueList does not exist.",
+          "internal": true
+        },
+        "drawIssuesWindow": {
+          "desc": "Draws the \"mission_issues\" window: bulk action menu and 7-column table (#, Type, Mission, MissionType, Level, Availability, Label). Clicking a mission opens it in the editor (setMissionById). Respects the preference missionEditor.general.shortIds."
+        },
+        "showIssuesWindow": {
+          "desc": "Shows the \"mission_issues\" editor window."
+        },
+        "calculateMissionIssues": {
+          "desc": "Recomputes all the issues: for each mission, calls setMission on missionTypeWindow then getMissionIssues(mission) on each window that defines it. Fills issue.label, severity, idx, missionId, missionType, level, availability, and for the mission _issueList (importantCount, highestSeverity, icon, color).",
+          "params": {
+            "missionList": {
+              "type": "table[]",
+              "desc": "List of missions."
+            },
+            "windows": {
+              "type": "table[]",
+              "desc": "Editor panels that may have getMissionIssues."
+            },
+            "missionTypeWindow": {
+              "type": "table",
+              "desc": "genericTypeData panel, whose setMission is called for each mission."
+            }
+          }
+        }
+      }
+    }
+  }
+}

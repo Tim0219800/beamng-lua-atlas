@@ -1,0 +1,126 @@
+{
+  "path": "lua/ge/extensions/scenario/race_marker.lua",
+  "module": "Manager of the 3D checkpoint markers of a scenario race. It creates one marker per waypoint with the chosen type (module scenario/raceMarkers/<type>, sideColumnMarker by default), hides or shows them, sets their mode (current, next, hidden...) and updates them every frame. The markers are hidden in photo mode.",
+  "notes": [
+    "M.idToMarker is copied at export: clearMarkerList reassigns the local variable idToMarker, so M.idToMarker no longer follows the table actually used after a first cleanup.",
+    "In setupMarkers, marker:createMarkers() is called twice per marker (once in createRaceMarker, once afterwards).",
+    "The modes passed to setModes are mode names specific to each marker type (see scenario/raceMarkers/*); a waypoint absent from the table receives 'hidden'.",
+    "The global variable photoModeOpen is read to hide the markers."
+  ],
+  "fields": {
+    "idToMarker": {
+      "type": "table",
+      "desc": "Table id -> marker, initial copy of the internal table (see notes)."
+    }
+  },
+  "functions": {
+    "createRaceMarker": {
+      "desc": "Creates a marker of the given type (or the current type by default), calls createMarkers() and, unless detached, registers it for updates and hiding.",
+      "params": {
+        "detached": {
+          "type": "boolean|nil",
+          "desc": "If true, the marker is not managed by this module (no automatic update)."
+        },
+        "type": {
+          "type": "string|nil",
+          "desc": "Module name in scenario/raceMarkers/, for example 'ringMarker'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The created marker."
+        }
+      ],
+      "internal": false
+    },
+    "init": {
+      "desc": "Clears the previous markers and hides those that remain.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "setupMarkers": {
+      "desc": "Chooses the marker type then creates one marker per waypoint and places it on its checkpoint (setToCheckpoint). The old markers are removed first. The markers are indexed by wp.name.",
+      "params": {
+        "wps": {
+          "type": "table[]",
+          "desc": "List of waypoints, each with a name field."
+        },
+        "marker": {
+          "type": "string|nil",
+          "desc": "Module name in scenario/raceMarkers/; nil for the default type sideColumnMarker."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "render": {
+      "desc": "To be called every frame: hides the markers in photo mode (and restores them on exit), otherwise calls marker:update(dt, dtSim) on each.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Real frame duration (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation duration (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "hide": {
+      "desc": "Hides all managed markers.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "show": {
+      "desc": "Shows all managed markers.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "setModes": {
+      "desc": "Sets the mode of each marker from a table waypoint name -> mode; absent names go to 'hidden'.",
+      "params": {
+        "wpModes": {
+          "type": "table<string, string>",
+          "desc": "Mode per waypoint name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setToCheckpoints": {
+      "desc": "Places each marker back on the checkpoint data matching its name.",
+      "params": {
+        "data": {
+          "type": "table<string, table>",
+          "desc": "Checkpoint data per waypoint name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "drawOnMinimap": {
+      "desc": "Asks each marker that supports it (drawOnMinimap) to draw itself on the minimap.",
+      "params": {
+        "td": {
+          "type": "any",
+          "desc": "Drawing context passed as is to the markers (inferred from code)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onClientEndMission": {
+      "desc": "Mission end hook: removes the markers and resets the marker type to default.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

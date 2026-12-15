@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/vehicleSleep.lua",
+  "module": "Freeform delivery submodule that puts to sleep (setActive(0)) the delivery vehicles far from the camera and the player's vehicle, and wakes them when approached, to save simulation time. Only vehicles with a valid sleepDistance in their definition are managed.",
+  "notes": [
+    "sleepDistance must be a number > 0, otherwise it is ignored with a log error.",
+    "Default wakeDistance = max(sleepDistance - 50, sleepDistance * 0.8); if it is absent, invalid or greater than sleepDistance, the default value is used (hysteresis).",
+    "A vehicle falls asleep when the camera AND the player's vehicle are farther than sleepDistance; it wakes as soon as one of the two is closer than wakeDistance.",
+    "cleanup wakes all tracked vehicles."
+  ],
+  "functions": {
+    "setup": {
+      "desc": "Normalizes sleepDistance/wakeDistance in delivery.vehicles and registers the relevant vehicles (active at the start, setActive(1)).",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data with the vehicles array."
+        }
+      },
+      "internal": true
+    },
+    "update": {
+      "desc": "Called every frame: measures the camera/player distances of each tracked vehicle and toggles its active/asleep state.",
+      "internal": true
+    },
+    "getDebugData": {
+      "desc": "Returns an array sorted by id with, for each tracked vehicle, the sleep state and the distances (useful for debug display).",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Entries {id, sleeping, sleepDistance, wakeDistance, cameraDistance, playerVehicleDistance}."
+        }
+      ],
+      "internal": false
+    },
+    "cleanup": {
+      "desc": "Reactivates all tracked vehicles and clears the tracking.",
+      "internal": true
+    }
+  }
+}

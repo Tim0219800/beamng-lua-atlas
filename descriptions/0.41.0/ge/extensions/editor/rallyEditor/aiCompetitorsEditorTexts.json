@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/editor/rallyEditor/aiCompetitorsEditorTexts.lua",
+  "module": "Table of texts (labels, section titles, tooltips) in English for the rally editor's \"AI Competitors\" tab. No code: the module only contains strings read by aiCompetitorsTab and aiCompetitorsEditorPlot. Useful to find the meaning of each of the 26 general parameters of the model and of a competitor's traits.",
+  "notes": [
+    "In the UI, the model's \"skill\" trait is presented under the name \"Pace\" (driverTraitTooltips.Pace).",
+    "The reference time is, according to the help text, replaced in game by the \"silver\" bar time."
+  ],
+  "fields": {
+    "windowDescription": {
+      "type": "string",
+      "desc": "Tab title: \"AI Competitors Configuration\"."
+    },
+    "playerReferenceHelp": {
+      "type": "string",
+      "desc": "Help for the stage reference time (seconds), the basis of the model and the preview."
+    },
+    "driverTraitTooltips": {
+      "type": "table<string, string>",
+      "desc": "Tooltips for the Pace, Consistency, Risk traits."
+    },
+    "generalGroupPresentation": {
+      "type": "table<integer, {title: string, blurb: string}>",
+      "desc": "Title and description of the 6 general parameter groups (same order as the model's generalParamGroups)."
+    },
+    "generalParamLabels": {
+      "type": "table<string, string>",
+      "desc": "Displayed label of each general parameter (key = snake_case name)."
+    },
+    "generalParamTooltips": {
+      "type": "table<string, string>",
+      "desc": "Tooltip of each general parameter."
+    },
+    "outcomeLabels": {
+      "type": "table<integer, string>",
+      "desc": "Short labels of the 5 outcomes: Clean, Push, Minor incident, Major incident, DNF."
+    },
+    "competitorNavigationTooltip": {
+      "type": "string",
+      "desc": "Tooltip of the competitor selector (saving writes the whole list)."
+    },
+    "chart": {
+      "type": "table<string, string>",
+      "desc": "Chart texts: title, subtitle, legendHint, axisLabel, plotTooSmall."
+    },
+    "previewSection": {
+      "type": "table<string, string>",
+      "desc": "Title and subtitle of the Preview section."
+    },
+    "globalSection": {
+      "type": "table<string, string>",
+      "desc": "Title and subtitle of the Global parameters section."
+    },
+    "referenceSection": {
+      "type": "table<string, string>",
+      "desc": "Texts of the reference time and drivers section (title, subtitle, referenceTimeLabel)."
+    },
+    "driverPreviewSection": {
+      "type": "table<string, string>",
+      "desc": "Texts of the Driver preview section (title, subtitle, emptyCompetitors)."
+    },
+    "toolbar": {
+      "type": "table<string, string>",
+      "desc": "Toolbar texts: header, configPathPrefix, reload, save."
+    }
+  }
+}

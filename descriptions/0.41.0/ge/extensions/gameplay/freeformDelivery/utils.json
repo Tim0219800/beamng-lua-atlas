@@ -1,0 +1,284 @@
+{
+  "path": "lua/ge/extensions/gameplay/freeformDelivery/utils.lua",
+  "module": "Utility functions shared by the freeform delivery submodules: vehicle position cache, site object lookup (locations, zones, parking spots), tests for a vehicle's presence in a target area, path resolution, time formatting and player access (vehicle or on foot).",
+  "notes": [
+    "The position cache is never invalidated automatically: getCachedVehiclePosition only recomputes if the entry does not exist; updateVehicleCache / updateVehicleCacheList must be called regularly to refresh it.",
+    "The vec3 returned by getCachedVehiclePosition is the cache's vec3: do not modify it.",
+    "checkParking is called with a tolerance of 0.8 (fixed value in the code).",
+    "findSiteObject searches first by name (byName) then by numeric index (objects[tonumber(siteId)]); sites must contain locations, zones and parkingSpots."
+  ],
+  "functions": {
+    "updateVehicleCache": {
+      "desc": "Updates a vehicle's cached position (without allocation) and marks it valid.",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object (getID, getPositionXYZ)."
+        }
+      },
+      "internal": false
+    },
+    "updateVehicleCacheList": {
+      "desc": "Updates the cache for each vehicle of a list.",
+      "params": {
+        "vehicles": {
+          "type": "table[]",
+          "desc": "List of vehicle objects."
+        }
+      },
+      "internal": false
+    },
+    "getCachedVehiclePosition": {
+      "desc": "Returns a vehicle's cached position (computes it on the first call).",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Shared position, do not modify; nil if veh is invalid."
+        }
+      ],
+      "internal": false
+    },
+    "clearVehicleCache": {
+      "desc": "Clears the entire position cache.",
+      "internal": false
+    },
+    "formatTime": {
+      "desc": "Formats a duration in seconds as H:MM:SS (if at least one hour) or M:SS.",
+      "params": {
+        "seconds": {
+          "type": "number",
+          "desc": "Duration in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Formatted string."
+        }
+      ],
+      "internal": false
+    },
+    "findSiteObject": {
+      "desc": "Finds a site object (location, zone or parking spot) by type and identifier.",
+      "params": {
+        "sites": {
+          "type": "table|nil",
+          "desc": "Sites table with locations, zones, parkingSpots (each with byName and objects)."
+        },
+        "siteType": {
+          "type": "string",
+          "desc": "\"location\", \"zone\" or \"parkingSpot\"."
+        },
+        "siteId": {
+          "type": "string|integer",
+          "desc": "Name or index of the object."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Site object or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleIds": {
+      "desc": "Normalizes a goal: returns goal.vehicleIds, or {goal.vehicleId}, or an empty array.",
+      "params": {
+        "goal": {
+          "type": "table",
+          "desc": "Delivery goal."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "List of delivery vehicle IDs."
+        }
+      ],
+      "internal": false
+    },
+    "checkVehicleInParkingSpot": {
+      "desc": "Tests whether a vehicle is parked in a spot via parkingSpot:checkParking(vehId, 0.8).",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Parking spot object."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Result of checkParking, false if an argument is missing."
+        }
+      ],
+      "internal": false
+    },
+    "checkVehicleInArea": {
+      "desc": "Unified presence test: location (distance <= radius), zone (containsVehicle) or parking spot.",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "siteObj": {
+          "type": "table",
+          "desc": "Site object."
+        },
+        "areaType": {
+          "type": "string",
+          "desc": "\"location\", \"zone\" or \"parkingSpot\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the vehicle is in the area."
+        }
+      ],
+      "internal": false
+    },
+    "resolvePath": {
+      "desc": "Resolves a relative path against the folder of a base file. A path starting with '/' is returned as is.",
+      "params": {
+        "basePath": {
+          "type": "string",
+          "desc": "Path of the reference file."
+        },
+        "relativePath": {
+          "type": "string|nil",
+          "desc": "Path to resolve."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Resolved path, nil if relativePath is nil or folder not found."
+        }
+      ],
+      "internal": false
+    },
+    "findTargetArea": {
+      "desc": "Finds a target area by id in delivery.targetAreas.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data."
+        },
+        "areaId": {
+          "type": "string",
+          "desc": "ID of the target area."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Target area or nil."
+        }
+      ],
+      "internal": false
+    },
+    "findVehicle": {
+      "desc": "Finds a vehicle's definition by id in delivery.vehicles.",
+      "params": {
+        "delivery": {
+          "type": "table",
+          "desc": "Delivery data."
+        },
+        "vehicleId": {
+          "type": "string",
+          "desc": "ID of the delivery vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Vehicle definition or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleObjectByDeliveryId": {
+      "desc": "Converts a delivery vehicle ID into a vehicle object (via gameplay_freeformDelivery_setup.getVehicleId then Sim.upcast).",
+      "params": {
+        "vehicleId": {
+          "type": "string",
+          "desc": "ID of the delivery vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Upcast vehicle object or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getVehiclePositionByDeliveryId": {
+      "desc": "Cached position of the vehicle designated by its delivery ID.",
+      "params": {
+        "vehicleId": {
+          "type": "string",
+          "desc": "ID of the delivery vehicle."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Cached position or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getPlayerVehicle": {
+      "desc": "Returns player 0's vehicle (upcast).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Vehicle object or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getPlayerPosition": {
+      "desc": "Player position: cached position of their vehicle, otherwise the position of the character if walking (gameplay_walk).",
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Position or nil."
+        }
+      ],
+      "internal": false
+    },
+    "getParkingInfo": {
+      "desc": "Details a vehicle's parking in a spot: number of corners in the spot (0 to 4), validity and spot size.",
+      "params": {
+        "veh": {
+          "type": "table",
+          "desc": "Vehicle object."
+        },
+        "parkingSpot": {
+          "type": "table",
+          "desc": "Parking spot object."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{valid, cornerCount, corners, spotSize={x,y,z}}; nil if no corner is in the spot."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

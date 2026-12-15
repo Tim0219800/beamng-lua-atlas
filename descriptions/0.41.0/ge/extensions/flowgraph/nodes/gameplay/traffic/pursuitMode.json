@@ -1,0 +1,29 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/pursuitMode.lua",
+  "module": "Flowgraph node \"Set Pursuit Mode\" (once_instant). Sets the pursuit mode for a traffic vehicle: mode (0 off, 1 to 3 active, -1 arrested), targetId (default: player vehicle), policeId (default: all police). Does nothing if traffic is not 'on'; inserts the target into traffic if absent.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "drawMiddle": {
+          "desc": "Displays \"Traffic not active!\" if traffic is not active.",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "editor node constructor (builder:Middle())"
+            },
+            "style": {
+              "type": "table",
+              "desc": "node drawing style"
+            }
+          }
+        },
+        "workOnce": {
+          "desc": "If traffic is 'on', inserts the target into traffic if needed then calls gameplay_police.setPursuitMode(mode, vehId, policeId).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

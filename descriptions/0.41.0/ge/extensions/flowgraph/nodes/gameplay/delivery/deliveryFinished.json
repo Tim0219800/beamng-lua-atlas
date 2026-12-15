@@ -1,0 +1,26 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/delivery/deliveryFinished.lua",
+  "module": "Flowgraph node \"Delivery Finished\" (category repeat_instant, delivery). Detects the end of the delivery (all objectives reached or manual end via the quick menu). Input pins: flow. Outputs: finished (single pulse), isActive, failed, failReason (empty string on success). Uses isActive, isFinished, isFailed and getFailReason of the freeformDelivery module.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the states and outputs.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets the states and outputs.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Resets the states and outputs.",
+          "internal": true
+        },
+        "work": {
+          "desc": "If flow is active, compares the finished state with the previous state to emit finished only once and fills failed/failReason."
+        }
+      }
+    }
+  }
+}

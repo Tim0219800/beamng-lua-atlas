@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/ui/router/routeHandlers/mainMenuExitHandlers.lua",
+  "module": "Main menu exit handler.",
+  "notes": [
+    "The handler calls dump(...) on every execution: a debug trace left in the game (writes the game context to the log)."
+  ],
+  "functions": {
+    "mainmenuExitHandler": {
+      "desc": "Leaves the main menu: navigates to \"garage\" if garage mode is active (gameplay_garageMode.isActive), otherwise to \"play\" if the game state is \"freeroam\"; does nothing in other cases.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/util/followTheWhiteRabbit.lua",
+  "module": "Small easter egg (Matrix reference): once loaded, the extension creates a \"neo\" console context, activates it and displays a mini text adventure. In this context, the \"throttle\" command answers \"You crash. Game over.\"; other commands are ignored.",
+  "usage": "extensions.load('util_followTheWhiteRabbit')",
+  "notes": [
+    "The console context stays on 'neo' after loading; there is no exit code in this file."
+  ],
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: disables console log timestamps, adds and activates the 'neo' context then displays the intro text.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onConsoleExecuteCommand": {
+      "desc": "Hook called when a command is run in the console. Ignores any context other than 'neo'; for the 'throttle' command, prints \"You crash. Game over.\".",
+      "params": {
+        "context": {
+          "type": "string",
+          "desc": "Active console context"
+        },
+        "cmd": {
+          "type": "string",
+          "desc": "Command entered"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

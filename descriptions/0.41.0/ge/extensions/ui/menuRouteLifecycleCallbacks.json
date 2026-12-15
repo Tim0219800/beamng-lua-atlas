@@ -1,0 +1,16 @@
+{
+  "path": "lua/ge/extensions/ui/menuRouteLifecycleCallbacks.lua",
+  "module": "Small extension that links game events to UI navigation. Currently it contains only one hook: on entering photo mode, it opens the \"pause.photomode\" route via ui_router.",
+  "functions": {
+    "onPhotomodeEnter": {
+      "desc": "Hook called on entering photo mode; navigates to the UI's \"pause.photomode\" route.",
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Result of ui_router.navigate (inferred from code)."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

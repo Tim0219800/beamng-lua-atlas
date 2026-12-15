@@ -1,0 +1,76 @@
+{
+  "path": "lua/ge/extensions/career/modules/uiUtils.lua",
+  "module": "Utility functions for the career interface: status bar data (money, beamXP, vouchers, insurance score), simple per-branch statistics, contextual buttons of the career pause menu, and current level (map). Called by the Vue components (CareerStatus, CareerSimpleStats, pause menu).",
+  "notes": [
+    "The pause buttons are stored by index (functionId) in a local table; callCareerPauseContextButtons(functionId) then calls the corresponding function. Each call to getCareerPauseContextButtons rebuilds and replaces this table.",
+    "Possible buttons: map (or \"my cargo\" in delivery mode), logbook, progress and milestones page (only outside the tutorial and after buying the starter vehicle), certification cancellation, test drive cancellation."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"career_career\"}."
+    }
+  },
+  "functions": {
+    "getCareerStatusData": {
+      "desc": "Data for the CareerStatus Vue component: money, beamXP, vouchers and insurance driving score.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{money, beamXP, vouchers, insuranceScore}."
+        }
+      ],
+      "internal": false
+    },
+    "getCareerSimpleStats": {
+      "desc": "Data for the CareerSimpleStats Vue component: save name and, for each non-skill branch, name, level label, value and min/max bounds of the level.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{saveSlotName, branches = {{name, levelLabel, min, value, max}, ...}}."
+        }
+      ],
+      "internal": false
+    },
+    "storeCareerPauseContextButtons": {
+      "desc": "Stores the pause button functions and assigns each a functionId (index); clears the old table.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table with buttons (list of {label, icon, fun, showIndicator}); each button receives functionId."
+        }
+      },
+      "internal": false
+    },
+    "callCareerPauseContextButtons": {
+      "desc": "Runs the pause button function with index functionId, if it exists.",
+      "params": {
+        "functionId": {
+          "type": "integer",
+          "desc": "Index provided by getCareerPauseContextButtons."
+        }
+      },
+      "internal": false
+    },
+    "getCareerPauseContextButtons": {
+      "desc": "Builds the list of contextual buttons of the career pause menu (depending on delivery, tutorial, certification, test drive) and stores them.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{buttons = {...}}."
+        }
+      ],
+      "internal": false
+    },
+    "getCareerCurrentLevelName": {
+      "desc": "Returns the core_levels.getList() entry matching the loaded level (lowercase comparison with getCurrentLevelIdentifier()).",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Level info, nil if not found."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

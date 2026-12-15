@@ -1,0 +1,166 @@
+{
+  "path": "lua/common/libs/StackTracePlus/StackTracePlus.lua",
+  "module": "StackTracePlus: third-party library (Ignacio Burgueño, MIT license) that produces detailed Lua stack traces: guessed function names when they are missing, known functions and tables of the standard library, and a dump of the local variables of each level. Usable as an error handler for xpcall or pcall. The module returns the table _M.",
+  "usage": "local stp = require(\"libs/StackTracePlus/StackTracePlus\")\nlocal ok, trace = xpcall(myFunction, function(e) return (stp.stacktrace(e)) end)",
+  "notes": [
+    "stacktrace and stacktraceSimple accept an optional first thread argument: if it is not of type thread, the parameters are shifted (message, level, level_limit, dump_locals).",
+    "dump_locals is true by default. level is 1 by default and level_limit stops the climb.",
+    "stacktrace returns two values: the trace (string) and the original error (string or rendering of a table error object).",
+    "add_known_table and add_known_function raise an error if the item is already known to the module (\"Cannot override...\")."
+  ],
+  "functions": {
+    "stacktrace": {
+      "desc": "Collects a detailed stack trace (delimited by \"Stack Traceback >> START/END\"), with the local variables of each Lua level. Suited as an xpcall error handler.",
+      "params": {
+        "thread": {
+          "type": "thread|nil",
+          "desc": "Coroutine to inspect (default: the current coroutine)"
+        },
+        "message": {
+          "type": "string|table|nil",
+          "desc": "Error message or object placed at the head of the trace"
+        },
+        "level": {
+          "type": "integer|nil",
+          "desc": "Starting stack level (default 1)"
+        },
+        "level_limit": {
+          "type": "integer|nil",
+          "desc": "Maximum level to display"
+        },
+        "dump_locals": {
+          "type": "boolean|nil",
+          "desc": "Display local variables (default true)"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "The full trace"
+        },
+        {
+          "type": "string|nil",
+          "desc": "The original error message"
+        }
+      ]
+    },
+    "stacktraceSimple": {
+      "desc": "Variant of stacktrace with the same parameters, producing a simpler trace (inferred from code: same skeleton, without the same detailed formatting).",
+      "params": {
+        "thread": {
+          "type": "thread|nil",
+          "desc": "Coroutine to inspect"
+        },
+        "message": {
+          "type": "string|table|nil",
+          "desc": "Error message"
+        },
+        "level": {
+          "type": "integer|nil",
+          "desc": "Starting level (default 1)"
+        },
+        "level_limit": {
+          "type": "integer|nil",
+          "desc": "Maximum level"
+        },
+        "dump_locals": {
+          "type": "boolean|nil",
+          "desc": "Display locals (default true)"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "The trace"
+        }
+      ]
+    },
+    "add_known_table": {
+      "desc": "Adds a table to the list of known tables, with a description used when displaying local variables.",
+      "params": {
+        "tab": {
+          "type": "table",
+          "desc": "Table to name"
+        },
+        "description": {
+          "type": "string",
+          "desc": "Displayed name"
+        }
+      }
+    },
+    "add_known_function": {
+      "desc": "Adds a function to the list of known functions, with a description used in the traces.",
+      "params": {
+        "fun": {
+          "type": "function",
+          "desc": "Function to name"
+        },
+        "description": {
+          "type": "string",
+          "desc": "Displayed name"
+        }
+      }
+    }
+  },
+  "classes": {
+    "Dumper": {
+      "desc": "Internal object that analyzes a stack (created by Dumper.new(thread)) and accumulates the trace lines.",
+      "functions": {
+        "new": {
+          "desc": "Creates a Dumper bound to a coroutine; adapts getinfo/getlocal (one-level offset if it is the current coroutine).",
+          "params": {
+            "thread": {
+              "type": "thread",
+              "desc": "Inspected coroutine"
+            }
+          },
+          "internal": true
+        },
+        "add": {
+          "desc": "Adds a line of text to the buffer.",
+          "params": {
+            "text": {
+              "type": "string",
+              "desc": "Text"
+            }
+          },
+          "internal": true
+        },
+        "add_f": {
+          "desc": "Adds formatted text (string.format).",
+          "params": {
+            "fmt": {
+              "type": "string",
+              "desc": "Format"
+            },
+            "...": {
+              "type": "any",
+              "desc": "Values"
+            }
+          },
+          "internal": true
+        },
+        "concat_lines": {
+          "desc": "Concatenates the accumulated lines into a string.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Final text"
+            }
+          ],
+          "internal": true
+        },
+        "DumpLocals": {
+          "desc": "Walks through and adds to the trace the local variables of a stack level.",
+          "params": {
+            "level": {
+              "type": "integer",
+              "desc": "Stack level of the function"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

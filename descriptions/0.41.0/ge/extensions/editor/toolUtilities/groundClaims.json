@@ -1,0 +1,162 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/groundClaims.lua",
+  "module": "Shared registry of \"ground claims\" between the editor tools that lay surfaces on the terrain. Each tool publishes, under an owner name, the rings (outlines) it occupies and the margin to respect; the other tools read these rings so as not to encroach on them. A revision counter and fingerprints (fp) make it possible to detect that another tool has moved its terrain.",
+  "usage": "local claims = require('editor/toolUtilities/groundClaims')\nclaims.publish('monOutil', {ring1, ring2}, 0.5)\nlocal obs, roads = claims.obstructions(monRing, 'monOutil', roadRings, 0.1)",
+  "notes": [
+    "Rings are lists of points {x, y} (at least 3). publish does not copy the rings: the caller must republish if it modifies them.",
+    "publish ignores a nil owner and does nothing if the fingerprint (number of points and coordinates, margin) has not changed; a publish without a valid ring clears the claim.",
+    "A ring labeled 'buried' is a terrain held above something (tunnel cover): one can plant on it.",
+    "The state is local to the module (claims table): it is not saved."
+  ],
+  "functions": {
+    "publish": {
+      "desc": "Replaces everything this owner holds with the given rings, with the margin that the others must respect. Increments the revision only if the content changed.",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner name (table key); nil = no effect."
+        },
+        "rings": {
+          "type": "table[]|nil",
+          "desc": "Rings of points {x, y}; those with fewer than 3 points are ignored."
+        },
+        "margin": {
+          "type": "number|nil",
+          "desc": "Margin (m) that the other tools leave around; default 0 (flush junction)."
+        },
+        "tags": {
+          "type": "table|nil",
+          "desc": "Label per ring (same index as rings), so that a tool editing this thing ignores its own copies (see obstructions)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "clear": {
+      "desc": "Clears an owner's claim (publish without a ring).",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner name."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "extents": {
+      "desc": "For each other owner, its fingerprint fp and the box {x0, y0, x1, y1} that its terrain covers, margin included. Used to know WHERE another's terrain has moved.",
+      "params": {
+        "owner": {
+          "type": "any",
+          "desc": "Owner excluded from the result."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<any, table>",
+          "desc": "owner -> { fp, box }."
+        }
+      ],
+      "internal": false
+    },
+    "others": {
+      "desc": "Adds to out all the rings of the other owners (without the margin). The exclusion prevents a tool from subtracting its own terrain from itself.",
+      "params": {
+        "out": {
+          "type": "table|nil",
+          "desc": "Output list (created if nil)."
+        },
+        "owner": {
+          "type": "any",
+          "desc": "Excluded owner."
+        },
+        "flushOnly": {
+          "type": "boolean|nil",
+          "desc": "Keeps only the claims without margin (terrain that we join flush with)."
+        },
+        "tags": {
+          "type": "table|nil",
+          "desc": "If provided, receives the label of each ring (false if none) at the ring's index in out."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The out list."
+        }
+      ],
+      "internal": false
+    },
+    "keepOut": {
+      "desc": "Like others, but each ring is enlarged by the margin requested by its owner (geom.outsetClosedRing2D): what must be subtracted from one's own terrain. A claim without margin is returned as is.",
+      "params": {
+        "out": {
+          "type": "table|nil",
+          "desc": "Output list."
+        },
+        "owner": {
+          "type": "any",
+          "desc": "Excluded owner."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The out list."
+        }
+      ],
+      "internal": false
+    },
+    "obstructions": {
+      "desc": "Everything that is near ring and that its owner must not cover: the supplied road rings enlarged by roadMargin, plus the claim of each other tool enlarged by its margin. Only elements whose box touches that of ring are kept.",
+      "params": {
+        "ring": {
+          "type": "table",
+          "desc": "Outline tested (at least 3 points); otherwise returns two empty tables."
+        },
+        "owner": {
+          "type": "any",
+          "desc": "Excluded owner."
+        },
+        "roadRings": {
+          "type": "table[]|nil",
+          "desc": "Road rings supplied by the caller."
+        },
+        "roadMargin": {
+          "type": "number|nil",
+          "desc": "Margin applied to roads (m)."
+        },
+        "pad": {
+          "type": "number|nil",
+          "desc": "Enlarges the box that defines \"near\"."
+        },
+        "skip": {
+          "type": "any|nil",
+          "desc": "Ignores the rings carrying this label (a site being edited does not obstruct itself)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Obstacle rings."
+        },
+        {
+          "type": "table<table, boolean>",
+          "desc": "Set of the output rings that are roads."
+        }
+      ],
+      "internal": false
+    },
+    "sig": {
+      "desc": "Revision counter, incremented on every publication that changes something. Lets a tool notice that another's terrain has moved without knowing it directly.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Current revision."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

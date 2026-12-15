@@ -1,0 +1,100 @@
+{
+  "path": "lua/vehicle/htmlTexture.lua",
+  "module": "Helper to display a web page (HTML/JS) on a vehicle texture (dashboard screen, display). `create` or `new` creates a web view (obj:createWebView) bound to a material/texture tag; `call` or the callJS method then run a JavaScript function in that page with JSON-encoded data. To be used from a vehicle controller or extension.",
+  "usage": "local htmlTexture = require('htmlTexture')\nlocal screen = htmlTexture.new('@dashScreen', 'local://local/vehicles/mycar/dash.html', 512, 256, 30)\nscreen:callJS('setSpeed', {kmh = 90})\n-- or without an object:\nhtmlTexture.create('@dashScreen', uri, 512, 256, nil, 'automatic')\nhtmlTexture.call('@dashScreen', 'setSpeed', {kmh = 90})",
+  "notes": [
+    "usagemode: nil or 'automatic' (id 1, continuous refresh, fps = fps or 25 by default), 'once' (id 0, rendered once, fps forced to 0), 'manual' (id 2, rendered on demand, fps forced to 0). Any other value leaves the id at 0 but keeps fps as is.",
+    "The JS code executed is the string `jsMethod(<JSON of data>)`: jsMethod must be the name of an existing global JavaScript function (or path) in the page; data is encoded with jsonEncode.",
+    "Objects created by new have the fields webViewTag, uri, width, height, fps, usageModeID and the methods callJS(jsMethod, data) and streamJS(streamName, jsMethod, data) (JS stream queue via obj:queueWebViewStreamJS).",
+    "The code comment says that create can only be used for one's own vehicle."
+  ],
+  "fields": {},
+  "functions": {
+    "new": {
+      "desc": "Creates a web view and returns a convenience object with the methods callJS and streamJS.",
+      "params": {
+        "webViewTag": {
+          "type": "string",
+          "desc": "Identifier/tag of the material's web texture."
+        },
+        "uri": {
+          "type": "string",
+          "desc": "Address of the HTML page to display."
+        },
+        "width": {
+          "type": "integer",
+          "desc": "Texture width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "desc": "Texture height in pixels."
+        },
+        "fps": {
+          "type": "number|nil",
+          "desc": "Frames per second (automatic mode only, 25 by default)."
+        },
+        "usagemode": {
+          "type": "string|nil",
+          "desc": "'automatic' (default), 'once' or 'manual'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Object {webViewTag, uri, width, height, fps, usageModeID} with callJS(jsMethod, data) and streamJS(streamName, jsMethod, data)."
+        }
+      ],
+      "internal": false
+    },
+    "create": {
+      "desc": "Creates a web view without returning an object (same usagemode logic as new). Intended for the owning vehicle.",
+      "params": {
+        "webViewTag": {
+          "type": "string",
+          "desc": "Tag of the web texture."
+        },
+        "uri": {
+          "type": "string",
+          "desc": "Address of the HTML page."
+        },
+        "width": {
+          "type": "integer",
+          "desc": "Width in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "desc": "Height in pixels."
+        },
+        "fps": {
+          "type": "number|nil",
+          "desc": "Frames per second (25 by default in automatic mode)."
+        },
+        "usagemode": {
+          "type": "string|nil",
+          "desc": "'automatic' (default), 'once' or 'manual'."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "call": {
+      "desc": "Queues the execution of `jsMethod(<JSON>)` in the web view identified by its tag (obj:queueWebViewJS).",
+      "params": {
+        "webViewTag": {
+          "type": "string",
+          "desc": "Tag of the web view."
+        },
+        "jsMethod": {
+          "type": "string",
+          "desc": "Name of the JavaScript function to call."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Argument encoded as JSON (jsonEncode)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    }
+  }
+}

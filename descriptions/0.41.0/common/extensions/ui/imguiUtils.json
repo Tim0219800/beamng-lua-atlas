@@ -1,0 +1,420 @@
+{
+  "path": "lua/common/extensions/ui/imguiUtils.lua",
+  "module": "High-level ImGui toolbox (ui_imguiUtils): UI scale change, texture loading, dropdown menu buttons (DropdownButton/Selectable/Select), recursive display of a Lua table as a tree or in key/value columns, a small key/value app, and display of a sampled float with min/max (SampleFloatDisplay). Useful for a modder's ImGui debug tools. Everything goes through ui_imgui; some functions assume the editor is present (editor.uiIconImageButton).",
+  "usage": "local iu = ui_imguiUtils\n-- in an ImGui callback:\niu.SampleFloatDisplay('rpm', electrics.values.rpm, 0.5, 1)\niu.addRecursiveTreeTable(myTable, '/my', false)",
+  "notes": [
+    "DropdownButton, DropdownSelectable and DropdownSelect call editor.uiIconImageButton when an icon is provided: this requires the editor (global editor) to be loaded.",
+    "DropdownSelectable uses imgui.tooltip, defined in imgui_custom_luaintf.",
+    "SampleFloatDisplay stores a state per ImGui id (GetID1) in sampleFloatDisplayState and feeds dataTbl on every call without ever emptying it: slow memory leak if used continuously.",
+    "CreateSampleFloatDisplay: the PlotLines graph is commented out; only the text is displayed. Right click = reset, PageUp/PageDown = interval ±0.05 s (hover only).",
+    "addRecursiveTreeTable: sub-tables with more than 3 elements at depth > 2 are collapsed in a CollapsingHeader. float3 userdata are displayed as float3(x,y,z), functions list their local variables.",
+    "renderSubTree uses the global variable noColumns (not defined in the local scope, hence nil): the noColumns option is not propagated to sub-levels.",
+    "keyValueTable calls imgui.Columns(2, tostring(k)) with a variable k not defined at that point (nil): the columns id is therefore \"nil\".",
+    "IsWindowHovered expects windowSize as an ImVec2 pointer (windowSize[0].x), not as a plain ImVec2.",
+    "changeUIScale multiplies the scale by GetWindowDpiScale() unless the editor is present with the preference ui.general.dpiAware set to false; it writes imgui.uiscale[0] and FontGlobalScale.",
+    "The local functions pointToLine, getlocal, testTableRecursive etc. are not exported."
+  ],
+  "fields": {
+    "sampleFloatDisplayState": {
+      "type": "table",
+      "desc": "States of the sampled displays, keyed by ImGui id."
+    }
+  },
+  "functions": {
+    "changeUIScale": {
+      "desc": "Sets the ImGui UI scale (imgui.uiscale[0]) and the IO's FontGlobalScale, taking the window's DPI scaling into account according to the editor preference.",
+      "params": {
+        "uiscale": {
+          "type": "number",
+          "desc": "Desired scale (1 = 100%)."
+        }
+      },
+      "returns": []
+    },
+    "drawCursorPos": {
+      "desc": "Draws a small red cross (8 px) at a screen position, by default the current ImGui cursor position; used to debug placement.",
+      "params": {
+        "posX": {
+          "type": "number|nil",
+          "desc": "Screen X; default: window position + cursor X."
+        },
+        "posY": {
+          "type": "number|nil",
+          "desc": "Screen Y; default: window position + cursor Y."
+        }
+      },
+      "returns": []
+    },
+    "texObj": {
+      "desc": "Loads a texture via ImTextureHandler and returns a table usable with ImGui.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Image path, e.g. '/ui/...png'."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{file = file name, path, tex = ImTextureHandler, texId (legacy, do not use), size = size}."
+        }
+      ]
+    },
+    "DropdownItem": {
+      "desc": "Creates an item for DropdownButton.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Text."
+        },
+        "icon": {
+          "type": "any|nil",
+          "desc": "Icon."
+        },
+        "func": {
+          "type": "function",
+          "desc": "Callback called on selection."
+        },
+        "tooltip": {
+          "type": "string|nil",
+          "desc": "Tooltip."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{label, icon, func, tooltip}."
+        }
+      ]
+    },
+    "DropdownSelectableItem": {
+      "desc": "Creates an item for DropdownSelectable.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Text."
+        },
+        "active": {
+          "type": "boolean",
+          "desc": "Selected state."
+        },
+        "func": {
+          "type": "function",
+          "desc": "Callback called on selection."
+        },
+        "tooltip": {
+          "type": "string|nil",
+          "desc": "Tooltip."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{label, active, func, tooltip}."
+        }
+      ]
+    },
+    "DropdownButton": {
+      "desc": "Displays a button (text or icon) that opens a popup listing DropdownItem items, to be placed below the button or to its right (horizontal).",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Button text."
+        },
+        "size": {
+          "type": "ImVec2|nil",
+          "desc": "Button size."
+        },
+        "items": {
+          "type": "table",
+          "desc": "List of DropdownItem items."
+        },
+        "icon": {
+          "type": "any|nil",
+          "desc": "Icon; otherwise text button."
+        },
+        "horizontal": {
+          "type": "boolean|nil",
+          "desc": "Popup to the right rather than below, items on one line."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "See the code: returns false in the observed paths."
+        }
+      ]
+    },
+    "DropdownSelectable": {
+      "desc": "Button opening a popup of checkable items (DropdownSelectableItem); right click can open a second menu (itemsRMB).",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Button text."
+        },
+        "items": {
+          "type": "table",
+          "desc": "DropdownSelectableItem items."
+        },
+        "icon": {
+          "type": "any|nil",
+          "desc": "Icon, otherwise SmallButton."
+        },
+        "iconSize": {
+          "type": "ImVec2|nil",
+          "desc": "Icon size before UI scaling, 32x32 by default."
+        },
+        "popupWidth": {
+          "type": "number|nil",
+          "desc": "Popup width."
+        },
+        "onChangeFunc": {
+          "type": "function|nil",
+          "desc": "Change callback."
+        },
+        "tooltip": {
+          "type": "string|nil",
+          "desc": "Tooltip."
+        },
+        "itemsRMB": {
+          "type": "table|nil",
+          "desc": "Right-click menu items."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false in the observed paths."
+        }
+      ]
+    },
+    "DropdownSelect": {
+      "desc": "Dropdown list: the button shows the current item items[selectedItem[0]]; the popup lets you choose another.",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "ImGui identifier (appended after ##)."
+        },
+        "size": {
+          "type": "ImVec2|nil",
+          "desc": "Button size."
+        },
+        "selectedItem": {
+          "type": "table",
+          "desc": "Integer pointer (IntPtr), index [0] = selected item."
+        },
+        "items": {
+          "type": "table",
+          "desc": "List of items with label and icon."
+        },
+        "horizontal": {
+          "type": "boolean|nil",
+          "desc": "Popup to the right."
+        },
+        "excludeCurrent": {
+          "type": "boolean|nil",
+          "desc": "Hides the current item in the list (inferred from the name)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "See the code; false by default."
+        }
+      ]
+    },
+    "IsWindowHovered": {
+      "desc": "Tests whether the mouse is inside a given window rectangle (position + size).",
+      "params": {
+        "windowPos": {
+          "type": "ImVec2",
+          "desc": "Position, e.g. im.GetWindowPos()."
+        },
+        "windowSize": {
+          "type": "table",
+          "desc": "Size as a pointer: windowSize[0].x / .y are used."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if the mouse is strictly inside."
+        }
+      ]
+    },
+    "displayKeyValues": {
+      "desc": "Displays the key: value pairs of a Lua table; sub-tables become recursive TreeNodes.",
+      "params": {
+        "tbl": {
+          "type": "table|nil",
+          "desc": "Table to display."
+        }
+      },
+      "returns": []
+    },
+    "CreateKeyValApp": {
+      "desc": "Creates a simple ImGui window with a TreeNode that displays a Lua table key/value.",
+      "params": {
+        "window": {
+          "type": "string",
+          "desc": "Window title."
+        },
+        "section": {
+          "type": "string",
+          "desc": "TreeNode title."
+        },
+        "tbl": {
+          "type": "table",
+          "desc": "Table to display."
+        },
+        "callback": {
+          "type": "function|nil",
+          "desc": "Called when the TreeNode is open, before display."
+        }
+      },
+      "returns": []
+    },
+    "keyValueTable": {
+      "desc": "Displays a table in two columns (sorted keys / recursive values).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table."
+        },
+        "fullpath": {
+          "type": "string",
+          "desc": "Current path (e.g. '/root'), used for ImGui ids."
+        },
+        "highlightCallback": {
+          "type": "function|nil",
+          "desc": "Called (path, key, value) when an item is hovered."
+        },
+        "itemCallback": {
+          "type": "function|nil",
+          "desc": "Called (begin, path, key, value) before (true) then after (false) each entry; the return value of the begin call decides whether the entry is displayed."
+        }
+      },
+      "returns": []
+    },
+    "addRecursiveTreeTable": {
+      "desc": "Displays any Lua value: tables as a tree or in columns, colored booleans/numbers/strings, float3, functions (names of local variables), other types with tostring.",
+      "params": {
+        "data": {
+          "type": "any",
+          "desc": "Value to display."
+        },
+        "fullpath": {
+          "type": "string",
+          "desc": "Current path; the number of '/' gives the depth."
+        },
+        "noColumns": {
+          "type": "boolean|nil",
+          "desc": "Forces the tree instead of columns."
+        },
+        "highlightCallback": {
+          "type": "function|nil",
+          "desc": "Hover callback."
+        },
+        "itemCallback": {
+          "type": "function|nil",
+          "desc": "Per-entry begin/end callback."
+        }
+      },
+      "returns": []
+    },
+    "cell": {
+      "desc": "Displays two texts in two column cells (Text then NextColumn twice).",
+      "params": {
+        "a": {
+          "type": "string",
+          "desc": "Column 1 text."
+        },
+        "b": {
+          "type": "string",
+          "desc": "Column 2 text."
+        }
+      },
+      "returns": []
+    },
+    "CreateSampleFloatDisplay": {
+      "desc": "Creates a sampled float display: the returned object has a draw(newValue) method that shows the value sampled every sampleTime seconds, with a tooltip (last, sampled, min, max).",
+      "params": {
+        "sampleTimeInSeconds": {
+          "type": "number|nil",
+          "desc": "Sampling interval, 1 by default."
+        },
+        "startingValue": {
+          "type": "number|nil",
+          "desc": "Initial value, 0 by default."
+        },
+        "precision": {
+          "type": "integer|nil",
+          "desc": "Decimals, 6 by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "ValueSampler with precision and draw."
+        }
+      ]
+    },
+    "SampleFloatDisplay": {
+      "desc": "One-line version of CreateSampleFloatDisplay: creates the display on first use (key = imgui.GetID1(id)), then draws it with value.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Unique identifier of the display."
+        },
+        "value": {
+          "type": "number",
+          "desc": "Current value."
+        },
+        "sampleTimeInSeconds": {
+          "type": "number|nil",
+          "desc": "Interval (first creation)."
+        },
+        "precision": {
+          "type": "integer|nil",
+          "desc": "Decimals (first creation)."
+        }
+      },
+      "returns": []
+    }
+  },
+  "classes": {
+    "ValueSampler": {
+      "desc": "Internal object returned by CreateSampleFloatDisplay: measures time, stores the sampled value st and the observed min/max.",
+      "functions": {
+        "get": {
+          "desc": "Adds the elapsed time, updates min/max with the sample, and returns the sampled value.",
+          "params": {
+            "sample": {
+              "type": "number",
+              "desc": "Current value."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Sampled value (updated every sampleTime seconds)."
+            },
+            {
+              "type": "number",
+              "desc": "Observed minimum."
+            },
+            {
+              "type": "number",
+              "desc": "Observed maximum."
+            }
+          ]
+        },
+        "reset": {
+          "desc": "Resets min/max, sampled value and time to zero.",
+          "params": {},
+          "returns": []
+        }
+      }
+    }
+  }
+}

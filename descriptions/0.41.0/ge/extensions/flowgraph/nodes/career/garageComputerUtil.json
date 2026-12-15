@@ -1,0 +1,59 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/garageComputerUtil.lua",
+  "module": "Flowgraph node \"Garage Computer Util\" (category repeat_instant, ui color/icon), helper for the garage tutorial. One-frame output impulses: computerOpened (computer menu opened), tuningStarted, tuningApplied, shoppingStarted (parts shopping opened), partInstalled, transactionComplete.",
+  "notes": [
+    "The descriptions of the partInstalled and transactionComplete pins say \"part shopping opened\" (copy-paste in the game)."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: sets all outputs to false, applies the received flags then clears them.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onComputerMenuOpened": {
+          "desc": "Hook: garage computer menu opened.",
+          "internal": true
+        },
+        "onCareerTuningStarted": {
+          "desc": "Hook: tuning started.",
+          "internal": true
+        },
+        "onCareerTuningApplied": {
+          "desc": "Hook: tuning applied.",
+          "internal": true
+        },
+        "onPartShoppingStarted": {
+          "desc": "Hook: parts shopping opened.",
+          "internal": true
+        },
+        "onPartShoppingPartInstalled": {
+          "desc": "Hook: part installed.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "part data (unused)"
+            }
+          },
+          "internal": true
+        },
+        "onPartShoppingTransactionComplete": {
+          "desc": "Hook: purchase transaction completed.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

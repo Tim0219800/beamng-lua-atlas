@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/firstElement.lua",
+  "module": "Node \"Get First Element of Table\" (repeat_instant). Returns the first element (index 1) of a table. Input: table. Output: firstElement (any).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Sets oldPos to nil (field unused afterwards).",
+          "internal": true
+        },
+        "getFirstElement": {
+          "desc": "Returns table[1] of the input pin table (the argument is not used).",
+          "params": {
+            "table": {
+              "type": "table",
+              "desc": "Ignored: the function rereads the input pin."
+            }
+          },
+          "internal": false
+        },
+        "work": {
+          "desc": "Writes the first element to firstElement if the table is connected.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "path": "lua/ge/extensions/scenario/distanceGoal.lua",
+  "module": "\"distance\" scenario goal (goals.vehicles with id = 'distance'): the distance between the goal's vehicle and a target scenetree object must not leave [minDistance, maxDistance]. Useful for chase or convoy scenarios. Called by the scenario_scenarios goal system.",
+  "usage": "-- scenario JSON:\n-- {\"id\":\"distance\", \"value\":{\"target\":\"police\", \"maxDistance\":80, \"minDistance\":5, \"distanceEnable\":60, \"purpose\":\"fail\", \"msg\":\"Trop loin\"}}",
+  "notes": [
+    "instance.value options: target (name of a scenetree object, required in practice), maxDistance, minDistance, distanceEnable (all numbers, meters), purpose ('fail' by default or 'win'), msg.",
+    "distanceEnable: as long as the vehicle has never gone below this distance from the target, the limits are not checked. Once it has gone below, status.checkForCarDistance stays true.",
+    "Checks are done on the 'onRaceTick' state.",
+    "If scenario.targetName exists, the goal also fails as soon as the vehicle is within 5 m or less of that object (message 'DistanceBetweenSceneObjects.fail.msg'), otherwise status.result = 'passed'.",
+    "Probable bug: if target is nil, the error log concatenates instance.value.target (nil) and crashes; getVehicleByName(nil) is also called without a guard.",
+    "In showMsg, the expression {txt = ...} or {...} never falls back to the default victory message."
+  ],
+  "fields": {
+    "instances": {
+      "type": "table",
+      "desc": "List of valid 'distance' goals, filled by init()."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Resets instances and adds each goal id='distance' whose numeric options are valid; purpose is 'fail' if absent; checkForCarDistance is set to false.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "processState": {
+      "desc": "Called on every scenario state; on 'onRaceTick' measures the distance to the target vehicle and ends the scenario (victory or defeat depending on purpose) if it leaves the bounds.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        },
+        "state": {
+          "type": "string",
+          "desc": "State name; 'onRaceTick' handled."
+        },
+        "stateData": {
+          "type": "table",
+          "desc": "State data (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFinalStatus": {
+      "desc": "Sends each instance's result to statistics_statistics.setGoalProgress at the end of the scenario.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Current scenario."
+        },
+        "instance": {
+          "type": "table|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

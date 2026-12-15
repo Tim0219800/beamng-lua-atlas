@@ -1,0 +1,285 @@
+{
+  "path": "lua/ge/extensions/ui/photomode/session.lua",
+  "module": "Photo mode session orchestrator. It opens and closes the session: simulation pause (pause request \"ui_pause_photomode\"), solo split-screen view, capture then restoration of camera / scene / effects / advanced render / node grabber states, session free camera, global flag photoModeOpen. It also handles route profiles (pause, garage), the persistent session (setting photomodePersistentSession), the panel surface mode, exit confirmation and the payload (route payload) sent to the Vue UI.",
+  "usage": "ui_photomode_session.beginPhotomodeSession({profile = \"garage\"})\n-- ... settings via ui_photomode_scene / _camera / _effects ...\nui_photomode_session.endPhotomodeSession()",
+  "notes": [
+    "Profiles: \"pause\" (default, no control hidden) and \"garage\" (hides timeOfDay and cloudCover of the scene, motionBlur of the effects, terrainLodScale/grassDensity/cloudQuality of advanced render, and disables the motionBlurCapture feature). An unknown profile falls back to \"pause\". This is only a UI visibility policy: direct Lua calls are not blocked.",
+    "Order of beginPhotomodeSession: profile, pause, solo view, refresh of capture defaults, captureRestoreState (camera, scene, effects, advanced render), captureNodeGrabberRestoreState, default presets, free camera, suppressions (photoModeOpen = true), sessionActive = true, then restoration of the persistent state if enabled. endPhotomodeSession does the reverse and puts the profile back to \"pause\".",
+    "The \"Prioritize Resolution\" quality application (applyPlatformPhotomodeQualityMode) is commented out in begin/end: it is not used in this version.",
+    "The exit confirmation shows a dialog via guihooks.trigger(\"showConfirmationDialog\", ...) with the Lua callbacks ui_photomode_session.cancelExitConfirmation() and confirmExit(); confirmExit then navigates to the requested route via extensions.ui_router.navigate with a one-time bypass of the confirmation.",
+    "Game bug: isDebugEnabled and setDebugEnabled of this module read/write a global variable isDebugEnabled, not declared in this file, and not the state of ui_photomode_shared; isDebugEnabled() therefore returns nil until setDebugEnabled has been called, and logDebug of ui_photomode_shared is not affected.",
+    "setHiddenCameraInputEnabled pushes/pops the \"PhotoModeCamera\" action map (player 0)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: ui_photomode_shared, _camera, _scene, _flash, _effects, _advancedRender, _capture, _presets, core_settings_graphic."
+    }
+  },
+  "functions": {
+    "beginPhotomodeSession": {
+      "desc": "Starts the photo mode session (pause, free camera, restore states, world suppressions). Ignored if a session is already active.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "options.profile: \"pause\" (default) or \"garage\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the session started, false if it was already active."
+        }
+      ],
+      "internal": false
+    },
+    "endPhotomodeSession": {
+      "desc": "Ends the session: ends the capture in progress, saves the persistent state if enabled, restores scene, effects, advanced render, camera, node grabber, solo view, suppressions and pause, then resets the temporary presets. Does nothing if everything is already inactive.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a closing was done, false if the session was already inactive."
+        }
+      ],
+      "internal": false
+    },
+    "isPhotomodeSessionActive": {
+      "desc": "Indicates whether a photo mode session is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Value of S.sessionActive."
+        }
+      ],
+      "internal": false
+    },
+    "isCaptureInProgress": {
+      "desc": "Indicates whether a capture is in progress (delegates to ui_photomode_capture).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a capture is in progress."
+        }
+      ],
+      "internal": false
+    },
+    "isPersistentSessionEnabled": {
+      "desc": "Reads the photomodePersistentSession setting (if enabled, the session settings are stored on close and reapplied at the next opening).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the persistent session is enabled."
+        }
+      ],
+      "internal": false
+    },
+    "setPersistentSessionEnabled": {
+      "desc": "Writes the persistent session setting; on disabling, clears the stored persistent state, then notifies the UI of the settings.",
+      "params": {
+        "value": {
+          "type": "boolean|any",
+          "desc": "New value (normalized to a boolean)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok=boolean, enabled=boolean}."
+        }
+      ],
+      "internal": false
+    },
+    "getPanelSurfaceMode": {
+      "desc": "Returns the panel surface mode, \"hidden\" or \"settings\" (\"hidden\" if the stored value is invalid).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"hidden\" or \"settings\"."
+        }
+      ],
+      "internal": false
+    },
+    "setPanelSurfaceMode": {
+      "desc": "Changes the panel surface mode; refuses values other than \"hidden\" and \"settings\".",
+      "params": {
+        "mode": {
+          "type": "string",
+          "desc": "\"hidden\" or \"settings\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok=boolean, mode=string}."
+        }
+      ],
+      "internal": false
+    },
+    "getRoutePayload": {
+      "desc": "Builds the payload sent to the UI: contractVersion, sessionActive, capabilities, capture, persistentSession, panelSurfaceMode, mediaActions, resolutionPresets, suppressions.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Photo mode route payload."
+        }
+      ],
+      "internal": false
+    },
+    "buildCapabilities": {
+      "desc": "Computes the capabilities displayed by the UI: active profile, hidden controls, sections, features (upload, steam, openShareUrl, overlays, resolutionPresets, motionBlurCapture, advancedRenderTuning, developerTools...), build (shipping/developer) and advanced render state. The active profile's features take precedence.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Capabilities table."
+        }
+      ],
+      "internal": false
+    },
+    "requestExitConfirmation": {
+      "desc": "Stores the requested exit navigation and shows a confirmation dialog (different text if the persistent session is enabled). Does nothing more if a confirmation is already pending.",
+      "params": {
+        "route": {
+          "type": "table|any",
+          "desc": "Target route (uses route.name if context.routeName is absent)."
+        },
+        "params": {
+          "type": "any",
+          "desc": "Route parameters to store."
+        },
+        "context": {
+          "type": "table|nil",
+          "desc": "{routeName?, options?} ."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if no valid route name, otherwise true."
+        }
+      ],
+      "internal": false
+    },
+    "cancelExitConfirmation": {
+      "desc": "Cancels the pending exit (the dialog's \"back\" button) and re-enables the hidden camera input if it was.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "confirmExit": {
+      "desc": "Confirms the exit: enables the confirmation bypass then navigates to the stored route with extensions.ui_router.navigate.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|any",
+          "desc": "false if no navigation is pending, otherwise the result of ui_router.navigate."
+        }
+      ],
+      "internal": false
+    },
+    "consumeExitConfirmationBypass": {
+      "desc": "Reads and consumes the exit confirmation bypass flag (used by the photo mode route guard).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the bypass was armed (it is then disarmed)."
+        }
+      ],
+      "internal": false
+    },
+    "isDebugEnabled": {
+      "desc": "Returns the global variable isDebugEnabled (see the bug in the notes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Value of the global isDebugEnabled."
+        }
+      ],
+      "internal": false
+    },
+    "setDebugEnabled": {
+      "desc": "Sets the global isDebugEnabled, propagates the setting to the screenshot API (setDebugTracingEnabled) and logs.",
+      "params": {
+        "value": {
+          "type": "any",
+          "desc": "Enabled only if value == true."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "traceCaptureDebug": {
+      "desc": "Logs a capture debug message: \"scope\" followed by the serialized payload (JSON).",
+      "params": {
+        "scope": {
+          "type": "string|nil",
+          "desc": "Label (\"capture\" by default)."
+        },
+        "payload": {
+          "type": "any",
+          "desc": "Data to append."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setHiddenCameraInputEnabled": {
+      "desc": "Enables or disables the hidden photo camera inputs by pushing/popping the \"PhotoModeCamera\" action map. No effect if the state does not change.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Enabled only if enabled == true."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always true."
+        }
+      ],
+      "internal": false
+    },
+    "onPhotomodeRouteEnter": {
+      "desc": "Hook called on entering a photo mode route (routeName as argument); only logs.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Name of the road."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onPhotomodeRouteLeave": {
+      "desc": "Hook called on leaving a photo mode route; only logs.",
+      "params": {
+        "routeName": {
+          "type": "string",
+          "desc": "Name of the road."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "handleExtensionLoaded": {
+      "desc": "Called when the extension is loaded: clears the bookmarks (camera, relative camera, environment, advanced render) and resets the local session state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "handleExtensionUnloaded": {
+      "desc": "Called when the extension is unloaded: ends the session, clears the bookmarks and resets the local state.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

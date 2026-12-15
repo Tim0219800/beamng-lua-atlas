@@ -1,0 +1,17 @@
+---@meta
+-- tim19Atlas stub generated from lua/ge/extensions/flowgraph/nodes/debug/debugPrism.lua (BeamNG.drive 0.41.0 (buildbot 332972 on GitLab)). Do not edit.
+-- Derived from BeamNG GmbH Lua code, distributed under the bCDDL 1.1 (see LICENSE). Contributor: Tim0219800 (tim19Atlas).
+
+--- Node class.
+---@class flowgraph_nodes_debug_debugPrism_C
+local flowgraph_nodes_debug_debugPrism_C = {}
+
+--- Empty.
+---*(internal: called by the engine or the main loop)*
+---Source: lua/ge/extensions/flowgraph/nodes/debug/debugPrism.lua:27
+function flowgraph_nodes_debug_debugPrism_C:init() end
+
+--- If posA and posB are set, draws the prism.
+---Source: lua/ge/extensions/flowgraph/nodes/debug/debugPrism.lua:30
+function flowgraph_nodes_debug_debugPrism_C:work() end
+

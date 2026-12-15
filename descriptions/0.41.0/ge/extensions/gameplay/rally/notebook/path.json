@@ -1,0 +1,987 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/path.lua",
+  "module": "The rally notebook: container of a sorted list of pacenotes (pacenote.lua) saved in a *.notebook.json file under <mission>/rally/notebooks/. It handles loading/saving (format version \"4\"), the name/authors/description, the notebook's audio mode, resolution of the active voicepack (via the rally manager or the editor), the text and visual compositors, the automatic computation of distance calls between notes (autofillDistanceCalls) from the snaproad, generation of pacenotes from detected corners, system pacenotes (countdown, warnings), the paths of generated audio files and the \"custom\" audio mode (recorded clips distributed over the pacenotes by interpolation between manually placed anchors). The module returns a constructor: require('/lua/ge/extensions/gameplay/rally/notebook/path')(name).",
+  "usage": "local nb = require('/lua/ge/extensions/gameplay/rally/notebook/path')()\nnb:setFname('/gameplay/missions/<type>/rallyStage/<id>/rally/notebooks/primary.notebook.json')\nnb:onDeserialized(jsonReadFile(nb.fname))\nfor _, pn in ipairs(nb.pacenotes.sorted) do print(pn.name, pn:noteOutputPreview()) end",
+  "notes": [
+    "Expected file path: .../<mission>/rally/notebooks/<name>.notebook.json; getMissionDir goes up two folders from the file, getMissionId returns the part after /missions/.",
+    "onDeserialized does not rebuild the texts (refreshAllStructuredNotes) or the distances: this is deferred to the consumers (editor, RallyManager) and to setSnaproad(), which calls autofillDistanceCalls().",
+    "The co-driver concept is removed: selectedCodriver() returns a dummy object { id='_auto', name='<auto>', language, voice }; the language is the first one found in the pacenotes' notes.",
+    "Probable bug: in _getRallyManagerPick, `rm.getVoicepackPickWritesSettings and rm:getVoicepackPickWritesSettings() or true` is always true when the method returns false (and/or idiom).",
+    "Probable bug: findNClosestPacenotes calls getCornerStartWaypoint().pos without a nil check; a pacenote without a cornerStart waypoint causes an error.",
+    "validate() only empties validation_issues: is_valid() is therefore always true for the notebook.",
+    "In getAudioMode, the local variable `voicepack` shadows the file's voicepack module (harmless as long as self.audioMode is set, which is the case after init).",
+    "nextImportIdent increments the ASCII letter without a bound: after 'Z' it returns non-alphabetic characters.",
+    "Custom audio files are in the audio/ subfolder of the mission voicepack that owns the notebook; the pacenote_system_* clips are excluded from the scan. The mission overrides of the system pacenotes stay in notebooks/custom/<notebook>/."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Notebook instance. Fields: _uid, id, name (\"Primary\" by default), description, authors, metadata, version, created_at, updated_at, pacenotes (sortedList), fname, validation_issues, audioMode (structuredOffline by default), snaproad, caches (compositors, voicepack, metadata, custom audio mapping).",
+      "functions": {
+        "getNextUniqueIdentifier": {
+          "desc": "Increments and returns the notebook's identifier counter.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Unique identifier."
+            }
+          ],
+          "internal": true
+        },
+        "init": {
+          "desc": "Constructor: default fields, empty pacenote list.",
+          "params": {
+            "name": {
+              "type": "string|nil",
+              "desc": "Notebook name."
+            }
+          },
+          "internal": true
+        },
+        "setSnaproad": {
+          "desc": "Attaches the snaproad (provided by the editor or the RallyManager) and, if non-nil, reruns autofillDistanceCalls().",
+          "params": {
+            "sn": {
+              "type": "table|nil",
+              "desc": "Snaproad."
+            }
+          }
+        },
+        "getSnaproad": {
+          "desc": "Attached snaproad.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Snaproad."
+            }
+          ]
+        },
+        "_getRallyManagerPick": {
+          "desc": "Current voicepack choice: the editor's if this notebook is the current one, otherwise that of the active RallyManager. Also returns a \"writes settings\" boolean (see notes).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Choices."
+            },
+            {
+              "type": "boolean",
+              "desc": "writesSettings."
+            }
+          ],
+          "internal": true
+        },
+        "invalidateActiveVoicepackCache": {
+          "desc": "Clears the cache of the active voicepack and of the offline metadata."
+        },
+        "resolveActiveVoicepack": {
+          "desc": "Resolves (cache per mission + choice) the effective voicepack via voicepack.resolveEffectiveEntry.",
+          "returns": [
+            {
+              "type": "any",
+              "desc": "Voicepack."
+            },
+            {
+              "type": "table|nil",
+              "desc": "Voicepack entry."
+            },
+            {
+              "type": "any",
+              "desc": "Third result of resolveEffectiveEntry."
+            }
+          ]
+        },
+        "getActiveCompositorName": {
+          "desc": "Name of the compositor style declared by the active voicepack (compositorStyle); nil if absent or, in custom mode, if the style module does not exist.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Style name."
+            }
+          ]
+        },
+        "getTextCompositor": {
+          "desc": "Text compositor (created and loaded on demand, cached); nil and 'E' log if no voicepack matches (except in custom mode).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "TextCompositor."
+            }
+          ]
+        },
+        "getOfflineTextCompositor": {
+          "desc": "Same for the offline compositor (separate instance).",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "TextCompositor."
+            }
+          ]
+        },
+        "getVisualCompositor2": {
+          "desc": "Visual compositor built on the text compositor; nil if there is no text compositor.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "VisualCompositor."
+            }
+          ]
+        },
+        "appendPacenotes": {
+          "desc": "Creates one pacenote per entry and deserializes it.",
+          "params": {
+            "pacenotes": {
+              "type": "table[]",
+              "desc": "Serialized pacenote data."
+            }
+          }
+        },
+        "deleteAllPacenotes": {
+          "desc": "Replaces the list with an empty sortedList."
+        },
+        "hasAnyPacenotes": {
+          "desc": "true if there is at least one pacenote.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "getMissionId": {
+          "desc": "Mission identifier (part of the folder after /missions/), e.g. gridmap_v2/rallyStage/rally-test-1; nil without a file.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Identifier."
+            }
+          ]
+        },
+        "getMissionDir": {
+          "desc": "Mission folder (two levels above the notebook file); nil without fname.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "getMissionType": {
+          "desc": "missionType field of the mission's info.json, or nil.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Type."
+            }
+          ]
+        },
+        "dir": {
+          "desc": "Folder of the notebook file.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "basename": {
+          "desc": "Notebook file name (with extensions).",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Name."
+            }
+          ]
+        },
+        "basenameNoExt": {
+          "desc": "Name without the two extensions (.notebook.json).",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Name."
+            }
+          ]
+        },
+        "setFname": {
+          "desc": "Sets the notebook file and invalidates the voicepack cache.",
+          "params": {
+            "newFname": {
+              "type": "string",
+              "desc": "Path."
+            }
+          }
+        },
+        "save": {
+          "desc": "Writes the notebook as JSON (updates updated_at).",
+          "params": {
+            "fname": {
+              "type": "string|nil",
+              "desc": "Path (default self.fname)."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Success."
+            }
+          ]
+        },
+        "reload": {
+          "desc": "Rereads the notebook file and deserializes it."
+        },
+        "validate": {
+          "desc": "Empties validation_issues (no real rule).",
+          "internal": true
+        },
+        "is_valid": {
+          "desc": "true if validation_issues is empty.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "sortPacenotesByName": {
+          "desc": "Sorts the pacenotes by trailing number of the name (then by name), updates sortOrder and invalidates the custom audio mapping."
+        },
+        "nextImportIdent": {
+          "desc": "Next import letter (\"Import_X\"); 'A' by default.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Letter."
+            }
+          ]
+        },
+        "cleanupPacenoteNames": {
+          "desc": "Renames each pacenote \"<base> <index>\" according to its position and rebuilds the name index."
+        },
+        "getAdjacentPacenoteSet": {
+          "desc": "Previous, selected and next pacenotes of an identifier.",
+          "params": {
+            "selected_pn_id": {
+              "type": "integer|nil",
+              "desc": "Selection identifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Previous."
+            },
+            {
+              "type": "table|nil",
+              "desc": "Selected."
+            },
+            {
+              "type": "table|nil",
+              "desc": "Next."
+            }
+          ]
+        },
+        "drawDebugNotebook": {
+          "desc": "3D drawing of the notebook in the editor: the selection (and neighbors according to preferences), or all pacenotes in rainbow colors if nothing is selected.",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table|nil",
+              "desc": "Tools state."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            }
+          }
+        },
+        "drawDebugNotebookForPartitionAllSnaproad": {
+          "desc": "Draws the pacenotes that overlap the given distance window (pacenote creation).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            },
+            "window": {
+              "type": "table|nil",
+              "desc": "{ startDistance, endDistance } along the road."
+            }
+          }
+        },
+        "onSerialize": {
+          "desc": "Data to save: name, description, authors, metadata, dates, pacenotes, audioMode, version.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "JSON table."
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Reloads the notebook from JSON data (version, metadata, audio mode, pacenotes); migrates v2 to v3.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        },
+        "upgradeFromV2ToV3": {
+          "desc": "Migration v2 to v3: migrates each pacenote, sets the version to \"3\" and reruns autofill.",
+          "internal": true
+        },
+        "allWaypoints": {
+          "desc": "Table of all waypoints keyed by identifier.",
+          "returns": [
+            {
+              "type": "table<integer, table>",
+              "desc": "Waypoints."
+            }
+          ]
+        },
+        "getWaypoint": {
+          "desc": "Waypoint with the given identifier, or nil.",
+          "params": {
+            "wpId": {
+              "type": "integer",
+              "desc": "Identifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Waypoint."
+            }
+          ]
+        },
+        "getLanguages": {
+          "desc": "List of a single language { language, codrivers = {} } (detected or default language).",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Languages."
+            }
+          ]
+        },
+        "setAllRadii": {
+          "desc": "Sets the radius of the waypoints of all pacenotes.",
+          "params": {
+            "newRadius": {
+              "type": "number",
+              "desc": "Radius in meters."
+            },
+            "wpType": {
+              "type": "string|nil",
+              "desc": "Waypoint type to filter on."
+            }
+          }
+        },
+        "allToTerrain": {
+          "desc": "Snaps all waypoints back to the terrain."
+        },
+        "_detectFirstNotesLanguage": {
+          "desc": "First language key found in the pacenotes' notes, or nil.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          ],
+          "internal": true
+        },
+        "selectedCodriver": {
+          "desc": "Dummy co-driver (see notes).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{ id, name, language, voice }."
+            }
+          ]
+        },
+        "selectedCodriverLanguage": {
+          "desc": "Language of the dummy co-driver.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Language."
+            }
+          ]
+        },
+        "refreshAllPacenotes": {
+          "desc": "Refreshes the structured then freeform texts of all pacenotes."
+        },
+        "refreshAllStructuredNotes": {
+          "desc": "Forgets the cached text compositor and recomposes the structured text of each pacenote (no effect in custom mode)."
+        },
+        "refreshAllFreeformNotes": {
+          "desc": "Trims the freeform text of each pacenote."
+        },
+        "autoManageTriggerTypes": {
+          "desc": "Forces csImmediate for the first pacenote and dynamic for the others."
+        },
+        "remeasureAllPacenotes": {
+          "desc": "For each pacenote, partitions the snaproad over it and measures the corner (no effect without snaproad)."
+        },
+        "refreshPacenotes": {
+          "desc": "Full chain: names (cleanupNames), trigger types, remeasure (remeasure), distances, texts. Logs the duration.",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "cleanupNames=false and/or remeasure=false to skip a step."
+            }
+          }
+        },
+        "generateAllFreeform": {
+          "desc": "Generates the freeform text from the structured one for all pacenotes."
+        },
+        "generatePacenotes": {
+          "desc": "Clears the pacenotes and creates one per detected corner (cs/ce waypoints placed on the snaproad if available, normals aligned, sortOrder = 5*i), then sorts, renames and fills in the distances.",
+          "params": {
+            "corners": {
+              "type": "table[]",
+              "desc": "Corners from pacenoteGenerator.detectCorners (pos, posEnd)."
+            }
+          }
+        },
+        "autofillDistanceCalls": {
+          "desc": "Recomputes the distance calls: clears the before/after fields (except blocked or isolated fields), then for each pair of consecutive non-isolated pacenotes sets a link word (the next one's \"before\") or a distance (the current one's \"after\") according to the compositor. Stops if the snaproad or the compositor is missing."
+        },
+        "findNextNonIsolated": {
+          "desc": "Next non-isolated pacenote after index i.",
+          "params": {
+            "i": {
+              "type": "integer",
+              "desc": "Index in the sorted list."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Pacenote."
+            }
+          ]
+        },
+        "onRallySettingsChanged": {
+          "desc": "Called when settings change: invalidates the voicepack and compositors, then recompiles the pacenotes."
+        },
+        "cacheCompiledPacenotes": {
+          "desc": "Recompiles all pacenotes (visual order numbers, clears caches) and logs the ones that fail."
+        },
+        "clearResolvedAudioObjs": {
+          "desc": "Clears the resolved audioObjs of all pacenotes."
+        },
+        "clearCompilationFailures": {
+          "desc": "Resets the compile failures of all pacenotes."
+        },
+        "findNClosestPacenotes": {
+          "desc": "The n pacenotes whose cornerStart waypoint is closest to pos (see notes about a possible nil).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Position."
+            },
+            "n": {
+              "type": "integer",
+              "desc": "Number."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Pacenotes sorted by distance."
+            }
+          ]
+        },
+        "getSystemPacenotesForAudioMode": {
+          "desc": "System pacenotes (countdown, warnings…) according to the audio mode, with mission custom overrides; returns the name -> variants table and the audio metadata.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "System pacenotes."
+            },
+            {
+              "type": "table|nil",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "getCustomSystemPacenotesForAudioMode": {
+          "desc": "Custom mode version without compositor: looks for pacenote_system_<name>_<n>.ogg in the active voicepack for each name of systemPacenotes.required (variants probed by increasing indices).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "System pacenotes."
+            },
+            {
+              "type": "table",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "getRandomSystemPacenote": {
+          "desc": "Draws a weighted variant of a system pacenote.",
+          "params": {
+            "desiredPrefix": {
+              "type": "string",
+              "desc": "Name of the system pacenote."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Variant."
+            },
+            {
+              "type": "table|nil",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "setAdjacentNotes": {
+          "desc": "Sets the neighbors (previous/next) of the pacenote with the given identifier and clears those of the others.",
+          "params": {
+            "pacenote_id": {
+              "type": "integer",
+              "desc": "Identifier."
+            }
+          }
+        },
+        "setAllAdjacentNotes": {
+          "desc": "Sets the neighbors of all pacenotes."
+        },
+        "markAllTodo": {
+          "desc": "Marks all pacenotes as to do."
+        },
+        "clearAllTodo": {
+          "desc": "Removes the to-do mark from all pacenotes."
+        },
+        "markRestTodo": {
+          "desc": "Marks the given pacenote and all following ones as to do.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Starting pacenote."
+            }
+          }
+        },
+        "getAudioMode": {
+          "desc": "The notebook's audio mode (saved property, not overridden by the voicepack).",
+          "returns": [
+            {
+              "type": "integer|nil",
+              "desc": "RallyEnums.pacenoteAudioMode."
+            }
+          ]
+        },
+        "setAudioMode": {
+          "desc": "Sets the notebook's audio mode.",
+          "params": {
+            "mode": {
+              "type": "integer",
+              "desc": "RallyEnums.pacenoteAudioMode."
+            }
+          }
+        },
+        "isAudioModeOnlineStructured": {
+          "desc": "true if structuredOnline mode.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeOfflineStructured": {
+          "desc": "true if structuredOffline mode.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeFreeform": {
+          "desc": "true if freeform mode.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeCustom": {
+          "desc": "true if custom mode.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "useStructured": {
+          "desc": "true if the mode is structured (online or offline).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isV2": {
+          "desc": "true if the notebook version is 2 or absent.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isV3": {
+          "desc": "true if the version is 3.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "missionPacenotesDir": {
+          "desc": "Folder of the generated audio: <mission>/<notebooksPath>/<generatedPacenotesDir>/<notebook>/<audioModeDir>.",
+          "params": {
+            "audioModeDir": {
+              "type": "string",
+              "desc": "Mode subfolder (rallyUtil.structuredDir, freeformDir, systemDir)."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "missionVoicepackEntryForNotebook": {
+          "desc": "Mission voicepack entry whose notebooks list contains this notebook.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Entry."
+            }
+          ]
+        },
+        "customAudioEntry": {
+          "desc": "Voicepack that owns the custom audio: the mission's, otherwise the active voicepack.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Entry."
+            }
+          ]
+        },
+        "customPacenotesDir": {
+          "desc": "Root folder of the owning voicepack (clips, metadata, transcriptions).",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "customPacenotesAudioDir": {
+          "desc": "audio/ subfolder of the owning voicepack.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "customPacenotesBaseDir": {
+          "desc": "Folder of the mission overrides of the system pacenotes: <mission>/<notebooksPath>/custom/<notebook>.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path."
+            }
+          ]
+        },
+        "scanCustomAudioBasenames": {
+          "desc": "Sorted list (cache) of the numbered pacenote_*.ogg clips present in the custom audio folder; system clips are excluded.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "File names."
+            }
+          ]
+        },
+        "resolveCustomAudioBasename": {
+          "desc": "Full path of a clip via the owning voicepack (with reuseAudioFrom fallback).",
+          "params": {
+            "basename": {
+              "type": "string|nil",
+              "desc": "Clip name."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "getCustomAudioAnchorInfo": {
+          "desc": "Info about the placed anchors (clip -> pacenote): points sorted by clip and a table by name, with the flags duplicate, nonMonotonic, invalid.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{ points, byBasename }."
+            }
+          ]
+        },
+        "getCustomAudioAssignment": {
+          "desc": "Distributes the clips over the pacenotes: anchored clips go to their pacenote, the others are linearly interpolated between neighboring anchors (implicit bounds 0 and end).",
+          "returns": [
+            {
+              "type": "table<integer, string[]>",
+              "desc": "Pacenote identifier -> clips."
+            }
+          ]
+        },
+        "customAudioBasenamesFor": {
+          "desc": "Clips assigned to a pacenote.",
+          "params": {
+            "pacenote": {
+              "type": "table|nil",
+              "desc": "Pacenote."
+            }
+          },
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Clip names."
+            }
+          ]
+        },
+        "invalidateCustomAudioMapping": {
+          "desc": "Clears the custom caches (mapping, disk scan, metadata, transcriptions)."
+        },
+        "customAudioAnchorInfoFor": {
+          "desc": "Anchor info of a clip.",
+          "params": {
+            "basename": {
+              "type": "string",
+              "desc": "Clip name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Info."
+            }
+          ]
+        },
+        "canSetCustomAudioAnchor": {
+          "desc": "Checks that an anchor is possible: clip present on disk and monotonic order with the other anchors.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Pacenote."
+            },
+            "basename": {
+              "type": "string",
+              "desc": "Clip."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Possible."
+            },
+            {
+              "type": "string|nil",
+              "desc": "Reason for the refusal."
+            }
+          ]
+        },
+        "setCustomAudioAnchor": {
+          "desc": "Places a clip's anchor on a pacenote (removes the clip's old anchor), invalidates the caches.",
+          "params": {
+            "pacenote": {
+              "type": "table",
+              "desc": "Pacenote."
+            },
+            "basename": {
+              "type": "string",
+              "desc": "Clip."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Success."
+            }
+          ]
+        },
+        "clearCustomAudioAnchor": {
+          "desc": "Removes a clip's anchor.",
+          "params": {
+            "basename": {
+              "type": "string",
+              "desc": "Clip."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if something changed."
+            }
+          ]
+        },
+        "syncCustomAudioFromDisk": {
+          "desc": "After a new audio export: rescans the disk and removes the anchors whose file has disappeared."
+        },
+        "resolveAllCustomSystemPacenotes": {
+          "desc": "Looks for the audio overrides of the system pacenotes (<name>_<i>.ogg, or <name>.ogg if a single variant) in the game's shared folder then in the mission (the mission wins); result is cached.",
+          "params": {
+            "systemPacenotes": {
+              "type": "table",
+              "desc": "name -> variants."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<string, string>",
+              "desc": "Key name_i -> path."
+            }
+          ]
+        },
+        "clearCustomSystemPacenoteCache": {
+          "desc": "Clears the cache of the system overrides and their metadata."
+        },
+        "loadCustomSystemPacenoteMetadata": {
+          "desc": "Metadata of the system overrides: merge of the shared file and the mission file.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "missionPacenoteAudioFile": {
+          "desc": "Path of a text's audio file: <mode folder>/<name derived from the text hash>. nil without compositor.",
+          "params": {
+            "audioModeDir": {
+              "type": "string",
+              "desc": "Mode subfolder."
+            },
+            "pacenoteTextOut": {
+              "type": "string",
+              "desc": "Pacenote text."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Path."
+            }
+          ]
+        },
+        "_missionPacenoteMetadataFile": {
+          "desc": "Path of the metadata file of a mode folder.",
+          "params": {
+            "audioModeDir": {
+              "type": "string",
+              "desc": "Mode subfolder."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path."
+            }
+          ],
+          "internal": true
+        },
+        "loadCustomPacenoteMetadata": {
+          "desc": "Metadata (durations…) of the custom clips, cached ({} if absent).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "loadCustomPacenoteTranscriptions": {
+          "desc": "Transcriptions of the custom clips (clip -> { description }), cached.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Transcriptions."
+            }
+          ]
+        },
+        "loadOfflineStructuredPacenoteMetadata": {
+          "desc": "Metadata of the active voicepack (structured offline mode), cached per voicepack.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "loadOnlineStructuredPacenoteMetadata": {
+          "desc": "Metadata of the mission's structured online folder; nil if the file does not exist.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "loadFreeformPacenoteMetadata": {
+          "desc": "Metadata of the mission's freeform folder; nil if absent.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "loadSystemPacenoteMetadata": {
+          "desc": "Metadata of the mission's system folder; nil if absent.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Metadata."
+            }
+          ]
+        },
+        "clearPacenoteAudioModeOverrides": {
+          "desc": "Puts all pacenotes back in auto audio mode (follow the notebook's)."
+        },
+        "useCodriver": {
+          "desc": "Only resets the compile failures (the co-driver is no longer saved).",
+          "params": {
+            "codriver": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          }
+        },
+        "deletePacenoteLanguage": {
+          "desc": "Removes a language from all pacenotes.",
+          "params": {
+            "lang": {
+              "type": "string",
+              "desc": "Language."
+            }
+          }
+        }
+      }
+    }
+  }
+}

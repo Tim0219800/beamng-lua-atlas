@@ -1,0 +1,72 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/logic/booleanExpression.lua",
+  "module": "Flowgraph node 'Boolean Expression' (simple category). Evaluates a Lua boolean expression entered in data.expression (e.g. 'a and not b') with bool input pins a, b, c... and outputs the result on the bool pin 'value'. AND, OR, XOR, NAND templates are offered in the editor. An additional input pin (next letter) is created on each new link.",
+  "notes": [
+    "The character filter '[^(and)(or)(not)%l%s%(%)]' is a character class: it accepts any lowercase letter, space and parenthesis, so the whitelist keyworkdWhiteListLookup is not actually used.",
+    "The pin created by onLink has a default value of 0 while its type is bool.",
+    "C.tags contains 'math','arithmetic','vector' (copied from the math node), unrelated to the node's role."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "drawCustomProperties": {
+          "desc": "Properties panel: dropdown of expression templates (AND, OR, XOR, NAND, or 'Custom Expression') and description of the chosen template's pins.",
+          "internal": true
+        },
+        "buildBaseEnv": {
+          "desc": "Builds the expression environment: a table whose __index reads the value of the input pin with the same name.",
+          "internal": true,
+          "returns": [
+            {
+              "type": "table",
+              "desc": "environment passed to load()"
+            }
+          ]
+        },
+        "parseExpression": {
+          "desc": "Checks the expression (rejects assignment '=' and characters other than lowercase letters/spaces/parentheses) then compiles it with load() in the restricted environment.",
+          "internal": true,
+          "returns": [
+            {
+              "type": "function|nil",
+              "desc": "compiled function"
+            },
+            {
+              "type": "string|nil",
+              "desc": "error message"
+            }
+          ]
+        },
+        "work": {
+          "desc": "In safeMode, does nothing if a connected input is nil. Recompiles the expression if it changed, runs it with pcall and writes the result to 'value'; errors are displayed via __setNodeError('expression').",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Displays the expression in the middle of the node.",
+          "internal": true
+        },
+        "onLink": {
+          "desc": "When a link is added and a pin is missing, creates a new bool input pin named after the next letter (a, b, c...).",
+          "internal": true
+        },
+        "onUnlink": {
+          "desc": "Empty (does nothing).",
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "At start, builds the activePinList list of actually connected input pins (used by safeMode).",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Calls parseExpression after loading (the result is ignored).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes data.safeMode=true, empty expression, the environment and a whitelist of keywords (not, true, false, nil).",
+          "internal": true
+        }
+      }
+    }
+  }
+}

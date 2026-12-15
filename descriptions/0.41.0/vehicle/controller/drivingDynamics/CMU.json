@@ -1,0 +1,349 @@
+{
+  "path": "lua/vehicle/controller/drivingDynamics/CMU.lua",
+  "module": "CMU (driving dynamics management center, Driving Dynamics Suite): controller that orchestrates the sub-controllers of the `drivingDynamics/` folder (`sensors/` sensors, `supervisors/` supervisors, `actuators/` actuators). It finds and registers them (`registerCMU`), exposes accessors (getSensor, getSupervisor, getActuator...), detects rollover and crash, manages the global system state (normal, degraded, offline), the blinking warning light, calibration callbacks, and a UDP debug channel (by default 127.0.0.1:54812) for an external tool. Call order: `defaultOrder = 50`.",
+  "usage": "local cmu = controller.getControllerSafe(\"drivingDynamics/CMU\")\nlocal hub = cmu.getSensor(\"sensorHub\")\nfor _, a in ipairs(cmu.getActuators()) do print(a.name) end",
+  "notes": [
+    "Jbeam keys read by init: `debugSettings.peerIP` (\"127.0.0.1\"), `debugSettings.peerPort` (54812), `indicateUI`.",
+    "Bug: `indicateUI = jbeamData.indicateUI == nil and true or false` gives true only if the key is absent; if the jbeam explicitly sets `indicateUI` to true, the value becomes false.",
+    "`enableDebugHeartbeat` is always true (`true or not shippingBuild`): the UDP \"BNGDSE\" heartbeat is sent at 1 Hz and the received commands are read, if the UDP socket connected.",
+    "Recognized UDP commands (format `type->controllerName[->json]`): RequestConfig, EnableDebugMode, SetConfig, SetProperty. EnableDebugMode does not check that the recipient exists (error if unknown name).",
+    "Electrics written: `dseCrashStopped`, `dseRollOverStopped`, `dseRollingOver` (1 or nil), `dseWarningPulse` (warning light; fixed 1 if the system is not normal), `isYCBrakeActive` and `isTCBrakeActive` (0 at init). Reads `postCrashBrakeTriggered`.",
+    "The light blinks at 0.15 s when the `yawControl` or `tractionControl` supervisor is acting (`isActing`).",
+    "initLastStage: if a sub-controller does not have `isActive`, all systems are shut down (`shutdown`) and the state goes to offline.",
+    "`systemDegradationDetected` marks the damage `drivingDynamics/systemStateDegraded` in damageTracker.",
+    "No supervisor or sensor is defined in this batch; only the actuators and sensorHub of the batch are documented.",
+    "The fields updateCalibrationCallback, updateFixedStepCalibrationCallback and updateGFXCalibrationCallback are `nop` (empty function) as long as no callback is registered; sensorHub, vehicleData and virtualSensors are nil until initSecondStage."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "50."
+    },
+    "sensorHub": {
+      "type": "table|nil",
+      "desc": "Sub-controller `drivingDynamics/sensors/sensorHub` (filled by initSecondStage)."
+    },
+    "vehicleData": {
+      "type": "table|nil",
+      "desc": "Sub-controller `sensors/vehicleData` (filled by initSecondStage)."
+    },
+    "virtualSensors": {
+      "type": "table|nil",
+      "desc": "Sub-controller `sensors/virtualSensors` (filled by initSecondStage)."
+    },
+    "warningLightPulse": {
+      "type": "integer",
+      "desc": "0 or 1, toggles every 0.15 s for the warning light blinking."
+    },
+    "systemStates": {
+      "type": "table<string, string>",
+      "desc": "Constants: normal, degraded, offline."
+    },
+    "systemState": {
+      "type": "string",
+      "desc": "Global system state: \"normal\", \"degraded\" or \"offline\"."
+    },
+    "updateCalibrationCallback": {
+      "type": "function",
+      "desc": "nop or function that runs the update-type calibration callbacks."
+    },
+    "updateFixedStepCalibrationCallback": {
+      "type": "function",
+      "desc": "nop or function that runs the updateFixedStep-type callbacks."
+    },
+    "updateGFXCalibrationCallback": {
+      "type": "function",
+      "desc": "nop or function that runs the updateGFX-type callbacks."
+    }
+  },
+  "functions": {
+    "applyParameter": {
+      "desc": "Modifies a parameter of a configuration table identified by a dotted path (e.g. \"uiDisplayData.simplePowertrainApp.activeColor\"). The value \"default\" restores the initial value. Never creates a new parameter.",
+      "params": {
+        "currentParameters": {
+          "type": "table",
+          "desc": "Current (modified) configuration."
+        },
+        "initialParameters": {
+          "type": "table",
+          "desc": "Initial configuration (for \"default\")."
+        },
+        "changedParameters": {
+          "type": "table",
+          "desc": "Table of changes, keyed by dotted path."
+        },
+        "name": {
+          "type": "string",
+          "desc": "Dotted path of the parameter."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a parameter was modified."
+        }
+      ],
+      "internal": false
+    },
+    "disableSystemsForCalibration": {
+      "desc": "Disables all supervisors (`setParameters({isEnabled = false})`) to allow a calibration.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getActuator": {
+      "desc": "Finds an actuator by its file name in `drivingDynamics/actuators/`.",
+      "params": {
+        "actuatorName": {
+          "type": "string",
+          "desc": "Name of the actuator type."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The sub-controller."
+        }
+      ],
+      "internal": false
+    },
+    "getActuators": {
+      "desc": "Lists all loaded actuators.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Sub-controllers of the actuators folder."
+        }
+      ],
+      "internal": false
+    },
+    "getConfig": {
+      "desc": "Returns a copy of the CMU configuration.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Deep copy of the control parameters."
+        }
+      ],
+      "internal": false
+    },
+    "getSensor": {
+      "desc": "Finds a sensor by its file name in `drivingDynamics/sensors/`.",
+      "params": {
+        "sensorName": {
+          "type": "string",
+          "desc": "Name of the sensor type (e.g. \"sensorHub\")."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The sub-controller."
+        }
+      ],
+      "internal": false
+    },
+    "getSensors": {
+      "desc": "Lists all loaded sensors.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Sub-controllers of the sensors folder."
+        }
+      ],
+      "internal": false
+    },
+    "getSupervisor": {
+      "desc": "Finds a supervisor by its file name in `drivingDynamics/supervisors/` (e.g. yawControl, tractionControl).",
+      "params": {
+        "supervisorName": {
+          "type": "string",
+          "desc": "Name of the supervisor type."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The sub-controller."
+        }
+      ],
+      "internal": false
+    },
+    "getSupervisors": {
+      "desc": "Lists all loaded supervisors.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Sub-controllers of the supervisors folder."
+        }
+      ],
+      "internal": false
+    },
+    "init": {
+      "desc": "Opens the debug UDP socket, prepares the control parameters (UI display) and clears the crash electrics.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "CMU jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Checks that all sub-controllers are active (otherwise shuts them down), puts the state back to normal and sends an init debug packet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "initSecondStage": {
+      "desc": "Lists the sub-controllers of the drivingDynamics/ folder, registers them with the CMU (`registerCMU`), finds the base sensors and disables debug mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "logDebugMessage": {
+      "desc": "Adds a debug message (`systemDebugMessage` packet) to the queue sent over UDP.",
+      "params": {
+        "source": {
+          "type": "string",
+          "desc": "Origin of the message."
+        },
+        "message": {
+          "type": "string",
+          "desc": "Text."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "registerCalibrationCallback": {
+      "desc": "Registers a function called at each step (update, updateFixedStep or updateGFX) during a calibration.",
+      "params": {
+        "callback": {
+          "type": "function",
+          "desc": "Function called with dt."
+        },
+        "callbackType": {
+          "type": "string",
+          "desc": "\"update\", \"updateFixedStep\" or \"updateGFX\"."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "reset": {
+      "desc": "Clears the debug packets, the crash electrics and the smoothers, and puts the state back to normal.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "sendDebugPacket": {
+      "desc": "Adds a packet to the debug queue (writing `vehicleID` into it).",
+      "params": {
+        "packet": {
+          "type": "table",
+          "desc": "Debug packet (sourceType, packetType, ...)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setConfig": {
+      "desc": "Replaces the entire CMU configuration.",
+      "params": {
+        "configTable": {
+          "type": "table",
+          "desc": "New configuration."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setDebugMode": {
+      "desc": "Enables or disables the CMU's debug mode (choice of the updateGFX variant) and propagates it to all sub-controllers having `setDebugMode`, then rebuilds the caches.",
+      "params": {
+        "debugEnabled": {
+          "type": "boolean",
+          "desc": "true to send the debug data at 30 Hz."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setParameters": {
+      "desc": "Modifies the CMU's display parameters (uiDisplayData.simplePowertrainApp.activeColor, offColor, doUpdate) and `notifySystemStateDegraded`; updates the \"DSE\" button of the driveModes controller if present.",
+      "params": {
+        "parameters": {
+          "type": "table",
+          "desc": "Table keyed by dotted paths."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "systemDegradationDetected": {
+      "desc": "Puts the system in degraded state, logs the reason in the debug and marks the damage `systemStateDegraded`.",
+      "params": {
+        "reason": {
+          "type": "string",
+          "desc": "Reason for the degradation."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "systemDegradationResolved": {
+      "desc": "Puts the system back to normal state and clears the damage `systemStateDegraded`.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "update": {
+      "desc": "Physics step: runs the update-type calibration callbacks.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Physics step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateFixedStep": {
+      "desc": "Fixed step (100 Hz): runs the updateFixedStep-type calibration callbacks.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: detects rollover and crash, animates the warning light, runs the GFX calibration callbacks and (depending on debug mode) exchanges the UDP packets. Replaced by a debug variant via setDebugMode.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

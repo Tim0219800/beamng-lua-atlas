@@ -1,0 +1,2276 @@
+{
+  "path": "lua/ge/extensions/editor/api/dynamicDecals.lua",
+  "module": "API of the dynamic decals system (livery painting on the player vehicle) used by the editor's Dynamic Decals tool. It manages a layer stack (layerStack: decal, fill, textureFill, group, brushStroke, path, linkedSet) with undo/redo history, projects/bakes these layers into the vehicle's dynamic textures via the C++ DecalProjection binding, exposes the current projection settings (color, scale, rotation, alpha mask, mirror, SDF, path, brush) as get/set, serializes the stack to JSON and exports textures and skins (jbeam + materials) to /mods/unpacked. setup() must be called before anything else.",
+  "usage": "local dd = extensions.editor_api_dynamicDecals\ndd.setup()\ndd.setDecalScale(vec3(0.5, 1, 0.5))\nlocal layer = dd.addDecal({name = \"Logo\"})\ndd.setLayerVisibility(layer.uid, false)\ndd.undo()",
+  "notes": [
+    "All get/set settings functions read or write a field of the C++ decalProjection (or call its method of the same name); they crash if setup() has not been called (decalProjection = nil).",
+    "Layer additions/deletions/moves/modifications go through history:commitAction: they can be undone with undo()/redo().",
+    "setLayerVisibility modifies the layer directly (without history), unlike toggleLayerVisibility.",
+    "A layer is a table with at least uid (random hexadecimal \"XXXX-XXXX\" string), name, type (M.layerTypes), enabled, locked, children.",
+    "In createLayerName, the final \"uid\" block references a nonexistent variable `layer` (instead of layerData): it is dead because startIndex is nil at that point, so the {@uid} tag is only replaced by the final gsub on layerData.uid.",
+    "addLinkedSet_Undo/addBrushStrokeLayer_Undo remove the last layer of the root stack (#layerStack) and ignore parentUid.",
+    "The comments of M.toggleEnabled/onVehicleSwitched in the auto page come from commented-out code blocks (onEditorDeactivated, onExtensionLoaded): these hooks are not active.",
+    "The exported skin file (exportSkin) is written to /mods/unpacked/<skin>/vehicles/<vehicle>/<skin>/, then core_modmanager.checkUpdate() is called.",
+    "Layer types: decal=0, fill=1, textureFill=2, group=3, brushStroke=4, path=5, linkedSet=6."
+  ],
+  "fields": {
+    "debug": {
+      "type": "boolean",
+      "desc": "Enables detailed logs (print) in most functions. false by default."
+    },
+    "ready": {
+      "type": "boolean",
+      "desc": "true once setup() has finished."
+    },
+    "blendModes": {
+      "type": "table[]",
+      "desc": "Blend modes {name, value}: Clear 0, Normal 1, Screen / Add 2, Subtract 3, Multiply 4, Eraser 5."
+    },
+    "blendModesMap": {
+      "type": "table<string, integer>",
+      "desc": "name -> value of blendModes."
+    },
+    "textureResolutions": {
+      "type": "table[]",
+      "desc": "Possible resolutions {name, value}: 512, 1024, 2048, 4096."
+    },
+    "settingsFlags": {
+      "type": "table<string, table>",
+      "desc": "Projector setting flags ({name, value[, description]}): None, UseMousePos (bit 2), UseGradientColor (3), AlphaMaskInvert (4), WrapAlphaMaskX (5), WrapAlphaMaskY (6), WrapColorTextureX (7), WrapColorTextureY (8)."
+    },
+    "loadingModes": {
+      "type": "table[]",
+      "desc": "Stack loading modes {key, value}: Overwrite 0, Append 1 (for loadLayerStackFromFile)."
+    },
+    "layerTypes": {
+      "type": "table<string, integer>",
+      "desc": "decal 0, fill 1, textureFill 2, group 3, brushStroke 4, path 5, linkedSet 6."
+    },
+    "layerTypesMap": {
+      "type": "table<integer, string>",
+      "desc": "Inverse of layerTypes (value -> name)."
+    },
+    "layerBakingStatusCode": {
+      "type": "table<string, integer>",
+      "desc": "Baking result flags (res.status): Ok 0, Warning 1, Error 2, LayerStackDataTypeIncorrect 4, LayerDataTypeIncorrect 8, TextureFileMissing 16, FontFileMissing 32."
+    },
+    "pathTypes": {
+      "type": "table<string, integer>",
+      "desc": "Linear 0, Bezier 1."
+    },
+    "projectDynamicDecals": {
+      "type": "boolean",
+      "desc": "If true (default), onUpdate_ projects the preview decal under the camera every frame."
+    },
+    "types": {
+      "type": "table<string, integer>",
+      "desc": "Property types for M.properties: bool 0, int 1, float 2, Point2F 3, Point3F 4, Point4F 5, string 6, Texture 7, File 8, ColorI 9, MultiColor 10."
+    },
+    "typesMap": {
+      "type": "table<integer, string>",
+      "desc": "Inverse of types."
+    },
+    "widgetTypes": {
+      "type": "table",
+      "desc": "For each property type, table of possible widgets (Default, Input, Slider, Drag, Combo, Checkbox, Color, File, ImageButton, ColorGradient, InputMultiline depending on the type)."
+    },
+    "properties": {
+      "type": "table<string, table[]>",
+      "desc": "Description of the editable properties per layer type (Decal, etc.): id, name, description, type, default, min/max for the widget, format, getMod/setMod, widgetType."
+    },
+    "propertiesMap": {
+      "type": "table",
+      "desc": "Property index (built from properties)."
+    }
+  },
+  "functions": {
+    "setup": {
+      "desc": "Initializes the projector: uses the active DecalShapeRenderApp app if it exists, otherwise creates a DecalProjection (4096x2048) bound to the player vehicle; fetches the textureSet, updates the vehicle materials and adds a base fill layer if the stack is empty. No effect if already done.",
+      "params": {},
+      "returns": []
+    },
+    "updateVehicleMaterials": {
+      "desc": "Starts a job that chooses the default decal material(s) based on the player vehicle (materials of its parts, otherwise the material named after the jbeam, otherwise ending with main then body).",
+      "params": {},
+      "returns": []
+    },
+    "getRandomUid": {
+      "desc": "Generates a pseudo-unique \"XXXX-XXXX\" uid (hexadecimal).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "uid"
+        }
+      ]
+    },
+    "setLayerNameBuildString": {
+      "desc": "Sets the name template for new layers (default \"$type Layer\"). Tags: @type, @colormap, @normalmap, @metallicmap, @roughnessmap, @alphamap, @uid; a {text@tag text} block only appears if the tag is not empty.",
+      "params": {
+        "value_string": {
+          "type": "string",
+          "desc": "Template"
+        }
+      },
+      "returns": []
+    },
+    "getLayerNameBuildString": {
+      "desc": "Returns the layer name template.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Template"
+        }
+      ]
+    },
+    "setProjectDynamicDecalsState": {
+      "desc": "Enables/disables the preview projection (M.projectDynamicDecals).",
+      "params": {
+        "value": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "addDecal": {
+      "desc": "Creates a decal layer from the current projection (camera + settings), bakes it and adds it to the stack (undoable). If not all meshes are enabled, limits the decal to the vehicle's enabled meshes.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name (generated default), parentUid (parent group layer)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data of the created layer"
+        }
+      ]
+    },
+    "addMaskDecal": {
+      "desc": "Adds a decal to the mask (layer.mask.layers) of the given layer, from the current projection (undoable).",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid of the layer to mask"
+        }
+      },
+      "returns": []
+    },
+    "addFillLayer": {
+      "desc": "Adds a color fill layer (current fillLayer color and palette), undoable.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name, parentUid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Created layer"
+        }
+      ]
+    },
+    "addTextureFillLayer": {
+      "desc": "Adds a texture fill layer (current fillTexturePath, scale, offset), undoable.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name, parentUid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Created layer"
+        }
+      ]
+    },
+    "addGroup": {
+      "desc": "Adds a group layer (can contain children), undoable.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name, parentUid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Created layer"
+        }
+      ]
+    },
+    "addLinkedSet": {
+      "desc": "Adds a \"linked set\" layer (type 6, with a properties table), undoable. Undo removes the last root layer.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name, parentUid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Created layer"
+        }
+      ]
+    },
+    "addBrushStrokeLayer": {
+      "desc": "Adds a brush stroke layer from getBrushStrokeLayerData(), undoable.",
+      "params": {
+        "params": {
+          "type": "table|nil",
+          "desc": "name (inferred from code)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Created layer (inferred from code)"
+        }
+      ]
+    },
+    "addPathDataPoint": {
+      "desc": "Adds a point to the current path layer (creates it on the first call with the current path settings: orientDecals, pathType, interpolationSteps, text, fontPath), then reprojects.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Point/layer data"
+        }
+      ]
+    },
+    "setEnablePathLayer": {
+      "desc": "Enables/disables path mode; when set to false, finishes the current path.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getEnablePathLayer": {
+      "desc": "Returns whether path mode is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "hasActivePathLayer": {
+      "desc": "true if a path layer is currently being edited.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "finishPathLayer": {
+      "desc": "Finishes the current path (the next points will create a new path).",
+      "params": {},
+      "returns": []
+    },
+    "removeLastPathLayerPoint": {
+      "desc": "Removes the last point of the current path; if only one remains, deletes the layer.",
+      "params": {},
+      "returns": []
+    },
+    "setEnableBrushStroke": {
+      "desc": "Enables/disables the projector's brush mode (with a new random uid).",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "bakeBrush": {
+      "desc": "Bakes the current brush stroke.",
+      "params": {},
+      "returns": []
+    },
+    "getBrushStrokeLayerData": {
+      "desc": "Data of the current brush layer (C++ side).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data"
+        }
+      ]
+    },
+    "getBrushStrokeInterpolationSteps": {
+      "desc": "Brush interpolation steps.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Steps"
+        }
+      ]
+    },
+    "setBrushStrokeInterpolationSteps": {
+      "desc": "Sets the brush interpolation steps.",
+      "params": {
+        "value_u32": {
+          "type": "integer",
+          "desc": "Steps"
+        }
+      },
+      "returns": []
+    },
+    "getPathLayerInterpolationSteps": {
+      "desc": "Path interpolation steps.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Steps"
+        }
+      ]
+    },
+    "setPathLayerInterpolationSteps": {
+      "desc": "Sets the path interpolation steps.",
+      "params": {
+        "value_u32": {
+          "type": "integer",
+          "desc": "Steps"
+        }
+      },
+      "returns": []
+    },
+    "getOrientPathDecals": {
+      "desc": "Whether decals follow the path direction.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setOrientPathDecals": {
+      "desc": "Sets whether the path's decals are oriented along the path.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getPathType": {
+      "desc": "Path type (M.pathTypes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "0 Linear, 1 Bezier"
+        }
+      ]
+    },
+    "setPathType": {
+      "desc": "Sets the path type.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "0 Linear, 1 Bezier"
+        }
+      },
+      "returns": []
+    },
+    "getPathLayerText": {
+      "desc": "Text placed along the path.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Text"
+        }
+      ]
+    },
+    "setPathLayerText": {
+      "desc": "Sets the text placed along the path.",
+      "params": {
+        "value_string": {
+          "type": "string",
+          "desc": "Text"
+        }
+      },
+      "returns": []
+    },
+    "getPathLayerFontPath": {
+      "desc": "Path of the path's font.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setPathLayerFontPath": {
+      "desc": "Sets the path's font.",
+      "params": {
+        "value_string": {
+          "type": "string",
+          "desc": "Path"
+        }
+      },
+      "returns": []
+    },
+    "getDecalLayerFontCharacter": {
+      "desc": "Font character used by the decal.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Character"
+        }
+      ]
+    },
+    "setDecalLayerFontCharacter": {
+      "desc": "Sets the decal's font character.",
+      "params": {
+        "value_char": {
+          "type": "string",
+          "desc": "Character"
+        }
+      },
+      "returns": []
+    },
+    "getDecalLayerFontPath": {
+      "desc": "Path of the decal's font.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setDecalLayerFontPath": {
+      "desc": "Sets the decal's font.",
+      "params": {
+        "value_string": {
+          "type": "string",
+          "desc": "Path"
+        }
+      },
+      "returns": []
+    },
+    "getFontTextureAtlasPath": {
+      "desc": "Path of the font texture atlas.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setFontTextureAtlasPath": {
+      "desc": "Sets the font texture atlas.",
+      "params": {
+        "path_string": {
+          "type": "string",
+          "desc": "Path"
+        }
+      },
+      "returns": []
+    },
+    "changeDecalSize": {
+      "desc": "Enlarges/shrinks the current decal (x and z of decalScale) by one step (0.025 by default).",
+      "params": {
+        "increase_bool": {
+          "type": "boolean",
+          "desc": "true to enlarge"
+        },
+        "step_number": {
+          "type": "number|nil",
+          "desc": "Steps"
+        }
+      },
+      "returns": []
+    },
+    "changeDecalRotation": {
+      "desc": "Rotates the current decal by one step (15 degrees by default, in radians).",
+      "params": {
+        "clockwise_bool": {
+          "type": "boolean",
+          "desc": "Clockwise"
+        },
+        "step_radian_number": {
+          "type": "number|nil",
+          "desc": "Step in radians"
+        }
+      },
+      "returns": []
+    },
+    "bakeLayers": {
+      "desc": "Bakes a list of layers into the player vehicle's textures (decalProjection:bakeLayers). Returns nil with a message if there is no vehicle.",
+      "params": {
+        "layers": {
+          "type": "table[]",
+          "desc": "Layers to bake"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Result (status field: M.layerBakingStatusCode)"
+        }
+      ]
+    },
+    "reprojectLayers": {
+      "desc": "Clears the baked textures and rebakes the whole stack; shows a failure if baking returns nil.",
+      "params": {},
+      "returns": []
+    },
+    "clearLayerStack": {
+      "desc": "Clears the layer stack and the baked textures (undoable).",
+      "params": {},
+      "returns": []
+    },
+    "getLayerStack": {
+      "desc": "Returns the root layer stack (shared table, not a copy).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Layers"
+        }
+      ]
+    },
+    "getLayerCount": {
+      "desc": "Total number of layers (children included).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Count"
+        }
+      ]
+    },
+    "getLayerByUid": {
+      "desc": "Looks up a layer (recursively) by uid; logs a message and returns nil if not found.",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Layer"
+        }
+      ]
+    },
+    "getLayerById": {
+      "desc": "Returns the layer at the given index (1-based) in the root stack or in the parent's children.",
+      "params": {
+        "layerId_number": {
+          "type": "integer",
+          "desc": "Index"
+        },
+        "parentUid_string": {
+          "type": "string|nil",
+          "desc": "Parent uid"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Layer"
+        }
+      ]
+    },
+    "setLayer": {
+      "desc": "Replaces a layer (by uid) with the given data, undoable, and emits dynamicDecals_setLayer(uid); dynamicDecals_onLayerUpdated(uid) is emitted on apply.",
+      "params": {
+        "layerData_table": {
+          "type": "table",
+          "desc": "New data (existing uid)"
+        },
+        "doReproject_bool": {
+          "type": "boolean|nil",
+          "desc": "Rebake the stack after modification"
+        }
+      },
+      "returns": []
+    },
+    "replaceDecalTransformFromCurrentProjection": {
+      "desc": "Repositions an already placed decal according to the current camera/projection, changing only its transform fields (camPosition, decalPos, decalScale, decalRotation, mirror...). Refuses if the captured cursor is not centered (0.5 ± 0.01) or if the layer is not a decal. Commits a \"Transform Decal\" action.",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid of the decal"
+        },
+        "originalLayer": {
+          "type": "table",
+          "desc": "Snapshot of the layer before the edit"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if successful"
+        }
+      ]
+    },
+    "moveLayer": {
+      "desc": "Moves a layer to another position/parent (undoable). Refuses to make a layer its own child. Emits dynamicDecals_moveLayer.",
+      "params": {
+        "from_number": {
+          "type": "integer",
+          "desc": "Source index"
+        },
+        "fromParentUid_string": {
+          "type": "string|nil",
+          "desc": "Source parent"
+        },
+        "to_number": {
+          "type": "integer",
+          "desc": "Destination index"
+        },
+        "toParentUid_string": {
+          "type": "string|nil",
+          "desc": "Destination parent"
+        }
+      },
+      "returns": []
+    },
+    "removeLayer": {
+      "desc": "Deletes a layer (undoable) and turns off highlighting if it was highlighted.",
+      "params": {
+        "index_number": {
+          "type": "integer",
+          "desc": "Index"
+        },
+        "parentUid_string": {
+          "type": "string|nil",
+          "desc": "Parent"
+        }
+      },
+      "returns": []
+    },
+    "duplicateLayer": {
+      "desc": "Duplicates a layer (new uids, name + \" Copy\") right after the original (undoable).",
+      "params": {
+        "layerId_number": {
+          "type": "integer",
+          "desc": "Index"
+        },
+        "parentUid_string": {
+          "type": "string|nil",
+          "desc": "Parent"
+        }
+      },
+      "returns": []
+    },
+    "duplicateAndMirrorLayer": {
+      "desc": "Duplicates a layer by mirroring it (name + \" Mirrored Copy\") right after the original (undoable).",
+      "params": {
+        "layerId_number": {
+          "type": "integer",
+          "desc": "Index"
+        },
+        "parentUid_string": {
+          "type": "string|nil",
+          "desc": "Parent"
+        },
+        "mirrorChildren": {
+          "type": "boolean|nil",
+          "desc": "Also mirror the children"
+        }
+      },
+      "returns": []
+    },
+    "setLayerVisibility": {
+      "desc": "Shows/hides a layer directly (without history) and reprojects.",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid"
+        },
+        "visibility_bool": {
+          "type": "boolean",
+          "desc": "true visible"
+        }
+      },
+      "returns": []
+    },
+    "toggleLayerVisibility": {
+      "desc": "Toggles a layer's visibility (undoable) and reprojects.",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "New value of enabled"
+        }
+      ]
+    },
+    "getHighlightedLayer": {
+      "desc": "Currently highlighted layer, or nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Layer"
+        }
+      ]
+    },
+    "highlightLayer": {
+      "desc": "Highlights a layer (table).",
+      "params": {
+        "layer_table": {
+          "type": "table",
+          "desc": "Layer"
+        }
+      },
+      "returns": []
+    },
+    "highlightLayerByUid": {
+      "desc": "Highlights a layer by uid.",
+      "params": {
+        "layerUid_string": {
+          "type": "string",
+          "desc": "uid"
+        }
+      },
+      "returns": []
+    },
+    "disableDecalHighlighting": {
+      "desc": "Removes the highlight.",
+      "params": {},
+      "returns": []
+    },
+    "moveLayerLocalPos": {
+      "desc": "Moves a layer (decal, brushStroke, path or group) to a new vehicle-local position. For a group, referenceLayerUid is required.",
+      "params": {
+        "layerUid": {
+          "type": "string",
+          "desc": "uid of the layer"
+        },
+        "newLocalPosition": {
+          "type": "vec3",
+          "desc": "New position"
+        },
+        "includeChildren": {
+          "type": "boolean|nil",
+          "desc": "Also move the children"
+        },
+        "referenceLayerUid": {
+          "type": "string|nil",
+          "desc": "Reference layer (groups)"
+        }
+      },
+      "returns": []
+    },
+    "rotateLayer": {
+      "desc": "Applies a delta rotation to a layer and its children.",
+      "params": {
+        "layer": {
+          "type": "table",
+          "desc": "Layer (uid used)"
+        },
+        "delta_vec3": {
+          "type": "vec3",
+          "desc": "Rotation delta (inferred from code)"
+        }
+      },
+      "returns": []
+    },
+    "scaleLayer": {
+      "desc": "Scales a layer and its children by (1,1,1) + delta.",
+      "params": {
+        "layer": {
+          "type": "table",
+          "desc": "Layer (uid used)"
+        },
+        "delta_vec3": {
+          "type": "vec3",
+          "desc": "Scale delta"
+        }
+      },
+      "returns": []
+    },
+    "serializeLayer": {
+      "desc": "Converts a layer to a JSON-serializable table (engine types converted).",
+      "params": {
+        "layer": {
+          "type": "table",
+          "desc": "Layer"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Serialized data"
+        }
+      ]
+    },
+    "deserializeLayer": {
+      "desc": "Rebuilds a layer from serialized data.",
+      "params": {
+        "layer": {
+          "type": "table",
+          "desc": "Serialized data"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Layer"
+        }
+      ]
+    },
+    "saveLayerStackToFile": {
+      "desc": "Writes the layer stack to a JSON file (without materialIdx).",
+      "params": {
+        "path_string": {
+          "type": "string",
+          "desc": "File"
+        }
+      },
+      "returns": []
+    },
+    "loadLayerStackFromFile": {
+      "desc": "Loads a stack from a JSON, overwriting (Overwrite, default) or appending (Append), then reprojects.",
+      "params": {
+        "path_string": {
+          "type": "string",
+          "desc": "File"
+        },
+        "mode_number": {
+          "type": "integer|nil",
+          "desc": "M.loadingModes: 0 Overwrite, 1 Append"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Result of reprojectLayers (nil in the current code, the function returns nothing)"
+        }
+      ]
+    },
+    "exportTextures": {
+      "desc": "Exports the baked textures to a folder.",
+      "params": {
+        "directoryPath": {
+          "type": "string",
+          "desc": "Folder"
+        },
+        "exportName": {
+          "type": "string",
+          "desc": "Base name"
+        },
+        "extension": {
+          "type": "string",
+          "desc": "Extension (e.g. png)"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Engine result"
+        }
+      ]
+    },
+    "exportLayerMask": {
+      "desc": "Exports a layer's mask to a file.",
+      "params": {
+        "layer": {
+          "type": "table",
+          "desc": "Layer"
+        },
+        "directory": {
+          "type": "string",
+          "desc": "Folder"
+        },
+        "filename": {
+          "type": "string",
+          "desc": "File name"
+        },
+        "extension": {
+          "type": "string",
+          "desc": "Extension"
+        }
+      },
+      "returns": []
+    },
+    "exportSkin": {
+      "desc": "Exports a skin usable as a mod: png textures (_d, _m, _r, _cp), <mat>.skin.<skinName> materials copied from the <mat>.skin.dynamicTextures presets and the skin's jbeam file (slotType paint_design) to /mods/unpacked/<skinName>/..., then refreshes the mod manager.",
+      "params": {
+        "vehicleName": {
+          "type": "string",
+          "desc": "Vehicle name"
+        },
+        "skinName": {
+          "type": "string",
+          "desc": "Skin name"
+        }
+      },
+      "returns": []
+    },
+    "getSettings": {
+      "desc": "Bit mask of the projector settings (M.settingsFlags).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Flags"
+        }
+      ]
+    },
+    "toggleSetting": {
+      "desc": "Toggles a settings flag.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "Value of M.settingsFlags.X.value"
+        }
+      },
+      "returns": [
+        {
+          "type": "any",
+          "desc": "Engine result"
+        }
+      ]
+    },
+    "isDecalGradientColorEnabled": {
+      "desc": "Is the UseGradientColor flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isAlphaMaskInvertEnabled": {
+      "desc": "Is the AlphaMaskInvert flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isWrapAlphaMaskXEnabled": {
+      "desc": "Is the WrapAlphaMaskX flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isWrapAlphaMaskYEnabled": {
+      "desc": "Is the WrapAlphaMaskY flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isWrapColorTextureXEnabled": {
+      "desc": "Is the WrapColorTextureX flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isWrapColorTextureYEnabled": {
+      "desc": "Is the WrapColorTextureY flag active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "isUseMousePos": {
+      "desc": "Is the UseMousePos flag active (projection at the mouse cursor rather than the center)?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "getBlendMode": {
+      "desc": "Current blend mode (M.blendModes).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Value"
+        }
+      ]
+    },
+    "setBlendMode": {
+      "desc": "Sets the current blend mode.",
+      "params": {
+        "blendMode_int": {
+          "type": "integer",
+          "desc": "Value of M.blendModes"
+        }
+      },
+      "returns": []
+    },
+    "getDecalTexturePath": {
+      "desc": "Path of the current texture of a decal type.",
+      "params": {
+        "type_string": {
+          "type": "string",
+          "desc": "Texture type (color, normal, metallic, roughness, alpha, inferred from the decal*TexturePath fields)"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setDecalTexturePath": {
+      "desc": "Sets the current texture of a decal type.",
+      "params": {
+        "type_string": {
+          "type": "string",
+          "desc": "Texture type"
+        },
+        "path_string": {
+          "type": "string",
+          "desc": "Path"
+        }
+      },
+      "returns": []
+    },
+    "getFillTexturePath": {
+      "desc": "Current fill texture.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setFillTexturePath": {
+      "desc": "Sets the fill texture.",
+      "params": {
+        "path_string": {
+          "type": "string",
+          "desc": "Path"
+        }
+      },
+      "returns": []
+    },
+    "getDecalColor": {
+      "desc": "Current decal color (RGBA).",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point4F",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setDecalColor": {
+      "desc": "Sets the decal color.",
+      "params": {
+        "value_Point4F": {
+          "type": "Point4F",
+          "desc": "RGBA color"
+        }
+      },
+      "returns": []
+    },
+    "getDecalScale": {
+      "desc": "Current decal scale.",
+      "params": {},
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Scale"
+        }
+      ]
+    },
+    "setDecalScale": {
+      "desc": "Sets the decal scale.",
+      "params": {
+        "value_vec3": {
+          "type": "vec3",
+          "desc": "Scale"
+        }
+      },
+      "returns": []
+    },
+    "getDecalRotation": {
+      "desc": "Current decal rotation (radians).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Radians"
+        }
+      ]
+    },
+    "setDecalRotation": {
+      "desc": "Sets the decal rotation.",
+      "params": {
+        "value_radian_number": {
+          "type": "number",
+          "desc": "Radians"
+        }
+      },
+      "returns": []
+    },
+    "getDecalUv": {
+      "desc": "Decal UV offset.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "UV"
+        }
+      ]
+    },
+    "setDecalUv": {
+      "desc": "Sets the decal UV offset.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "UV"
+        }
+      },
+      "returns": []
+    },
+    "getDecalSkew": {
+      "desc": "Decal skew.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Skew"
+        }
+      ]
+    },
+    "setDecalSkew": {
+      "desc": "Sets the decal skew.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Skew"
+        }
+      },
+      "returns": []
+    },
+    "getColorTextureScale": {
+      "desc": "Color texture scale.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      ]
+    },
+    "setColorTextureScale": {
+      "desc": "Sets the color texture scale.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskScale": {
+      "desc": "Alpha mask scale.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      ]
+    },
+    "setAlphaMaskScale": {
+      "desc": "Sets the alpha mask scale.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskOffset": {
+      "desc": "Alpha mask offset.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Offset"
+        }
+      ]
+    },
+    "setAlphaMaskOffset": {
+      "desc": "Sets the alpha mask offset.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Offset"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskIntensity": {
+      "desc": "Alpha mask intensity.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      ]
+    },
+    "setAlphaMaskIntensity": {
+      "desc": "Sets the alpha mask intensity.",
+      "params": {
+        "value_float": {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskChannel": {
+      "desc": "Alpha mask channel (0 to 3 according to the property bounds).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Channel"
+        }
+      ]
+    },
+    "setAlphaMaskChannel": {
+      "desc": "Sets the alpha mask channel.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "Channel"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskBlendMode": {
+      "desc": "Alpha mask blend mode (0 or 1 according to the property bounds).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Mode"
+        }
+      ]
+    },
+    "setAlphaMaskBlendMode": {
+      "desc": "Sets the alpha mask blend mode.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "Mode"
+        }
+      },
+      "returns": []
+    },
+    "getAlphaMaskRotation": {
+      "desc": "Alpha mask rotation (radians).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Radians"
+        }
+      ]
+    },
+    "setAlphaMaskRotation": {
+      "desc": "Sets the alpha mask rotation.",
+      "params": {
+        "value_radian_float": {
+          "type": "number",
+          "desc": "Radians"
+        }
+      },
+      "returns": []
+    },
+    "getNormalIntensity": {
+      "desc": "Normal map intensity.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      ]
+    },
+    "setNormalIntensity": {
+      "desc": "Sets the normal map intensity.",
+      "params": {
+        "value_float": {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      },
+      "returns": []
+    },
+    "getMetallicIntensity": {
+      "desc": "Metallic intensity.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      ]
+    },
+    "setMetallicIntensity": {
+      "desc": "Sets the metallic intensity.",
+      "params": {
+        "value_float": {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      },
+      "returns": []
+    },
+    "getRoughnessIntensity": {
+      "desc": "Roughness intensity.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      ]
+    },
+    "setRoughnessIntensity": {
+      "desc": "Sets the roughness intensity.",
+      "params": {
+        "value_float": {
+          "type": "number",
+          "desc": "Intensity"
+        }
+      },
+      "returns": []
+    },
+    "getGradientColorTopLeft": {
+      "desc": "Gradient color, top-left corner.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setGradientColorTopLeft": {
+      "desc": "Sets the gradient color, top-left corner.",
+      "params": {
+        "value_ColorI": {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      },
+      "returns": []
+    },
+    "getGradientColorTopRight": {
+      "desc": "Gradient color, top-right corner.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setGradientColorTopRight": {
+      "desc": "Sets the gradient color, top-right corner.",
+      "params": {
+        "value_ColorI": {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      },
+      "returns": []
+    },
+    "getGradientColorBottomLeft": {
+      "desc": "Gradient color, bottom-left corner.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setGradientColorBottomLeft": {
+      "desc": "Sets the gradient color, bottom-left corner.",
+      "params": {
+        "value_ColorI": {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      },
+      "returns": []
+    },
+    "getGradientColorBottomRight": {
+      "desc": "Gradient color, bottom-right corner.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setGradientColorBottomRight": {
+      "desc": "Sets the gradient color, bottom-right corner.",
+      "params": {
+        "value_ColorI": {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      },
+      "returns": []
+    },
+    "getColorPaletteMapId": {
+      "desc": "Index of the vehicle color palette used by the decal.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index"
+        }
+      ]
+    },
+    "setColorPaletteMapId": {
+      "desc": "Sets the decal's palette index.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "Index"
+        }
+      },
+      "returns": []
+    },
+    "getFillLayerColor": {
+      "desc": "Color of the fill layers.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point4F",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setFillLayerColor": {
+      "desc": "Sets the color of the fill layers.",
+      "params": {
+        "value_Point4F": {
+          "type": "Point4F",
+          "desc": "RGBA color"
+        }
+      },
+      "returns": []
+    },
+    "getFillLayerColorPaletteMapId": {
+      "desc": "Palette index for the fill.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index"
+        }
+      ]
+    },
+    "setFillLayerColorPaletteMapId": {
+      "desc": "Sets the palette index for the fill.",
+      "params": {
+        "value_int": {
+          "type": "integer",
+          "desc": "Index"
+        }
+      },
+      "returns": []
+    },
+    "getTextureFillLayerScale": {
+      "desc": "Scale of the texture fill layers.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      ]
+    },
+    "setTextureFillLayerScale": {
+      "desc": "Sets the texture fill scale.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Scale"
+        }
+      },
+      "returns": []
+    },
+    "getTextureFillOffset": {
+      "desc": "Texture fill offset.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Offset"
+        }
+      ]
+    },
+    "setTextureFillOffset": {
+      "desc": "Sets the texture fill offset.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Offset"
+        }
+      },
+      "returns": []
+    },
+    "getMirrored": {
+      "desc": "Is mirror mode active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setMirrored": {
+      "desc": "Enables/disables the mirror.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getMirrorOffset": {
+      "desc": "Mirror plane offset.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Offset"
+        }
+      ]
+    },
+    "setMirrorOffset": {
+      "desc": "Sets the mirror plane offset.",
+      "params": {
+        "value_float": {
+          "type": "number",
+          "desc": "Offset"
+        }
+      },
+      "returns": []
+    },
+    "getMirrorDebug": {
+      "desc": "Is mirror debug display active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setMirrorDebug": {
+      "desc": "Enables mirror debug.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getFlipMirroredDecal": {
+      "desc": "Flip the decal on the mirror side?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setFlipMirroredDecal": {
+      "desc": "Enables flipping of the decal on the mirror side.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getLockDepth": {
+      "desc": "Is depth locked?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setLockDepth": {
+      "desc": "Locks/unlocks the projection depth.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getDepth": {
+      "desc": "Projection depth.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Depth"
+        }
+      ]
+    },
+    "getLockSurfaceNormal": {
+      "desc": "Is the surface normal locked?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setLockSurfaceNormal": {
+      "desc": "Locks/unlocks the surface normal.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getSurfaceNormal": {
+      "desc": "Current surface normal.",
+      "params": {},
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Normal"
+        }
+      ]
+    },
+    "getUseSurfaceNormal": {
+      "desc": "Orient the decal along the surface normal?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setUseSurfaceNormal": {
+      "desc": "Enables orientation along the surface normal.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getSdfEnabled": {
+      "desc": "Is SDF rendering active?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setSdfEnabled": {
+      "desc": "Enables/disables SDF rendering.",
+      "params": {
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getSdfThickness": {
+      "desc": "SDF thickness.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value"
+        }
+      ]
+    },
+    "setSdfThickness": {
+      "desc": "Sets the SDF thickness.",
+      "params": {
+        "value_f32": {
+          "type": "number",
+          "desc": "Value"
+        }
+      },
+      "returns": []
+    },
+    "getSdfSoftness": {
+      "desc": "SDF softness.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value"
+        }
+      ]
+    },
+    "setSdfSoftness": {
+      "desc": "Sets the SDF softness.",
+      "params": {
+        "value_f32": {
+          "type": "number",
+          "desc": "Value"
+        }
+      },
+      "returns": []
+    },
+    "getSdfOutlineColor": {
+      "desc": "SDF outline color.",
+      "params": {},
+      "returns": [
+        {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      ]
+    },
+    "setSdfOutlineColor": {
+      "desc": "Sets the SDF outline color.",
+      "params": {
+        "value_ColorI": {
+          "type": "ColorI",
+          "desc": "Color"
+        }
+      },
+      "returns": []
+    },
+    "getSdfOutlineThickness": {
+      "desc": "SDF outline thickness.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value"
+        }
+      ]
+    },
+    "setSdfOutlineThickness": {
+      "desc": "Sets the SDF outline thickness.",
+      "params": {
+        "value_f32": {
+          "type": "number",
+          "desc": "Value"
+        }
+      },
+      "returns": []
+    },
+    "getSdfOutlineSoftness": {
+      "desc": "SDF outline softness.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Value"
+        }
+      ]
+    },
+    "setSdfOutlineSoftness": {
+      "desc": "Sets the SDF outline softness.",
+      "params": {
+        "value_f32": {
+          "type": "number",
+          "desc": "Value"
+        }
+      },
+      "returns": []
+    },
+    "renderSdfTextureImgui": {
+      "desc": "Displays the SDF texture in ImGui.",
+      "params": {
+        "sizeX": {
+          "type": "number",
+          "desc": "Width"
+        },
+        "sizeY": {
+          "type": "number",
+          "desc": "Height"
+        }
+      },
+      "returns": []
+    },
+    "getShapePath": {
+      "desc": "Path of the 3D model (shape) projected onto.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Path"
+        }
+      ]
+    },
+    "setShapePath": {
+      "desc": "Changes the projection model then reprojects.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "Shape path"
+        }
+      },
+      "returns": []
+    },
+    "getShapeMaterialNames": {
+      "desc": "Shape materials (index -> name).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, string>",
+          "desc": "Names"
+        }
+      ]
+    },
+    "getShapeMeshes": {
+      "desc": "Shape meshes and their activation state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, boolean>",
+          "desc": "name -> enabled"
+        }
+      ]
+    },
+    "getMeshObjectCount": {
+      "desc": "Number of meshes in the shape.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Count"
+        }
+      ]
+    },
+    "enableAllMeshes": {
+      "desc": "Enables all meshes for projection.",
+      "params": {},
+      "returns": []
+    },
+    "disableAllMeshes": {
+      "desc": "Disables all meshes.",
+      "params": {},
+      "returns": []
+    },
+    "areAllMeshesEnabled": {
+      "desc": "true if all meshes are enabled.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setMeshEnable": {
+      "desc": "Enables/disables a mesh by name.",
+      "params": {
+        "name_string": {
+          "type": "string",
+          "desc": "Mesh name"
+        },
+        "value_bool": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "getTextureResolution": {
+      "desc": "Resolution of the dynamic textures.",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2I",
+          "desc": "Resolution"
+        }
+      ]
+    },
+    "setTextureResolution": {
+      "desc": "Changes the resolution; if the engine accepts it, reprojects and reassigns the @DynamicTexture textureSet.",
+      "params": {
+        "resolution_point2i": {
+          "type": "Point2I",
+          "desc": "Resolution"
+        }
+      },
+      "returns": []
+    },
+    "getUvLayer": {
+      "desc": "UV channel used.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "UV index"
+        }
+      ]
+    },
+    "setUvLayer": {
+      "desc": "Changes the UV channel then reprojects.",
+      "params": {
+        "uvLayerId_int": {
+          "type": "integer",
+          "desc": "UV index"
+        }
+      },
+      "returns": []
+    },
+    "setMaterialIdx": {
+      "desc": "Sets the single material targeted by the projection.",
+      "params": {
+        "materialIdx_int": {
+          "type": "integer",
+          "desc": "Material index"
+        }
+      },
+      "returns": []
+    },
+    "addMaterialIdx": {
+      "desc": "Adds a material to the targets.",
+      "params": {
+        "materialIdx_int": {
+          "type": "integer",
+          "desc": "Index"
+        }
+      },
+      "returns": []
+    },
+    "removeMaterialIdx": {
+      "desc": "Removes a material from the targets.",
+      "params": {
+        "materialIdx_int": {
+          "type": "integer",
+          "desc": "Index"
+        }
+      },
+      "returns": []
+    },
+    "clearMaterialIdx": {
+      "desc": "Clears the list of targeted materials.",
+      "params": {},
+      "returns": []
+    },
+    "getMaterialIndices": {
+      "desc": "List of targeted material indices.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Index"
+        }
+      ]
+    },
+    "getDecalWorldPos": {
+      "desc": "World position of a decal layer.",
+      "params": {
+        "decal": {
+          "type": "table",
+          "desc": "Layer"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Position"
+        }
+      ]
+    },
+    "getDecalLocalPos": {
+      "desc": "Local (vehicle) position of a decal layer.",
+      "params": {
+        "decal": {
+          "type": "table",
+          "desc": "Layer"
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Position"
+        }
+      ]
+    },
+    "setDecalLocalPos": {
+      "desc": "Sets a decal's position (parameter name is worldPos in the code).",
+      "params": {
+        "decal": {
+          "type": "table",
+          "desc": "Layer"
+        },
+        "worldPos": {
+          "type": "vec3",
+          "desc": "Position (inferred from code)"
+        }
+      },
+      "returns": []
+    },
+    "getDecalWorldTransform": {
+      "desc": "World transform matrix of a layer.",
+      "params": {
+        "decal": {
+          "type": "table",
+          "desc": "Layer"
+        }
+      },
+      "returns": [
+        {
+          "type": "MatrixF",
+          "desc": "Transform"
+        }
+      ]
+    },
+    "getCursorPosition": {
+      "desc": "Position of the projection cursor (screen, UV).",
+      "params": {},
+      "returns": [
+        {
+          "type": "Point2F",
+          "desc": "Position"
+        }
+      ]
+    },
+    "setCursorPosition": {
+      "desc": "Sets the position of the projection cursor.",
+      "params": {
+        "value_Point2F": {
+          "type": "Point2F",
+          "desc": "Position"
+        }
+      },
+      "returns": []
+    },
+    "getEnabled": {
+      "desc": "Is dynamic projection enabled?",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State"
+        }
+      ]
+    },
+    "setEnabled": {
+      "desc": "Enables/disables the projector; when set to false, clears the dynamic textures and recombines the textureSet.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "State"
+        }
+      },
+      "returns": []
+    },
+    "toggleEnabled": {
+      "desc": "Toggles the projector state (same effects as setEnabled).",
+      "params": {},
+      "returns": []
+    },
+    "getTextureSet": {
+      "desc": "TextureSet of the dynamic textures (nil before setup).",
+      "params": {},
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "TextureSet"
+        }
+      ]
+    },
+    "drawDynamicTextures": {
+      "desc": "Displays the dynamic textures in ImGui.",
+      "params": {
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "drawBakedTextures": {
+      "desc": "Displays the baked textures in ImGui.",
+      "params": {
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "drawHighlightTextures": {
+      "desc": "Displays the highlight textures in ImGui.",
+      "params": {
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "drawBrushInputTextures": {
+      "desc": "Displays the brush input textures in ImGui.",
+      "params": {
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "drawMaskTextures": {
+      "desc": "Displays the mask textures in ImGui.",
+      "params": {
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "drawTextureSet": {
+      "desc": "Displays a given textureSet in ImGui.",
+      "params": {
+        "textureSet": {
+          "type": "userdata",
+          "desc": "TextureSet"
+        },
+        "name": {
+          "type": "string",
+          "desc": "Title"
+        },
+        "maxImageWidth": {
+          "type": "number",
+          "desc": "Max width"
+        }
+      },
+      "returns": []
+    },
+    "getHistory": {
+      "desc": "Undo/redo history specific to this module.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "History"
+        }
+      ]
+    },
+    "undo": {
+      "desc": "Undoes the last action of the decals history.",
+      "params": {},
+      "returns": []
+    },
+    "redo": {
+      "desc": "Redoes the last undone action.",
+      "params": {},
+      "returns": []
+    },
+    "onSerialize": {
+      "desc": "Extension serialization hook: returns {layerStackData, materialIdx} (nil without a projector).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Data"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called with the saved data: recreates the layer stack and remembers materialIdx for setup().",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data from onSerialize"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate_": {
+      "desc": "Called every frame by the tool: updates the app, projects the preview decal if projectDynamicDecals is set, then combines the textures into the textureSet.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Hook called on vehicle switch: refreshes the shape and the materials.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

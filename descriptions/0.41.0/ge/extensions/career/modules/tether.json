@@ -1,0 +1,258 @@
+{
+  "path": "lua/ge/extensions/career/modules/tether.lua",
+  "module": "Career mode \"tether\" system: a zone (box, sphere, capsule, gate or vehicle) the player must stay around. When the player (player vehicle 0, or unicycle on foot) leaves the zone, the callback is called once and the tether is removed. The extension's onUpdate hook is wired only while at least one tether is active.",
+  "usage": "local t = career_modules_tether.startSphereTether(vec3(100,200,50), 30, function(tether) log('I','','too far') end)\n-- later, to cancel without triggering the callback:\ncareer_modules_tether.removeTether(t)",
+  "notes": [
+    "Distances in meters. Tethers are tested on each onUpdate; the callback receives the tether table.",
+    "Bug: startCapsuleTetherBetweenStaticAndVehicle uses checkfun = checkWalkawayCapsuleTether, which is not defined in the file (nil); the checkCapsuleTetherWithVeh function, which seems intended for this use, is never used. Such a tether would cause an error in onUpdate.",
+    "Minor bug: startVehicleTether reads a nonexistent global variable `data` (data = data or {}): data is always {}; the callback parameter is used correctly but no data parameter exists.",
+    "If the target vehicle of a vehicle tether no longer exists, the tether triggers (callback called).",
+    "The check* functions return nil (no trigger) if no player vehicle exists."
+  ],
+  "fields": {
+    "onUpdate": {
+      "type": "function",
+      "desc": "Is nop at the start; replaced by the real checking loop as soon as a tether is added, set back to nil when the last one is removed (with extensions.hookUpdate to (un)register the hook)."
+    }
+  },
+  "functions": {
+    "startBoxTether": {
+      "desc": "Creates an oriented box tether: triggers when the player leaves the box defined by corner p1 and edge vectors x1, y1, z1.",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Corner of the box."
+        },
+        "x1": {
+          "type": "vec3",
+          "desc": "X edge vector."
+        },
+        "y1": {
+          "type": "vec3",
+          "desc": "Y edge vector."
+        },
+        "z1": {
+          "type": "vec3",
+          "desc": "Z edge vector."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called with the tether when the player has left."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Free-form data kept in the tether (t.data)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The tether table (to pass to removeTether)."
+        }
+      ],
+      "internal": false
+    },
+    "startDoorTether": {
+      "desc": "Creates a box tether from a zone object in the scene (door[1] = object name), enlarged by bufferLength meters on each axis. Returns nothing if the object is not found.",
+      "params": {
+        "door": {
+          "type": "table",
+          "desc": "Table whose first element is the scene object name."
+        },
+        "bufferLength": {
+          "type": "number|nil",
+          "desc": "Margin added to each axis, default 1."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called when the player leaves."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Free-form data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The tether, or nil if the object is not found."
+        }
+      ],
+      "internal": false
+    },
+    "startSphereTether": {
+      "desc": "Creates a spherical tether: triggers when the player's vehicle is more than r1 meters from p1.",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Center."
+        },
+        "r1": {
+          "type": "number",
+          "desc": "Radius in meters."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called when the player leaves."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Free-form data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The tether."
+        }
+      ],
+      "internal": false
+    },
+    "startCapsuleTetherBetweenStatics": {
+      "desc": "Creates a conical capsule tether between two fixed points, with the radius varying linearly from r1 to r2 along the segment.",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "First point."
+        },
+        "r1": {
+          "type": "number",
+          "desc": "Radius at the first point."
+        },
+        "p2": {
+          "type": "vec3",
+          "desc": "Second point."
+        },
+        "r2": {
+          "type": "number",
+          "desc": "Radius at the second point."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called when the player leaves."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Free-form data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The tether."
+        }
+      ],
+      "internal": false
+    },
+    "startCapsuleTetherBetweenStaticAndVehicle": {
+      "desc": "Intended for a capsule between a fixed point and a vehicle (p2 follows the vehicle). See notes: checkfun references an undefined function.",
+      "params": {
+        "p1": {
+          "type": "vec3",
+          "desc": "Fixed point."
+        },
+        "r1": {
+          "type": "number",
+          "desc": "Radius at the fixed point."
+        },
+        "vehId": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        },
+        "r2": {
+          "type": "number",
+          "desc": "Radius on the vehicle side."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called when the player leaves."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Free-form data."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The tether."
+        }
+      ],
+      "internal": false
+    },
+    "startVehicleTether": {
+      "desc": "Creates a tether around a vehicle: triggers when the player is more than radius meters from the vehicle, or, if inverse is true, when they are less than radius meters away.",
+      "params": {
+        "vehId": {
+          "type": "integer",
+          "desc": "Id of the tracked vehicle."
+        },
+        "radius": {
+          "type": "number",
+          "desc": "Radius in meters."
+        },
+        "inverse": {
+          "type": "boolean|nil",
+          "desc": "If true, triggers on approach rather than on moving away."
+        },
+        "callback": {
+          "type": "function",
+          "desc": "Called on trigger."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The tether."
+        }
+      ],
+      "internal": false
+    },
+    "addTether": {
+      "desc": "Adds a tether table (with checkfun and callback) to the active list and enables the onUpdate hook if it is the first.",
+      "params": {
+        "t": {
+          "type": "table",
+          "desc": "Tether with checkfun(t) and callback(t)."
+        }
+      },
+      "internal": false
+    },
+    "removeTether": {
+      "desc": "Removes a tether from the list without calling its callback. No effect if t is nil or absent.",
+      "params": {
+        "t": {
+          "type": "table|nil",
+          "desc": "Tether returned by a start*Tether."
+        }
+      },
+      "internal": false
+    },
+    "drawAxisBox": {
+      "desc": "Draws a translucent box with debugDrawer (faces as triangles, black edges), useful to visualize a box tether.",
+      "params": {
+        "corner": {
+          "type": "vec3",
+          "desc": "Corner of the box."
+        },
+        "x": {
+          "type": "vec3",
+          "desc": "X edge vector."
+        },
+        "y": {
+          "type": "vec3",
+          "desc": "Y edge vector."
+        },
+        "z": {
+          "type": "vec3",
+          "desc": "Z edge vector."
+        },
+        "clr": {
+          "type": "any",
+          "desc": "Face color, default color(128,64,64,32)."
+        }
+      },
+      "internal": false
+    }
+  }
+}

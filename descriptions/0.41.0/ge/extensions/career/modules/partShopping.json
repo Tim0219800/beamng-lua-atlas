@@ -1,0 +1,231 @@
+{
+  "path": "lua/ge/extensions/career/modules/partShopping.lua",
+  "module": "Career parts shop (\"part customization\" screen of the garage computer). For an inventory vehicle, it generates the list of compatible parts per slot (new JBeam parts with their value, plus inventory parts in storage at zero cost), maintains a cart (partsIn / partsOut), previews the result by respawning the vehicle with the chosen parts, automatically adds the necessary parts in sub-slots, removes parts that became incompatible and applies the purchase (payment, parts inventory update, save).",
+  "usage": "career_modules_partShopping.startShopping(inventoryId, computerId)\ncareer_modules_partShopping.installPartByPartShopId(partShopId)\nlocal cart = career_modules_partShopping.getShoppingCart()\nprint(cart.total)",
+  "notes": [
+    "Sales tax: 7% (salesTax) added to the cart total; shoppingCart.total = sum of finalValue + taxes.",
+    "A new part has a final value = computed value (career_modules_valueCalculator.getPartValue) rounded to the nearest 5 minus 0.01 (minimum 0); an offered inventory part has finalValue = 0; the \"empty\" entry (emptyPlaceholder) allows removing a non-essential part.",
+    "Cargo parts (dryBulk or fluid) are disabled until the logistics-materials branch is unlocked (except the \"Magic Cargo Testing Part\" test part).",
+    "The preview replaces the vehicle (core_vehicles.replaceVehicle) with previewVehicle.config and freezes the vehicle; the paint of the new parts uses the primer color from career_modules_painting.getPrimerColor.",
+    "A vehicle with broken parts (between 1 and the threshold) is first repaired via insurance before entering the shop.",
+    "A capsule tether between the computer and the vehicle cancels the session (cancelShopping) if the player moves away.",
+    "Emitted hooks: onPartShoppingStarted, onPartShoppingPartInstalled({part}), onPartShoppingCancelled, onPartShoppingTransactionComplete, plus guihooks partShoppingData and partShoppingRequestExit.",
+    "The purchase calls career_modules_vehiclePerformance.invalidateCertification and unlocks the VEHICLE_MODIFIED achievement.",
+    "UI route: career.computer.partShopping, .category (\"cargo\" category or all parts) and .category.slot; the active panel (categories, slots, parts) depends on the route."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: career_career, gameplay_achievement."
+    }
+  },
+  "functions": {
+    "startShopping": {
+      "desc": "Starts a session for a vehicle (the given one, the current one, otherwise the nearest garage one). First repairs via insurance if the vehicle is damaged, then prepares the cart, generates the shop, sets the tether, opens the screen and freezes the vehicle.",
+      "params": {
+        "inventoryId": {
+          "type": "integer|nil",
+          "desc": "Inventory id of the vehicle."
+        },
+        "_originComputerId": {
+          "type": "string|nil",
+          "desc": "Id of the originating computer (used for returning and for the tether)."
+        }
+      },
+      "internal": false
+    },
+    "setupTether": {
+      "desc": "Creates the capsule tether between the computer and the vehicle; when it is crossed, cancelShopping is called.",
+      "params": {},
+      "internal": false
+    },
+    "installPart": {
+      "desc": "Adds a part to the cart (no effect outside a session), automatically fills empty sub-slots with inventory or default parts, updates the preview and emits onPartShoppingPartInstalled.",
+      "params": {
+        "part": {
+          "type": "table",
+          "desc": "Shop part (containingSlot, name, partPath, finalValue...)."
+        }
+      },
+      "internal": false
+    },
+    "installPartByPartShopId": {
+      "desc": "Installs the shop part identified by its partShopId.",
+      "params": {
+        "partShopId": {
+          "type": "integer",
+          "desc": "Part identifier in partsInShop."
+        }
+      },
+      "internal": false
+    },
+    "removePartBySlot": {
+      "desc": "Removes from the cart the part of the given slot (restores the original part if it still fits the slot).",
+      "params": {
+        "slot": {
+          "type": "string",
+          "desc": "Slot path (containingSlot)."
+        }
+      },
+      "internal": false
+    },
+    "updatePreviewVehicle": {
+      "desc": "Callback called by the vehicle with its part conditions after the preview respawn: copies the parts tree, updates the cart, sends the data back to the UI and refreezes the vehicle.",
+      "params": {
+        "currentPartConditions": {
+          "type": "table|nil",
+          "desc": "Part conditions read from the vehicle."
+        }
+      },
+      "internal": true
+    },
+    "applyShopping": {
+      "desc": "Confirms the purchase: does nothing if the player cannot pay the total including tax. Otherwise replaces the inventory vehicle with the preview, moves removed parts to storage, adds/updates installed parts, pays (tags partsBought, buying), saves the vehicle, plays the sound and emits onPartShoppingTransactionComplete.",
+      "params": {},
+      "internal": false
+    },
+    "cancelShopping": {
+      "desc": "Cancels the session: emits onPartShoppingCancelled, respawns the original vehicle (spawnVehicle option 2) and closes the menu.",
+      "params": {},
+      "internal": false
+    },
+    "requestExit": {
+      "desc": "Asks the UI to leave the screen (guihooks partShoppingRequestExit).",
+      "params": {},
+      "internal": false
+    },
+    "isShoppingSessionActive": {
+      "desc": "Indicates whether a shopping session is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "getPartsInShop": {
+      "desc": "Returns the list of offered parts (partsInShop).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Shop parts."
+        }
+      ],
+      "internal": false
+    },
+    "getShoppingCart": {
+      "desc": "Returns the cart {partsIn, partsOut, partsInList, partsOutList, slotList, taxes, total}.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Cart."
+        }
+      ],
+      "internal": false
+    },
+    "sendShoppingDataToUI": {
+      "desc": "Regenerates the shop and sends to the UI (guihooks partShoppingData): parts, slot tree, cart, names, search list, parts filtered by route, slot -> installed part map and the player's money.",
+      "params": {},
+      "internal": false
+    },
+    "getCategoryBreadcrumbTitle": {
+      "desc": "Breadcrumb title for the category route: \"cargo parts\" for category == \"cargo\", otherwise \"all parts\".",
+      "params": {
+        "category": {
+          "type": "string",
+          "desc": "Route parameter category."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Translated title."
+        }
+      ],
+      "internal": false
+    },
+    "getSlotBreadcrumbTitle": {
+      "desc": "Breadcrumb title for the slot route: readable name of the last segment of the path.",
+      "params": {
+        "slotPath": {
+          "type": "string",
+          "desc": "Route parameter slotPath."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Slot name, nil if unknown."
+        }
+      ],
+      "internal": false
+    },
+    "onRouteEnter": {
+      "desc": "UI router lifecycle: remembers the selection (category, slot, panel) inferred from the route.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route (name, params)."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Previous route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData."
+        }
+      },
+      "internal": true
+    },
+    "onRouteMount": {
+      "desc": "UI router lifecycle: renormalizes the selection then sends the shop data.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Previous route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSaveFinished": {
+      "desc": "Hook: once the vehicle save is finished after a purchase, closes the menu if closing was deferred.",
+      "params": {},
+      "internal": true
+    },
+    "onComputerAddFunctions": {
+      "desc": "Computer hook: adds the \"part customization\" function (order 1) for each garage vehicle, disabled if the vehicle needs repair, if the starter vehicle is not bought or if career_modules_permissions denies partBuying/vehicleModification.",
+      "params": {
+        "menuData": {
+          "type": "table",
+          "desc": "Menu data (computerFacility, vehiclesInGarage...)."
+        },
+        "computerFunctions": {
+          "type": "table",
+          "desc": "Functions to fill (vehicleSpecific[inventoryId])."
+        }
+      },
+      "internal": true
+    }
+  }
+}

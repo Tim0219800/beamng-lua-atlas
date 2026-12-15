@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/types/string.lua",
+  "module": "Node \"String\" (provider). Provides a string (\"Hello World\" by default) on the value pin. Single-line or multi-line editing in the editor; line breaks are escaped (\\n) on save.",
+  "notes": [
+    "The imgui buffer is limited to 2048 characters."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "string = 'Hello World', multiLine = false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes the string to the output.",
+          "internal": false
+        },
+        "drawCustomProperties": {
+          "desc": "\"Multi Line\" checkbox and input field (2048-character buffer).",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        },
+        "drawProperties": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the node's state in the given table.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores the string (supports the old data.value format) and multiLine.",
+          "params": {
+            "nodeData": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

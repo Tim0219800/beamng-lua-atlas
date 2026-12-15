@@ -1,0 +1,167 @@
+{
+  "path": "lua/ge/extensions/gameplay/race/pacenote.lua",
+  "module": "Class of a co-driver call (pacenote) of a race path: a positioned sphere (manually or on a navgraph node) with a normal, a note text and the id of an associated segment. The module returns a factory: require('/lua/ge/extensions/gameplay/race/pacenote')(path, name, forceId). It is used by the race editor and for path serialization.",
+  "notes": [
+    "setNormal: when normal is nil, the default value vec3(0,1,0) is set but the function continues and calls normal:length() on nil: Lua error (no return).",
+    "setNavgraph uses self.navRadiusScale and inside reads self.hasNormal, two fields never initialized in init (unlike pathnode): setNavgraph fails on an existing node, inside only tests the sphere.",
+    "intersectCorners ignores hasNormal: it always uses the normal's plane.",
+    "Possible modes: 'manual' or 'navgraph' (local modes list).",
+    "onSerialize does not save the mode: deserialization always recreates the note in manual mode."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Co-driver call. Fields: path, id, name, pos (vec3), normal (vec3, default (0,1,0)), radius, note (text), segment (id, -1 if none), sortOrder (999999 by default), mode, navgraphName.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: assigns the id (forceId or path:getNextUniqueIdentifier()), the default name \"Pacenote <id>\", the null position, the empty note and the segment -1.",
+          "params": {
+            "path": {
+              "type": "table",
+              "desc": "Owning race path."
+            },
+            "name": {
+              "type": "string|nil",
+              "desc": "Name."
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "Forced id."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setNormal": {
+          "desc": "Sets the call's normal if its length exceeds 0.9 (it is then normalized).",
+          "params": {
+            "normal": {
+              "type": "vec3|nil",
+              "desc": "Direction; nil causes an error (see notes)."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setManual": {
+          "desc": "Switches to manual mode with the given position, radius and normal (forgets the navgraph node name).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Position."
+            },
+            "radius": {
+              "type": "number",
+              "desc": "Radius in meters."
+            },
+            "normal": {
+              "type": "vec3",
+              "desc": "Normal."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "setNavgraph": {
+          "desc": "Switches to navgraph mode: takes position and radius from a road map node, or from fallback if the node does not exist.",
+          "params": {
+            "navgraphName": {
+              "type": "string",
+              "desc": "Node name."
+            },
+            "fallback": {
+              "type": "table|nil",
+              "desc": "{pos, radius} used if the node is absent."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "inside": {
+          "desc": "Indicates whether a point is inside the call's sphere (and on the correct side of the normal if hasNormal).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Point to test."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if inside."
+            }
+          ],
+          "internal": false
+        },
+        "intersectCorners": {
+          "desc": "Tests whether one of the segments connecting a vehicle's corners (fromCorners[i] to toCorners[i]) crosses the call's plane inside the sphere.",
+          "params": {
+            "fromCorners": {
+              "type": "vec3[]",
+              "desc": "Corners at the previous frame."
+            },
+            "toCorners": {
+              "type": "vec3[]",
+              "desc": "Corners at the current frame."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if crossed."
+            },
+            {
+              "type": "number",
+              "desc": "Smallest crossing parameter t (0..1), math.huge otherwise."
+            }
+          ],
+          "internal": false
+        },
+        "onSerialize": {
+          "desc": "Serializes the call: name, pos, radius, normal, oldId, note, segment.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "JSON data."
+            }
+          ],
+          "internal": false
+        },
+        "onDeserialized": {
+          "desc": "Restores the call (manual mode) from serialized data; converts the segment id with oldIdMap.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data from onSerialize."
+            },
+            "oldIdMap": {
+              "type": "table<integer, integer>|nil",
+              "desc": "Old id -> new id mapping."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "drawDebug": {
+          "desc": "Draws the sphere, the text (note, or \"(name)\" if empty) and the normal's arrows with debugDrawer.",
+          "params": {
+            "drawMode": {
+              "type": "string|nil",
+              "desc": "'none', 'faded', 'normal', 'highlight' (default self._drawMode)."
+            },
+            "clr": {
+              "type": "number[]|nil",
+              "desc": "Color {r,g,b,a} (default rainbow according to sortOrder)."
+            },
+            "extraText": {
+              "type": "string|nil",
+              "desc": "Text appended to the label."
+            }
+          },
+          "returns": [],
+          "internal": false
+        }
+      }
+    }
+  }
+}

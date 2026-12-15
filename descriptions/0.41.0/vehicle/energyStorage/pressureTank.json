@@ -1,0 +1,217 @@
+{
+  "path": "lua/vehicle/energyStorage/pressureTank.lua",
+  "module": "Energy storage type 'pressureTank': pressurized gas tank (compressed air for trucks, trailers, air suspensions). Energy equals P·V (ideal gas law, takes into account the powertrain's ambient pressure and temperature), the tank can leak (beam break or deformation) and can feed or be fed by another vehicle via a coupler (pneumatic PTO, synchronization through electrics). Instantiated by energyStorage.lua for `type = \"pressureTank\"`.",
+  "usage": "local tank = energyStorage.getStorage(\"airTank\")\nlocal relativePressurePa = electrics.values[tank.pressureElectricName]  -- \"airTank_pressureRelative\"\ntank:toggleConsumerPressureCoef()  -- cuts/restores the trailer supply",
+  "notes": [
+    "jbeam fields read: name, type, energyType (default 'air'), gasMolarMass (g/mol, default 28.9647), capacity (volume in m³), maxPressure (Pa, default 1,000,000), startingPressure (relative Pa, adds the ambient pressure), isPrimarySupply, breakTriggerBeam, tankDamageDeformGroup, showDebugGraph, nodes._engineGroup_nodes, pneumaticPTOPressureBaseSyncName, pneumaticPTOFlowBaseSyncName, pneumaticPTOSupplyCouplerNodeNames, pneumaticPTOConsumerCouplerNodeNames, consumerPressureDiffFlowRateCoef (default 1e-6).",
+    "Published electrics: <name>_pressureRelative (pressure - ambient pressure, Pa), <name>_pressureConsumer (pressure sent to consumers), <name>_pressureConsumerCoef, and the synchronization keys <base>_<objectId> (pneumaticPTOPressure_<id>, pneumaticPTOFlow_<id>).",
+    "Roles: a tank with isPrimarySupply is a source (supplyPressure = own pressure). When coupled on a node of pneumaticPTOSupplyCouplerNodeNames it becomes a consumer of another vehicle, on a node of pneumaticPTOConsumerCouplerNodeNames it becomes a supplier. Only one consumer per supplier is supported (TODO in the code).",
+    "Units: storedEnergy and energyCapacity in J (= Pa·m³), capacity in m³, pressure in Pa, remainingMass in kg, maxLeakRate = capacity / 3 (m³/s, the code comment says 5 seconds).",
+    "Leaks are reported in damageTracker: group 'pressureTank', names 'breakLeak' and 'deformationLeak'.",
+    "Anomaly: setConsumerPressureCoef uses `coef > 0` (unclamped value) for the activation message while the stored value is clamped between 0 and 1.",
+    "Anomaly: onCouplerAttached declares the last parameter `attachForce`, but energyStorage.lua passes it attachEnergy."
+  ],
+  "fields": {},
+  "functions": {
+    "new": {
+      "desc": "Creates the pressure tank instance, computes energy, mass and electrics names, and initializes the electrics values and damages.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Merged jbeam data of the storage."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Storage instance ('storage' class)."
+        }
+      ],
+      "internal": true
+    }
+  },
+  "classes": {
+    "storage": {
+      "desc": "Instance returned by new(jbeamData). Notable fields: name, type, energyType, capacity (m³), storedEnergy (J), energyCapacity (J), initialStoredEnergy, remainingMass (kg), remainingRatio, currentPressure (absolute Pa), supplyPressure, maxWorkingPressure, currentLeakRate, maxLeakRate, consumerPressureCoef (0 to 1), pressureElectricName, pressureConsumerElectricName, pressureConsumerCoefElectricName.",
+      "functions": {
+        "updateGFX": {
+          "desc": "Called every frame: computes the pressure, synchronizes with suppliers/consumers, applies the leak (break or deformation), updates energy and node mass and publishes the relative pressure in electrics.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          }
+        },
+        "updateTankSync": {
+          "desc": "Consumer side: balances the energy with the supplier's supply pressure and publishes the flow; supplier side: publishes the pressure sent to the consumer and removes the energy corresponding to the received flow.",
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "Time step in seconds."
+            }
+          }
+        },
+        "updateEnergy": {
+          "desc": "Recomputes storedEnergy, remainingMass and remainingRatio at the current ambient temperature. Without an argument, deduces the gas quantity from the current energy and the old temperature.",
+          "params": {
+            "molarQuantity": {
+              "type": "number|nil",
+              "desc": "Gas quantity in mol; nil to deduce it from storedEnergy."
+            }
+          }
+        },
+        "onCouplerAttached": {
+          "desc": "Coupling hook: if the node is a supply node, creates the synchronization electrics names with the supplier vehicle and requests the pressure export; if it is a consumer node, initializes pressure and flow and requests the flow export.",
+          "params": {
+            "nodeId": {
+              "type": "integer",
+              "desc": "Coupler node of this vehicle."
+            },
+            "obj2id": {
+              "type": "integer",
+              "desc": "Identifier of the other vehicle."
+            },
+            "obj2nodeId": {
+              "type": "integer",
+              "desc": "Node of the other vehicle."
+            },
+            "attachForce": {
+              "type": "number",
+              "desc": "Receives attachEnergy (see notes), unused."
+            }
+          }
+        },
+        "onCouplerDetached": {
+          "desc": "Detach hook: removes the synchronization electrics on the consumer side (supplyPressure reset to 0) or the flow on the supplier side.",
+          "params": {
+            "nodeId": {
+              "type": "integer",
+              "desc": "Coupler node."
+            },
+            "obj2id": {
+              "type": "integer",
+              "desc": "Other vehicle."
+            },
+            "obj2nodeId": {
+              "type": "integer",
+              "desc": "Node of the other vehicle."
+            },
+            "breakForce": {
+              "type": "number",
+              "desc": "Break force (unused)."
+            }
+          }
+        },
+        "getRemainingMass": {
+          "desc": "Returns the remaining gas mass.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Mass in kg."
+            }
+          ]
+        },
+        "setRemainingMass": {
+          "desc": "Sets the gas mass (converted to moles then to energy).",
+          "params": {
+            "mass": {
+              "type": "number",
+              "desc": "Mass in kg."
+            }
+          }
+        },
+        "setRemainingRatio": {
+          "desc": "Sets the fill ratio relative to the maximum pressure.",
+          "params": {
+            "ratio": {
+              "type": "number",
+              "desc": "0 to 1 (clamped)."
+            }
+          }
+        },
+        "setConsumerPressureCoef": {
+          "desc": "Sets the pressure coefficient sent to consumers (clamped 0 to 1) and displays a UI message (trailerAir enabled/disabled).",
+          "params": {
+            "coef": {
+              "type": "number",
+              "desc": "0 cuts the supply, 1 full."
+            }
+          }
+        },
+        "toggleConsumerPressureCoef": {
+          "desc": "Toggles consumerPressureCoef between 0 and 1.",
+          "params": {}
+        },
+        "onBreak": {
+          "desc": "Called when a trigger beam breaks: maximum leak and 'breakLeak' damage.",
+          "params": {}
+        },
+        "registerDevice": {
+          "desc": "Registers a device in assignedDevices.",
+          "params": {
+            "device": {
+              "type": "table",
+              "desc": "Device with a name field."
+            }
+          }
+        },
+        "setPartCondition": {
+          "desc": "Restores storedEnergy from the part condition (number = fraction of energyCapacity, or table {storedEnergy}).",
+          "params": {
+            "odometer": {
+              "type": "number",
+              "desc": "Unused."
+            },
+            "integrity": {
+              "type": "number|table",
+              "desc": "Fraction 0 to 1 or state table."
+            },
+            "visual": {
+              "type": "any",
+              "desc": "Unused."
+            }
+          }
+        },
+        "getPartCondition": {
+          "desc": "Returns the integrity (always 1) and {storedEnergy}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "integrityValue."
+            },
+            {
+              "type": "table",
+              "desc": "State."
+            }
+          ]
+        },
+        "reset": {
+          "desc": "Resets the tank to its starting pressure, removes leaks and synchronizations, reinitializes the electrics and damages.",
+          "params": {}
+        },
+        "serialize": {
+          "desc": "Returns {remainingMass}.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{remainingMass = kg}."
+            }
+          ]
+        },
+        "deserialize": {
+          "desc": "Restores remainingMass if present.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Table containing remainingMass."
+            }
+          }
+        }
+      }
+    }
+  }
+}

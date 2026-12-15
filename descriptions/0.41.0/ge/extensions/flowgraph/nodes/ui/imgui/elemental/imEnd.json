@@ -1,0 +1,20 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imEnd.lua",
+  "module": "Flowgraph node \"im End\" (category repeat_instant, tag imgui): ends the imgui window opened by \"im Begin\" (im.End). No pins.",
+  "notes": [
+    "An im End without a matching im Begin causes an imgui error."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "work": {
+          "desc": "Calls im.End().",
+          "internal": true
+        }
+      }
+    }
+  }
+}

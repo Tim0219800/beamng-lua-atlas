@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/setLightbar.lua",
+  "module": "Node \"Set Lightbar\" (category `repeat_instant`). Sets the lightbar mode: `core_vehicleBridge.executeAction(veh,'setLightbarMode', mode)`. `mode`: 0 off, 1 on, 2 siren. Input pins: `vehId`, `mode`.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "init": {
+          "desc": "Empty constructor.",
+          "internal": true
+        },
+        "postInit": {
+          "desc": "Defines the templates of `mode` (Off, On, Siren).",
+          "internal": true
+        },
+        "work": {
+          "desc": "Sends `setLightbarMode` to the vehicle.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/hardware.lua",
+  "module": "Hardware telemetry tracker: collects system, graphics, display, audio, storage and input device information for minimum-spec and optimization decisions. The \"hardwareSurvey\" survey is large and changes little: it is only sent every 30 days (24*30 h by default, modifiable via the server config). Changes of controllers, audio output and display mode are separate one-off events.",
+  "notes": [
+    "Survey content: device type (desktop, laptop, steamdeck, unknown), OS (including OS/Steam/applied languages), CPU, GPU (name, driver, API, memories), memory, displays (resolutions, DPI, HDR, video mode), audio, VR (OpenXR), Steam (language, branch, state), disk space, presence of OneDrive in the user path, number of cache.* files, and a piracy flag if the global variable sailingTheHighSeas exists.",
+    "On load, a \"gpuMemorySnapshot\" event is emitted per GPU that reports memory usage.",
+    "The last survey sent is kept in surveys/hardwareSurvey.json; its modification date is the send date. Reducing surveyIntervalHours on the server side makes all clients re-survey, as does a change of surveyVersion (3 currently).",
+    "The input bindings load on onFirstUpdate, which main.lua triggers before settings.finalizeInit loads telemetry: the devices are therefore already enumerated when this tracker starts.",
+    "Depends on the submodules telemetry/hardwareAudio, hardwareChanges and hardwareInput."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: remembers the connected controllers, emits the GPU memory snapshots, sends the hardware survey if it is due, then switches to manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDeviceChanged": {
+      "desc": "Hook called when an input device changes: compares with the known controllers and emits an \"inputDeviceConnection\" event per difference.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onAudioOutputDeviceChanged": {
+      "desc": "Hook called when the audio output changes: emits \"audioOutputChanged\" (sample rate, speaker mode, channels).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onDisplayModeChanged": {
+      "desc": "Hook called on display mode change: emits \"displayModeChanged\" only for the tracked transitions.",
+      "params": {
+        "from": {
+          "type": "string",
+          "desc": "Old mode."
+        },
+        "to": {
+          "type": "string",
+          "desc": "New mode."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

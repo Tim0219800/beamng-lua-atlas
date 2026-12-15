@@ -1,0 +1,36 @@
+{
+  "path": "lua/vehicle/extensions/skeleton.lua",
+  "module": "Minimal vehicle extension template, and an extension actually used: main.lua always loads it (extensions.load(\"skeleton\")) at the end of vehicle initialization. Lifecycle: the extension manager loads it, calls onExtensionLoaded(), and if that returns false the extension is unloaded immediately (its hooks will never be called); otherwise it stays active and receives the global hooks (here onDebugDraw, called every debug frame by main.lua). Convention: an extension exposes its hooks in the table M (onExtensionLoaded, onInit, onReset, updateGFX, onDebugDraw, onExtensionUnloaded…) and returns M.\nThis one draws the vehicle's beams and nodes to help get started in jbeam when there is no flexbody.",
+  "usage": "-- skeleton of a vehicle extension\nlocal M = {}\nlocal function onExtensionLoaded()\n  if not v.data.nodes then return false end -- false = unload itself\nend\nlocal function updateGFX(dt) end\nM.onExtensionLoaded = onExtensionLoaded\nM.updateGFX = updateGFX\nreturn M",
+  "notes": [
+    "Unloads itself (returns false) if v.data.beams or v.data.nodes is nil, if v.data.information.showSkeleton is defined and false, or if the vehicle has non-empty flexbodies. It therefore only stays for vehicles without a visible mesh and whose information.showSkeleton is not disabled.",
+    "Return value of onExtensionLoaded: `false` = unload; `true` or nil = keep (extensions.lua only tests res == false).",
+    "Drawing is disabled when bdebug.isEnabled() is true to avoid a conflict with debug mode.",
+    "Colors: beams (44,71,112,230) thickness 0.01; nodes (170,57,57,230) radius 0.03; collision triangles via drawColTris."
+  ],
+  "fields": {},
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Hook called right after the extension loads. Returns false to unload itself (no beams/nodes, showSkeleton false, or flexbodies present), true otherwise.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false = unload the extension, true = keep it."
+        }
+      ],
+      "internal": true
+    },
+    "onDebugDraw": {
+      "desc": "Hook called every frame by main.lua (extensions.hook('onDebugDraw', focusPos)). Draws all beams (drawBeam3d), all nodes (drawNodeSphere) and the collision triangles, unless beam debug (bdebug) is active.",
+      "params": {
+        "focusPos": {
+          "type": "vec3",
+          "desc": "Camera focus position (unused)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

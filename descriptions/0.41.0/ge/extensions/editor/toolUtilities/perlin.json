@@ -1,0 +1,32 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/perlin.lua",
+  "module": "Classic 2D Perlin noise (fixed 256-entry permutation table, Perlin's improved fade curve), deterministic. Used by editor tools to generate reproducible pseudo-random variations.",
+  "usage": "local perlin = extensions.editor_toolUtilities_perlin\nlocal n = perlin.noise(x * 0.1, y * 0.1) -- smoothed value",
+  "notes": [
+    "The result is periodic with period 256 in x and in y (mask band(floor(x),255)).",
+    "Uses the game's global lerp function.",
+    "The auto page flags an assigned global \"i\": the initialization loop is actually `for i = 0, 255` (local loop variable), so it is a false alarm."
+  ],
+  "functions": {
+    "noise": {
+      "desc": "Returns 2D Perlin noise at point (x, y). Continuous value, zero at integer coordinates, with amplitude around [-1, 1] approximately.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "x coordinate."
+        },
+        "y": {
+          "type": "number",
+          "desc": "y coordinate."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Noise value."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

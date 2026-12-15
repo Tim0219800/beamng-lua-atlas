@@ -1,0 +1,461 @@
+{
+  "path": "lua/ge/extensions/ui/apps/minimap/utils.lua",
+  "module": "Shared utilities of the minimap: world / map coordinate conversion (affine transform recomputed at each setMinimapState), clamping within the map limits (circle or square), drawing of simple shapes (circle, line, edge pointer, 50 m grid) and color palettes (Default, Monochrome, Green, Blue, Orange, Grayscale). The minimap module calls setMinimapState every frame; the other modules (roads, route, vehicles) use it to draw. A modder adding a marker on the minimap mostly uses simpleCircleWithEdgePointer and worldToMapXY.",
+  "usage": "ui_apps_minimap_utils.simpleCircleWithEdgePointer(vec3(100, 200, 0), ui_apps_minimap_utils.colors.orange, nil, 8)",
+  "notes": [
+    "No drawing function works before the first setMinimapState (td, width, height… are nil).",
+    "The world to map matrix: x_map = x*XX + y*XYCoef + XOffset; y_map = x*YX + y*YY + YOffset; the map's Y axis is inverted.",
+    "Bug: M.centerPointer is exported but the local variable centerPointer does not exist; the field is nil.",
+    "The local function worldToMapXYInverse (world from map) is defined but never exported; mapToWorld, for its part, uses centerX/centerY and the inverse rotation.",
+    "drawEdgePointer ignores its strikeClr parameter: the outline is always white and the border clrNavBg (white). setClampToBounds does not use it either: its maxDistance parameter is unused.",
+    "Colors are color(r,g,b,a) objects with components from 0 to 255.",
+    "The color set used is always index 1 (Default): defaultStyleRoadColorSet is a local constant, not modifiable from outside."
+  ],
+  "fields": {
+    "dpi": {
+      "type": "number",
+      "desc": "Screen scale factor of the minimap, updated by setMinimapState (1 at start)."
+    },
+    "colors": {
+      "type": "table<string, color>",
+      "desc": "Exposed colors: orange, orangeMuted, grayMuted, roadBgTransparentBlack, navBgBlack, gridWhite, navBgWhite, navFgBlue."
+    },
+    "centerPointer": {
+      "type": "nil",
+      "desc": "Exported from a local variable that does not exist: always nil."
+    }
+  },
+  "functions": {
+    "setMinimapState": {
+      "desc": "Receives from the main minimap the size, center, camera, scale, drawing object, offset, mode (circle by default or square) and dpi, then recomputes the world to map transform coefficients.",
+      "params": {
+        "w": {
+          "type": "number",
+          "desc": "Map width in pixels."
+        },
+        "h": {
+          "type": "number",
+          "desc": "Map height in pixels."
+        },
+        "cx": {
+          "type": "number",
+          "desc": "Map center X."
+        },
+        "cy": {
+          "type": "number",
+          "desc": "Map center Y."
+        },
+        "cp": {
+          "type": "vec3",
+          "desc": "Camera position (world)."
+        },
+        "cr": {
+          "type": "quat",
+          "desc": "Camera rotation."
+        },
+        "cri": {
+          "type": "quat",
+          "desc": "Inverse camera rotation."
+        },
+        "s": {
+          "type": "number",
+          "desc": "Scale: meters per pixel."
+        },
+        "si": {
+          "type": "number",
+          "desc": "Inverse of the scale."
+        },
+        "textureDraw": {
+          "type": "table",
+          "desc": "Drawing object (circleMarker, edgePointer, line, lineRoundEndTransformed…)."
+        },
+        "ox": {
+          "type": "number|nil",
+          "desc": "Horizontal map offset (0 by default)."
+        },
+        "oy": {
+          "type": "number|nil",
+          "desc": "Vertical map offset (0 by default)."
+        },
+        "minimapMode": {
+          "type": "string|nil",
+          "desc": "'circle' (default) or anything else for a square/rectangular map."
+        },
+        "dpi": {
+          "type": "number|nil",
+          "desc": "dpi factor (1 by default)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "worldToMap": {
+      "desc": "Converts a world point to a map point (allocating version, recomputed with subtraction, division by the scale and rotation). Prefer worldToMapXY for loops.",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "World point."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "Map point (z = 0)."
+        }
+      ],
+      "internal": false
+    },
+    "worldToMapXYZ": {
+      "desc": "Converts source (world x, y) to map coordinates and writes them into target (z = 0), without allocation.",
+      "params": {
+        "target": {
+          "type": "vec3",
+          "desc": "Output vector (may be the same as source)."
+        },
+        "source": {
+          "type": "vec3",
+          "desc": "World point."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "worldToMapXY": {
+      "desc": "Converts world coordinates (x, y) to map coordinates.",
+      "params": {
+        "x": {
+          "type": "number",
+          "desc": "World X."
+        },
+        "y": {
+          "type": "number",
+          "desc": "World Y."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Map X."
+        },
+        {
+          "type": "number",
+          "desc": "Map Y."
+        }
+      ],
+      "internal": false
+    },
+    "worldLineToMapXY": {
+      "desc": "Converts both ends of a world segment to map coordinates.",
+      "params": {
+        "x1": {
+          "type": "number",
+          "desc": "World X of A."
+        },
+        "y1": {
+          "type": "number",
+          "desc": "World Y of A."
+        },
+        "x2": {
+          "type": "number",
+          "desc": "World X of B."
+        },
+        "y2": {
+          "type": "number",
+          "desc": "World Y of B."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Map X of A."
+        },
+        {
+          "type": "number",
+          "desc": "Map Y of A."
+        },
+        {
+          "type": "number",
+          "desc": "Map X of B."
+        },
+        {
+          "type": "number",
+          "desc": "Map Y of B."
+        }
+      ],
+      "internal": false
+    },
+    "getWorldToMapTransform": {
+      "desc": "Returns the six coefficients of the world to map affine transform, to pass to the td's transformed drawing functions.",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "XX."
+        },
+        {
+          "type": "number",
+          "desc": "XYCoef."
+        },
+        {
+          "type": "number",
+          "desc": "YX."
+        },
+        {
+          "type": "number",
+          "desc": "YY."
+        },
+        {
+          "type": "number",
+          "desc": "XOffset."
+        },
+        {
+          "type": "number",
+          "desc": "YOffset."
+        }
+      ],
+      "internal": false
+    },
+    "mapToWorld": {
+      "desc": "Converts a map point (pixels) to a world point (z = 0 before adding the camera position).",
+      "params": {
+        "p": {
+          "type": "vec3",
+          "desc": "Map point."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "World point."
+        }
+      ],
+      "internal": false
+    },
+    "isInsideMinimapBounds": {
+      "desc": "Tests whether a map point is inside the map rectangle, optionally shrunk by a margin.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Map point."
+        },
+        "buffer": {
+          "type": "number|nil",
+          "desc": "Inner margin in pixels (0 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if strictly inside."
+        }
+      ],
+      "internal": false
+    },
+    "clampToMinimapBounds": {
+      "desc": "Clamps pos (modified in place) within the map rectangle expanded by buffer.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Map point, modified."
+        },
+        "buffer": {
+          "type": "number|nil",
+          "desc": "Margin in pixels (0 by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setClampToBounds": {
+      "desc": "Brings pos (modified in place) back to the map edge (circle of radius width/2 - inset in circle mode, rectangle otherwise) while keeping the direction from the center.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Map point, modified."
+        },
+        "inset": {
+          "type": "number|nil",
+          "desc": "Inset from the edge in pixels (0 by default)."
+        },
+        "maxDistance": {
+          "type": "number|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3",
+          "desc": "pos."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the point was brought back to the edge."
+        }
+      ],
+      "internal": false
+    },
+    "simpleCircle": {
+      "desc": "Draws a circular marker at a world position, on the GAMEPLAY_MARKERS layer (orange with white outline by default).",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "World position."
+        },
+        "fill": {
+          "type": "color|nil",
+          "desc": "Fill color."
+        },
+        "strikeClr": {
+          "type": "color|nil",
+          "desc": "Outline color."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius in pixels (6 by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "simpleLine": {
+      "desc": "Draws a round-ended segment between two world positions, on the GAMEPLAY_MARKERS layer.",
+      "params": {
+        "pos1": {
+          "type": "vec3",
+          "desc": "World start."
+        },
+        "pos2": {
+          "type": "vec3",
+          "desc": "World end."
+        },
+        "fill": {
+          "type": "color|nil",
+          "desc": "Fill color."
+        },
+        "strikeClr": {
+          "type": "color|nil",
+          "desc": "Outline color."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "drawEdgePointer": {
+      "desc": "Draws a pointer on the map edge for a world position outside the map (ROUTE_POINTER layer). Draws nothing and returns false if the position is inside.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "Target world position."
+        },
+        "fill": {
+          "type": "color|nil",
+          "desc": "Fill color."
+        },
+        "strikeClr": {
+          "type": "color|nil",
+          "desc": "Ignored (outline always white)."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius in pixels (6 by default)."
+        },
+        "maxDistance": {
+          "type": "number|nil",
+          "desc": "Max distance to show the pointer (unlimited by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a pointer was drawn."
+        }
+      ],
+      "internal": false
+    },
+    "simpleCircleWithEdgePointer": {
+      "desc": "Draws an edge pointer if the position is off the map, otherwise a simple circle at that position.",
+      "params": {
+        "pos": {
+          "type": "vec3",
+          "desc": "World position."
+        },
+        "fill": {
+          "type": "color|nil",
+          "desc": "Fill."
+        },
+        "strikeClr": {
+          "type": "color|nil",
+          "desc": "Outline."
+        },
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius (6 by default)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "simpleLineWithEdgePointer": {
+      "desc": "Uses the segment's midpoint: edge pointer if it is off the map, otherwise a simple line.",
+      "params": {
+        "pos1": {
+          "type": "vec3",
+          "desc": "World start."
+        },
+        "pos2": {
+          "type": "vec3",
+          "desc": "World end."
+        },
+        "fill": {
+          "type": "color|nil",
+          "desc": "Fill."
+        },
+        "strikeClr": {
+          "type": "color|nil",
+          "desc": "Outline."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "drawGrid": {
+      "desc": "Draws a background grid with a line every 50 world meters, on the BG_GRID layer, around the camera.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "getStyleColorSet": {
+      "desc": "Returns the list of color sets (Default, Monochrome, Green, Blue, Orange, Grayscale) with color, colorLow, colorLowest, clrFocus, clrFocusMuted, gridWhite, navFg, navBg, grayMuted.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Array of color sets."
+        }
+      ],
+      "internal": false
+    },
+    "getDefaultStyleColorSet": {
+      "desc": "Returns the index of the default color set (always 1).",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Index."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentStyleColors": {
+      "desc": "Returns the active color set (the default index).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Current color set."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

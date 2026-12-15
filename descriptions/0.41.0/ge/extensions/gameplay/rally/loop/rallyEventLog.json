@@ -1,0 +1,145 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/loop/rallyEventLog.lua",
+  "module": "Event log of a rally loop. Each entry (item) carries a timestamp, an eventId, an eventGroup, a type ('penalty', etc.) and a data table. On each addition, the aggregates are recomputed: total penalty, total stage time, total time (stages + penalties) and penalty summary by group and by type. Used by rallyLoopManager and rallyAttempts.",
+  "usage": "local log = require('gameplay_rally_loop_rallyEventLog')()\nlog:addItem({eventId='ss1', eventGroup='SS1'}, 12.3, 'penalty', {penaltyType='speeding', amount=10})\nprint(log:getTotalPenalty())",
+  "notes": [
+    "The module returns a constructor function; the options passed are forwarded to C:init (which uses none).",
+    "Only items whose data.stageTimeSecs exists count as stage time; only items of type 'penalty' with data.amount count in the penalty.",
+    "An item without data would cause an error in getStageTimes/_calcTotalStageTime (access to item.data.stageTimeSecs without a guard).",
+    "C:clear() empties items and itemsByEventGroup but does not reset aggregatedItems: the totals stay as before until the next addItem."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Event log. Instance fields: items (ordered list), itemsByEventGroup (table eventGroup -> list), aggregatedItems (totalPenalty, totalStageTime, totalTime, penaltySummary).",
+      "functions": {
+        "init": {
+          "desc": "Initializes the empty lists. Called by the constructor.",
+          "internal": true
+        },
+        "addItem": {
+          "desc": "Adds an entry to the log and to the event's group, then recomputes the aggregates. eventId and eventGroup are 'unknown' if absent.",
+          "params": {
+            "event": {
+              "type": "table",
+              "desc": "Source event with eventId and eventGroup."
+            },
+            "timestamp": {
+              "type": "number",
+              "desc": "Timestamp of the entry."
+            },
+            "type": {
+              "type": "string",
+              "desc": "Entry type, for example 'penalty'."
+            },
+            "data": {
+              "type": "table",
+              "desc": "Free-form data (amount, penaltyType, stageTimeSecs...)."
+            }
+          }
+        },
+        "recalculateAggregatedItems": {
+          "desc": "Recomputes totalPenalty, totalStageTime, totalTime and penaltySummary. Called by addItem."
+        },
+        "getItemsByEventGroup": {
+          "desc": "Returns the items of an event group (empty table if none).",
+          "params": {
+            "eventGroup": {
+              "type": "string",
+              "desc": "Group name."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of items."
+            }
+          ]
+        },
+        "getAllItems": {
+          "desc": "Returns all the items in the order they were added.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of items."
+            }
+          ]
+        },
+        "getItemsByType": {
+          "desc": "Returns the items whose type matches.",
+          "params": {
+            "type": {
+              "type": "string",
+              "desc": "Type searched."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of items."
+            }
+          ]
+        },
+        "getStageTimes": {
+          "desc": "Returns the items that carry data.stageTimeSecs (one per completed stage).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of items."
+            }
+          ]
+        },
+        "getTotalPenalty": {
+          "desc": "Total penalty in seconds (0 if none).",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Seconds."
+            }
+          ]
+        },
+        "getTotalStageTime": {
+          "desc": "Sum of the stage times in seconds.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Seconds."
+            }
+          ]
+        },
+        "getTotalTime": {
+          "desc": "Stage times plus penalties, in seconds.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Seconds."
+            }
+          ]
+        },
+        "getPenaltySummary": {
+          "desc": "Penalty summary: {totalPenalty, groups = {{eventGroup, totalPenalty, penalties = {{type, count, amount}}}}}. Groups follow the order of first appearance, penalties are sorted by type.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Summary (default {totalPenalty=0, groups={}})."
+            }
+          ]
+        },
+        "_calcTotalPenalty": {
+          "desc": "Sum of data.amount of the items of type 'penalty'.",
+          "internal": true
+        },
+        "_calcTotalStageTime": {
+          "desc": "Sum of data.stageTimeSecs of all items.",
+          "internal": true
+        },
+        "_calcPenaltySummary": {
+          "desc": "Builds the penalty summary by group then by penaltyType.",
+          "internal": true
+        },
+        "clear": {
+          "desc": "Empties the log (items and groups) and logs a debug message. The aggregates are not recomputed."
+        }
+      }
+    }
+  }
+}

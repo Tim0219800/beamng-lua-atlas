@@ -1,0 +1,58 @@
+{
+  "path": "lua/common/libs/lua-websockets/websocket/server_copas.lua",
+  "module": "WebSocket server backend of lua-websockets for the cooperative 'copas' library. listen opens a luasocket server socket, performs the handshake for each incoming connection and calls the handler of the negotiated subprotocol (or the default handler) with a client object.",
+  "usage": "local srv = require('libs/lua-websockets/websocket/server_copas').listen({\n  port = 8080,\n  default = function(client)\n    local msg, opcode = client:receive()\n    client:send(msg)\n  end\n})",
+  "notes": [
+    "Requires libs/copas/copas; the copas loop must be run to process the connections.",
+    "The default handler is indexed by the magic key true in the internal clients table."
+  ],
+  "functions": {
+    "listen": {
+      "desc": "Starts a WebSocket server. Raises an error if the socket cannot be opened. Each accepted client is registered and passed to the handler, then the coroutine stays alive as long as client.state is not 'CLOSED'.",
+      "params": {
+        "opts": {
+          "type": "table",
+          "desc": "port (default 80), interface (default '*'), protocols (table subprotocol -> function(client)), default (function(client) for the other cases), on_error (function(message), default print). protocols or default is required."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Object with the method close(_, keep_clients) that removes the server from copas and, unless keep_clients, closes the clients."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "client": {
+      "desc": "Client object passed to the handler (state 'OPEN', is_server = true). Inherits from websocket/sync (send, receive, close).",
+      "functions": {
+        "broadcast": {
+          "desc": "Sends the message to all the clients of the same subprotocol, then to itself.",
+          "params": {
+            "...": {
+              "type": "any",
+              "desc": "Same arguments as send (data, opcode)."
+            }
+          }
+        },
+        "on_close": {
+          "desc": "Called on close: removes the client from the subprotocol's list.",
+          "internal": true
+        },
+        "sock_send": {
+          "desc": "Send via copas.send.",
+          "internal": true
+        },
+        "sock_receive": {
+          "desc": "Read via copas.receive.",
+          "internal": true
+        },
+        "sock_close": {
+          "desc": "Shutdown then closing the socket.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

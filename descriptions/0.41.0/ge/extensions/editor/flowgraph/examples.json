@@ -1,0 +1,192 @@
+{
+  "path": "lua/ge/extensions/editor/flowgraph/examples.lua",
+  "module": "\"Examples\" window (fg_examples) of the Flowgraph editor. It loads (once, cached) all *flow.json files from the /lua/ge/extensions/flowgraph/examples/ folder, arranges them in a tree by subfolder (beginner, intermediate, expert, nodes first), offers a search and, on clicking an example, opens a new flowgraph project created from its data (without a saved file name). Arrow-key navigation is possible via the \"NodeLibrary\" action map.",
+  "notes": [
+    "Examples are sorted by exampleOrder (10^10 by default); the description comes from the description field of the .flow.json.",
+    "The examplesLookup cache is shared at module level: it is not reloaded while the game is running.",
+    "findExamples references examplesLookup, which must already have been loaded by loadExamples."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Examples window class (windowName = 'fg_examples', arrowControllable = true).",
+      "functions": {
+        "attach": {
+          "desc": "Associates the manager and resets the search.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": false
+        },
+        "init": {
+          "desc": "Registers the window, creates the search utility and loads the examples.",
+          "params": {},
+          "internal": true
+        },
+        "loadExamples": {
+          "desc": "Walks FS:findFiles over the example .flow.json files, builds the tree (res) and the flat table (lookup) with their JSON content, then caches them.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Tree of examples."
+            },
+            {
+              "type": "table",
+              "desc": "Flat table path -> data."
+            }
+          ],
+          "internal": false
+        },
+        "getExamplesLookup": {
+          "desc": "Returns the tree and the flat table (via loadExamples).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Tree."
+            },
+            {
+              "type": "table",
+              "desc": "Lookup."
+            }
+          ],
+          "internal": false
+        },
+        "createNode": {
+          "desc": "Requests validation of the selected item at the next display (doClick).",
+          "params": {},
+          "internal": false
+        },
+        "navigateList": {
+          "desc": "Moves the keyboard selection in the list.",
+          "params": {
+            "up": {
+              "type": "boolean",
+              "desc": "true to move up."
+            }
+          },
+          "internal": false
+        },
+        "drawSearchInput": {
+          "desc": "Draws the \"Find\" field, the clear button and the help.",
+          "params": {},
+          "internal": false
+        },
+        "findExamples": {
+          "desc": "Submits each example to the search utility.",
+          "params": {
+            "match": {
+              "type": "string",
+              "desc": "Searched string (not used directly in the body, inferred from code)."
+            }
+          },
+          "internal": false
+        },
+        "findStuff": {
+          "desc": "Re-runs the search if the text has changed and fills self.results.",
+          "params": {},
+          "internal": false
+        },
+        "highlightText": {
+          "desc": "Displays a label, highlighting in orange the occurrences of the searched text.",
+          "params": {
+            "label": {
+              "type": "string",
+              "desc": "Label."
+            },
+            "highlightText": {
+              "type": "string",
+              "desc": "Text to highlight."
+            }
+          },
+          "internal": false
+        },
+        "displayResults": {
+          "desc": "Displays the search results (or \"No Results!\").",
+          "params": {},
+          "internal": false
+        },
+        "displayTreeView": {
+          "desc": "Displays the full tree of examples.",
+          "params": {},
+          "internal": false
+        },
+        "recursiveTreeView": {
+          "desc": "Recursively displays a tree node: sorted examples then subfolders.",
+          "params": {
+            "element": {
+              "type": "table",
+              "desc": "Tree node."
+            },
+            "depth": {
+              "type": "integer",
+              "desc": "Depth (used for ImGui identifiers)."
+            }
+          },
+          "internal": false
+        },
+        "manageClick": {
+          "desc": "If the item is clicked (or validated by keyboard), creates a manager via core_flowgraphManager.addManager and makes it active in the editor.",
+          "params": {
+            "result": {
+              "type": "table",
+              "desc": "Result containing info.data (project data)."
+            }
+          },
+          "internal": false
+        },
+        "arrowHelper": {
+          "desc": "Counts the item in the navigable list and draws the keyboard selection frame.",
+          "params": {
+            "cursor": {
+              "type": "ImVec2",
+              "desc": "Cursor position before the item."
+            },
+            "itemSize": {
+              "type": "ImVec2",
+              "desc": "Size of the item."
+            },
+            "doHover": {
+              "type": "boolean|nil",
+              "desc": "(inferred from code)"
+            }
+          },
+          "internal": false
+        },
+        "handleActionMap": {
+          "desc": "When the window has focus, pushes the \"NodeLibrary\" action map for arrow-key navigation.",
+          "params": {},
+          "internal": false
+        },
+        "draw": {
+          "desc": "Draws the Examples window (search or tree).",
+          "params": {},
+          "internal": false
+        },
+        "_onSerialize": {
+          "desc": "Serialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Deserialization (empty).",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

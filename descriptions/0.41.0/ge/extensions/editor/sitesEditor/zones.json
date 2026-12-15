@@ -1,0 +1,193 @@
+{
+  "path": "lua/ge/extensions/editor/sitesEditor/zones.lua",
+  "module": "'Zones' sub-editor of the sites editor. The module returns a class constructor C. A zone is a polygon of vertices with optional top and bottom planes (top, bot). The editor can add a vertex (Shift+click), insert a vertex in the middle of an edge (Alt+click), select vertices (click, Ctrl to add), move them with the gizmo (with terrain snapping, enabled by default), delete vertices, generate the planes automatically and subdivide the fence. It also displays vertices, area and whether the player is inside the zone.",
+  "notes": [
+    "Terrain snapping uses core_terrain.getTerrainHeight; without core_terrain, dropToTerrain returns false.",
+    "In dragging, the gizmo movement is divided by 2 then added several times (vertex.pos + posOffset, then dropToTerrain(vertex.pos + posOffset)): behavior as in the code.",
+    "findZone chooses the zone for which rayIntersectsZone gives the smallest distance.",
+    "Vertex creation, deletion and move actions go through editor.history."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Object returned by the constructor. Fields: sitesEditor, key, current (zone), currentVertices (selected vertices), currentPlane (top or bot plane being edited).",
+      "functions": {
+        "init": {
+          "desc": "Constructor: stores sitesEditor, the key and an empty vertex selection.",
+          "params": {
+            "sitesEditor": {
+              "type": "table",
+              "desc": "editor_sitesEditor module."
+            },
+            "key": {
+              "type": "string",
+              "desc": "'zones'."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "setSites": {
+          "desc": "Sets the edited sites and deselects.",
+          "params": {
+            "sites": {
+              "type": "table",
+              "desc": "Sites object."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "select": {
+          "desc": "Selects a zone, repositions the gizmo and clears the vertex and plane selection.",
+          "params": {
+            "zone": {
+              "type": "table|nil",
+              "desc": "Zone to select."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "findVert": {
+          "desc": "Draws a sphere per vertex (orange if selected) and returns the vertex closest to the camera hit by the mouse ray (sphere radius = camera distance / 40).",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse info."
+            },
+            "objects": {
+              "type": "table",
+              "desc": "List of vertices (or insertion points)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Hit vertex."
+            }
+          ],
+          "internal": false
+        },
+        "tryInsert": {
+          "desc": "With Alt: tests the edge midpoints and, on click, inserts a vertex there.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse info."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "input": {
+          "desc": "Handles the mouse: zone selection by click (Ctrl to toggle), vertex addition with Shift, insertion with Alt, otherwise vertex selection.",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse info."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "updateTransform": {
+          "desc": "Places the gizmo at the centroid of the selected vertices, or on the plane being edited (local or world orientation).",
+          "params": {},
+          "returns": [],
+          "internal": false
+        },
+        "beginDrag": {
+          "desc": "Start of drag: stores the gizmo position, the vertices' position and the plane rotation.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "dragging": {
+          "desc": "During the drag: translation or rotation of the vertices (around their centroid), of the plane, with terrain snapping.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "dropToTerrain": {
+          "desc": "Projects a position onto the terrain height.",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "Position to project."
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Copy of the position with the terrain z."
+            },
+            {
+              "type": "boolean",
+              "desc": "true if core_terrain is available."
+            }
+          ],
+          "internal": false
+        },
+        "endDragging": {
+          "desc": "End of drag: snaps to the terrain, recomputes the vertices (processVertices) and records the undoable action 'Dragged Vertices'.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "create": {
+          "desc": "Creates a zone (undoable action 'Create Zone') and returns it.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Created zone."
+            }
+          ],
+          "internal": false
+        },
+        "remove": {
+          "desc": "Removes a zone (undoable action 'Remove Zone').",
+          "params": {
+            "zone": {
+              "type": "table",
+              "desc": "Zone to remove."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "drawElement": {
+          "desc": "Draws the zone editor: gizmo, buttons (Select All Vertices, Delete Current Vertices, Auto Planes, Divide), checkboxes Snap To Terrain, Top Plane, Bottom Plane, and info (vertex count, area, computation time, player inside).",
+          "params": {
+            "zone": {
+              "type": "table",
+              "desc": "Displayed zone."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "findZone": {
+          "desc": "Returns the zone crossed by the mouse ray at the smallest distance (obj:rayIntersectsZone).",
+          "params": {
+            "mouseInfo": {
+              "type": "table",
+              "desc": "Mouse info."
+            },
+            "objects": {
+              "type": "table",
+              "desc": "Table of zones."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Hit zone."
+            }
+          ],
+          "internal": false
+        }
+      }
+    }
+  }
+}

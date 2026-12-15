@@ -1,0 +1,85 @@
+{
+  "path": "lua/ge/extensions/editor/dynamicDecals/browser.lua",
+  "module": "\"Dynamic Decals Tool - Browser\" window of the editor's dynamic liveries tool: a central tabbed hub (Textures, Brushes, Fonts...) where other modules register their content with registerBrowserTab. Assets can be dragged and dropped onto the decal system widgets. The module is initialized by the main tool via setup(tool).",
+  "usage": "extensions.editor_dynamicDecals_browser.registerBrowserTab(\"Textures\", function() im.Text(\"…\") end, 10)",
+  "notes": [
+    "Tabs are sorted by ascending order (1000 by default).",
+    "registerEditorPreferences and editorPreferenceValueChanged are empty functions (body commented out).",
+    "In onGui, the variable textureBrowserCurrentTab is overwritten at each iteration and has no visible effect."
+  ],
+  "functions": {
+    "onGui": {
+      "desc": "Draws the window and its tab bar by calling the guiFn of each tab. Registered by setup() as the \"browser\" editor callback.",
+      "params": {},
+      "internal": true
+    },
+    "registerEditorPreferences": {
+      "desc": "Editor preferences hook: currently does nothing.",
+      "params": {
+        "prefsRegistry": {
+          "type": "table",
+          "desc": "preferences registry"
+        }
+      },
+      "internal": true
+    },
+    "editorPreferenceValueChanged": {
+      "desc": "Hook called when a preference changes: currently does nothing.",
+      "params": {
+        "path": {
+          "type": "string",
+          "desc": "preference path"
+        },
+        "value": {
+          "type": "any",
+          "desc": "new value"
+        }
+      },
+      "internal": true
+    },
+    "setup": {
+      "desc": "Initializes the module: gets the extensions editor_api_dynamicDecals, editor_dynamicDecals_textures and editor_dynamicDecals_docs, registers the window (800x400), the \"browser\" UI callback and the \"Browser\" documentation page.",
+      "params": {
+        "tool_in": {
+          "type": "table",
+          "desc": "dynamic decals tool (provides registerOnEditorGuiFn)"
+        }
+      }
+    },
+    "registerBrowserTab": {
+      "desc": "Adds a tab to the browser and re-sorts the list by order.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "tab title"
+        },
+        "guiFn": {
+          "type": "function",
+          "desc": "ImGui function drawing the tab content"
+        },
+        "order": {
+          "type": "number|nil",
+          "desc": "sort rank, 1000 by default"
+        }
+      }
+    },
+    "showWindow": {
+      "desc": "Shows the browser window.",
+      "params": {}
+    },
+    "hideWindow": {
+      "desc": "Hides the browser window.",
+      "params": {}
+    },
+    "isWindowVisible": {
+      "desc": "Indicates whether the window is visible.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "visibility"
+        }
+      ]
+    }
+  }
+}

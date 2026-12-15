@@ -1,0 +1,53 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imNumbers.lua",
+  "module": "Flowgraph node \"im Number\" (category repeat_instant, tag imgui): imgui number field. Mode chosen in the properties: Int, Float, SliderInt, SliderFloat, DragInt, DragFloat. Inputs: \"text\", \"set\" (pulse: reapplies setVal), \"setVal\" (0), \"min\" (0), \"max\" (10), \"step\" (1), \"format\" (%0.2f), \"power\" (1). Outputs: \"value\" and \"changed\" (pulse).",
+  "notes": [
+    "The value is clamped to min/max even in free Int/Float mode.",
+    "Without an initial value (setVal nil), nothing is drawn."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Clears the outputs and the value.",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores the mode (default 'Int').",
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          },
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves the mode.",
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Node save table to fill."
+            }
+          },
+          "internal": true
+        },
+        "drawCustomProperties": {
+          "desc": "Edit mode combo.",
+          "internal": true
+        },
+        "init": {
+          "desc": "List of modes and mode = 'Int'.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Draws the widget of the chosen mode, clamps the value and writes value/changed.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

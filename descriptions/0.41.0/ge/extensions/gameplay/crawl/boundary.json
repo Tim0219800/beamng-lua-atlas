@@ -1,0 +1,161 @@
+{
+  "path": "lua/ge/extensions/gameplay/crawl/boundary.lua",
+  "module": "Zone boundary management for \"crawl\" mode (slow traversal). It spawns flags (TSStatic flagMarker.dae) along a zone's outline, animates them (appearing with scaling and fade, disappearing with fade) when an active crawler or the camera is within visibilityRadius meters, via a 2D quadtree, and checks whether a crawler has left the zone. An exit is recorded; if the crawler moves at least 10 m away from the exit point (all corners outside), the 'dnf' penalty is applied only once via gameplay_crawl_utils.applyPenalty; otherwise onBoundaryViolation is called.",
+  "notes": [
+    "Distances in meters, animation durations in seconds. Default values: visibilityRadius 100, animationDuration 0.5, fadeIn 0.3, fadeOut 0.2, scaleUp 0.4, scale from 0.1 to 1.0.",
+    "Probable bug: setVisibilityRadius(nil) resets to 200 while the initial value is 100.",
+    "Probable bug: getQuadtreeStats and the buildBoundaryQuadtree log use #boundaryObjects; boundaryObjects is keyed by object id (not a sequence), so # can be 0 or a wrong value.",
+    "checkBoundary calls gameplay_crawl_utils.onBoundaryViolation without testing that gameplay_crawl_utils exists in some branches (error if the module is not loaded).",
+    "In checkBoundary, without available corners (currentCorners empty), the bbCenter position is tested with site:containsPoint2D; returns true as long as the crawler is not disqualified.",
+    "A marker is only placed if the terrain normal has a dot product >= 0.5 with the Z axis.",
+    "The marker objects are in a 'BoundaryMarkers' SimGroup added to MissionGroup, with canSave = false."
+  ],
+  "functions": {
+    "updateBoundaryAnimations": {
+      "desc": "Updates the visibility and animation of the boundary flags: those close to an active crawler (or to the camera if none is active) appear, the others disappear. To be called every frame.",
+      "params": {
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "crawlStates": {
+          "type": "table<any, table>|nil",
+          "desc": "Crawler states (active, crawlerData.dynamicData.vehPos)."
+        }
+      },
+      "internal": false
+    },
+    "resetBoundaryObjects": {
+      "desc": "Hides all tracked flags (hidden, minimum scale, transparent color) then empties the tracking table.",
+      "internal": false
+    },
+    "spawnBoundaryMarkers": {
+      "desc": "Removes the previous markers, then creates flags along the outline (one every spacing meters, placed on the terrain and oriented along the segment) and builds the visibility quadtree. The flags start hidden.",
+      "params": {
+        "boundary": {
+          "type": "table",
+          "desc": "Outline with vertices (at least 3), each with pos (vec3) and optionally next."
+        },
+        "spacing": {
+          "type": "number|nil",
+          "desc": "Distance between flags in meters (2.0 by default)."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Id of the markers SimGroup; nil if the outline is invalid."
+        }
+      ],
+      "internal": false
+    },
+    "cleanupBoundaryMarkers": {
+      "desc": "Deletes the markers group and empties the tracking.",
+      "internal": false
+    },
+    "checkBoundary": {
+      "desc": "Tests whether a crawler is in the zone (vehicle corners or center of its box). Records the exit point, applies the 'dnf' penalty (once) if all corners are outside at 10 m or more from the exit point, or reports a boundary violation.",
+      "params": {
+        "site": {
+          "type": "table",
+          "desc": "Zone with the containsPoint2D(pos) method."
+        },
+        "crawler": {
+          "type": "table",
+          "desc": "Crawler: id, dynamicData (currentCorners, bbCenter)."
+        },
+        "crawlStates": {
+          "type": "table<any, table>",
+          "desc": "Crawler states keyed by id (active field)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the crawler is inactive, disqualified (DNF) or if no site is given; true otherwise."
+        }
+      ],
+      "internal": false
+    },
+    "setVisibilityRadius": {
+      "desc": "Sets the radius (m) within which the flags are visible.",
+      "params": {
+        "radius": {
+          "type": "number|nil",
+          "desc": "Radius in meters; 200 if nil."
+        }
+      },
+      "internal": false
+    },
+    "setAnimationTiming": {
+      "desc": "Sets the flags' animation durations (default values if nil).",
+      "params": {
+        "duration": {
+          "type": "number|nil",
+          "desc": "Total appearance duration (s), 0.5 by default."
+        },
+        "fadeIn": {
+          "type": "number|nil",
+          "desc": "Fade-in duration (s), 0.3 by default."
+        },
+        "fadeOut": {
+          "type": "number|nil",
+          "desc": "Fade-out duration (s), 0.2 by default."
+        },
+        "scaleUp": {
+          "type": "number|nil",
+          "desc": "Scale-up duration (s), 0.4 by default."
+        }
+      },
+      "internal": false
+    },
+    "rebuildQuadtree": {
+      "desc": "Rebuilds the quadtree from the tracked flags (useful if these objects change).",
+      "internal": false
+    },
+    "getQuadtreeStats": {
+      "desc": "Returns the quadtree state for debug.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{built, objectCount, bounds?} (see notes about objectCount)."
+        }
+      ],
+      "internal": false
+    },
+    "triggerAppearingAnimation": {
+      "desc": "Restarts the appearance animation for the flags that are currently not hidden.",
+      "internal": false
+    },
+    "getCrawlerExitPoint": {
+      "desc": "Returns the point where the crawler left the zone.",
+      "params": {
+        "crawlerId": {
+          "type": "any",
+          "desc": "Crawler id."
+        }
+      },
+      "returns": [
+        {
+          "type": "vec3|nil",
+          "desc": "Exit point, or nil if the crawler is in the zone."
+        }
+      ],
+      "internal": false
+    },
+    "clearCrawlerExitPoint": {
+      "desc": "Clears a crawler's exit point and DNF flag.",
+      "params": {
+        "crawlerId": {
+          "type": "any",
+          "desc": "Crawler id."
+        }
+      },
+      "internal": false
+    },
+    "clearAllExitPoints": {
+      "desc": "Clears all exit points and DNF flags.",
+      "internal": false
+    }
+  }
+}

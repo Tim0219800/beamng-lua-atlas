@@ -1,0 +1,23 @@
+{
+  "path": "lua/ge/extensions/ui/router/routes/options.lua",
+  "module": "Options routes (Vue): \"options\" root (fallback to menu via fallbackTarget) with infoBar without system info, and child category (screenId pause.options.category, topBar hidden). The detailed options screens are in menu.options.* and pause.options.",
+  "notes": [
+    "Route configuration module: it exports no function. routeManager reads it (via the ui_router_routes_<name> extension) when routes.lua includes it with `{ include = \"<name>\" }`.",
+    "The keys of `Children` form the segments of the dotted name: \"<module>.<child>\". `children` (lowercase) in a node designates its sub-routes; `include` mounts another module there.",
+    "`ui` is inherited by child routes (uiTypes, uiTypesFilter, infoBar, topBar, uiApps, uiNav, triggerPause): a child redefines it only for what changes."
+  ],
+  "fields": {
+    "Root": {
+      "type": "table",
+      "desc": "{screenId = \"options\", title = \"Options\", fallbackTarget = \"menu\", ui = Vue only, infoBar visible without system info, topBar hidden, uiApps hidden}"
+    },
+    "Children": {
+      "type": "table<string, table>",
+      "desc": "category."
+    },
+    "ModuleName": {
+      "type": "string",
+      "desc": "Name of the routes module (first segment of the dotted name)."
+    }
+  }
+}

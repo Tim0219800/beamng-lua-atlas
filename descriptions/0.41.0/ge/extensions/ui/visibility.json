@@ -1,0 +1,83 @@
+{
+  "path": "lua/ge/extensions/ui/visibility.lua",
+  "module": "Shows or hides the game interface: the web UI (CEF) and the imgui windows. Useful for screenshots, videos or tools. It stores the state in M.state (cefVisible, imguiVisible) and broadcasts the CEF visibility change.",
+  "usage": "ui_visibility.set(false)  -- hides everything\nui_visibility.setCef(true)  -- shows only the web UI again",
+  "notes": [
+    "The initial state is cefVisible = true and imguiVisible = current state of Engine.imgui.",
+    "The CEF visibility change emits the UI event 'onCefVisibilityChanged' (guihooks) and the hook of the same name (extensions.hook), with a boolean, only if the value changes.",
+    "get() returns only the CEF state, not the imgui state.",
+    "toggle() and toggleCef() refuse to hide the UI when no level is loaded (getMissionFilename() empty)."
+  ],
+  "fields": {
+    "state": {
+      "type": "table",
+      "desc": "{cefVisible = boolean, imguiVisible = boolean}."
+    }
+  },
+  "functions": {
+    "getCef": {
+      "desc": "Returns whether the web UI (CEF) is visible.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ]
+    },
+    "setCef": {
+      "desc": "Shows or hides the web UI; emits 'onCefVisibilityChanged' (UI and extensions) only if the state changes.",
+      "params": {
+        "visible": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      }
+    },
+    "toggleCef": {
+      "desc": "Toggles the web UI visibility."
+    },
+    "getImgui": {
+      "desc": "Returns whether imgui is enabled.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ]
+    },
+    "setImgui": {
+      "desc": "Enables or disables imgui (Engine.imgui.setEnabled) if the state changes.",
+      "params": {
+        "visible": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      }
+    },
+    "get": {
+      "desc": "Returns the general visibility state, which is that of the web UI (CEF).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if visible."
+        }
+      ]
+    },
+    "set": {
+      "desc": "Shows or hides the web UI and imgui at the same time.",
+      "params": {
+        "visible": {
+          "type": "boolean",
+          "desc": "true to show."
+        }
+      }
+    },
+    "toggle": {
+      "desc": "Toggles the general visibility (according to get(), so the CEF state) and applies it to CEF and imgui."
+    },
+    "onClientEndMission": {
+      "desc": "Hook called when the level is left: makes the web UI and imgui visible again (set(true)), so that a UI hidden in game does not stay hidden in the menu.",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/logic/branch.lua",
+  "module": "Flowgraph node 'Branch' (logic category): an 'if'. If the input flow is active, lets the flow through the True or False output depending on the bool pin 'condition'. The (hidden) 'flow' output pin simply follows the input. Runs every frame.",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "work": {
+          "desc": "If flow is true: output flow = flow, True = condition, False = not condition. Otherwise all outputs go to false.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

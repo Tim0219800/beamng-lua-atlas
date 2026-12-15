@@ -1,0 +1,29 @@
+{
+  "path": "lua/common/testFramework/JUnitXMLWriter.lua",
+  "module": "JUnit XML test result writer for testFramework/TestManager. Builds a DOM (testsuites > testsuite > testcase, with a failure element for each failed test) with libs/slaxml/slaxdom, serializes it with 2-space indentation and writes it with writeFile.",
+  "notes": [
+    "The suite name is `suiteName`, or `results.suiteName`, or \"LuaUnitTests\" by default.",
+    "A failed test carries a <failure type=\"ExpectedFailure\"|\"Failure\"> element whose text is errorMessage.",
+    "Called by TestManager:run only if options.writeXml == true and an output file is given."
+  ],
+  "functions": {
+    "write": {
+      "desc": "Writes the test results to a JUnit XML file and logs the path.",
+      "params": {
+        "results": {
+          "type": "table",
+          "desc": "{testResults = {{name, duration, passed, expectedToFail, errorMessage}}, testFailCount, totalDuration, suiteName?}."
+        },
+        "outputFile": {
+          "type": "string",
+          "desc": "XML file path (writeFile)."
+        },
+        "suiteName": {
+          "type": "string|nil",
+          "desc": "Test suite name."
+        }
+      },
+      "returns": []
+    }
+  }
+}

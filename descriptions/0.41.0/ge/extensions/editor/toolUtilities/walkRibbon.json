@@ -1,0 +1,124 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/walkRibbon.lua",
+  "module": "Generates a bordered sidewalk (curb and slabs) swept along two rails, as a single unique mesh, for the editor's road tools. The mesh parts are grouped by material (two sidewalks of the same stone share one mesh, so a single draw). Also handles curbs lowered at crosswalks: the sidewalk becomes flush over the crossing area and ramps back up on each side. Uses meshPart (face4, face4n) and kerbSpec (curb materials and dimensions).",
+  "usage": "local wr = require('editor/toolUtilities/walkRibbon')\nlocal inner2, outer2, scale = wr.crossingDips(road.crossings, road.divPoints, inner, outer)\nlocal tris = wr.build(inner2, outer2, { parts = parts, scale = scale, paving = 'slab_mat', uvs = 1.0 })",
+  "notes": [
+    "Constants: 1.5 m ramp (crossingRampM), 3.5 m flat part (crossingDepthM) when the crossing gives no indication, resampling every 0.4 m in the area of a crossing.",
+    "Without densification, a coarse rail may have no station in the crossing's band and the sidewalk would stay full height: this is why crossingDips re-cuts the segments.",
+    "build returns 0 if there are fewer than 2 common stations or if opts.parts is absent.",
+    "The rails are lists of points { x, y, z } of the same length: the curb line on the road side (inner) and the bottom of the paving (outer)."
+  ],
+  "fields": {
+    "crossingRampM": {
+      "type": "number",
+      "desc": "Length of the ramp on each side of a lowered crossing (1.5 m)."
+    },
+    "crossingDepthM": {
+      "type": "number",
+      "desc": "Default length of the flat part when the crossing gives no indication (3.5 m)."
+    }
+  },
+  "functions": {
+    "build": {
+      "desc": "Sweeps the sidewalk between two matching rails: the curb line on the road and the bottom of the paving. Adds faces to opts.parts (one mesh per material). The options: parts (required, list of parts), paving (slab material, default that of kerbSpec), variant (curb variant), caps (close the ends, true by default), scale (curb height per station, 0 = curb removed), uvs (number of slabs per meter), worldUv (lay the paving from world x,y), uRail (rail on which to measure the lengthwise UVs), bury (buried depth), back (false to not close the bottom).",
+      "params": {
+        "inner": {
+          "type": "table",
+          "desc": "Inner rail, list of { x, y, z } (curb line)."
+        },
+        "outer": {
+          "type": "table",
+          "desc": "Outer rail, list of { x, y, z } (bottom of the paving)."
+        },
+        "opts": {
+          "type": "table",
+          "desc": "Options described above; opts.parts required."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of triangles written (0 if nothing)."
+        }
+      ]
+    },
+    "dropScale": {
+      "desc": "Curb height multiplier per station for a sidewalk crossed by crosswalks: 0 (flush) on each crosswalk, ramp on either side, 1 elsewhere. `cum`, `centres` and `depths` are arc-length abscissas along the rail. nil if no crosswalk reaches the sidewalk.",
+      "params": {
+        "cum": {
+          "type": "number[]",
+          "desc": "Cumulative arc-length abscissa of each station."
+        },
+        "centres": {
+          "type": "number[]",
+          "desc": "Abscissa of the center of each crosswalk."
+        },
+        "depths": {
+          "type": "number[]|nil",
+          "desc": "Depth (m) of each crosswalk; 3.5 by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "number[]|nil",
+          "desc": "One multiplier per station between 0 and 1."
+        }
+      ]
+    },
+    "crossingDips": {
+      "desc": "Densifies inner/outer in the band of each crosswalk (about every 0.4 m) and returns the densified rails with the per-station lowering multiplier. Crosswalk centers are projected onto the rail from the position t along the centerline. Returns the ORIGINAL rails and nil if the road has no crosswalk or centerline.",
+      "params": {
+        "crossings": {
+          "type": "table|nil",
+          "desc": "Crosswalks of the road, list of { t (0..1, 0.5 by default), depthM }."
+        },
+        "div": {
+          "type": "table",
+          "desc": "Centerline of the road (list of points)."
+        },
+        "inner": {
+          "type": "table",
+          "desc": "Inner rail."
+        },
+        "outer": {
+          "type": "table",
+          "desc": "Outer rail."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Inner rail (densified or original)."
+        },
+        {
+          "type": "table",
+          "desc": "Outer rail."
+        },
+        {
+          "type": "number[]|nil",
+          "desc": "Multiplier per station, nil if there is no crosswalk."
+        }
+      ]
+    },
+    "width": {
+      "desc": "Distance by which the outer rail must be offset from the inner one: the curb plus one slab (kerbW + slabW from kerbSpec).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Width in meters."
+        }
+      ]
+    },
+    "rise": {
+      "desc": "Height of the walking surface above the road on which the inner rail rests (kerbH from kerbSpec).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Height in meters."
+        }
+      ]
+    }
+  }
+}

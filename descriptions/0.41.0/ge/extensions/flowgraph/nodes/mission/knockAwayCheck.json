@@ -1,0 +1,73 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/mission/knockAwayCheck.lua",
+  "module": "Flowgraph node 'KnockAway Check' (repeat_instant category). Detects whether the vehicles of a prefab (pin prefabId) have been knocked over (tilt angle) or moved (distance) relative to their original position. Counts the hit vehicles (count), the total, the points (per vehicle, dynamic field knockAwayPoints or defaultPoints, 1 by default) and emits 'done' when all are hit. Can display markers above the targets and pointers on the minimap. Vehicles whose internal name contains 'ignore' are excluded.",
+  "notes": [
+    "The tilt test compares up:dot(val.up) (a cosine) to (pi * angle / 180) (an angle in radians): the two quantities are not comparable, so tippingMinAngle does not actually correspond to an angle in degrees.",
+    "The output pins 'points' and 'maxPoints' have descriptions copied from the pins 'count' and 'total'.",
+    "work calls self:_executionStopped() on a reset to release the markers.",
+    "The node writes 'no mapdata!' to the console as long as the vehicle is not tracked by mapmgr."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "init": {
+          "desc": "data.zOffset=0, positions empty.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Ends and releases the markers (scenario/race_marker).",
+          "internal": true
+        },
+        "getOriginalVehicleTransforms": {
+          "desc": "For each BeamNGVehicle of the prefab, records position, rotation and up vector, and adds the vehicle to the manager's vehicle module.",
+          "internal": true,
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "prefab data (allChildrenIds)"
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "transforms by vehicle id"
+            }
+          ]
+        },
+        "work": {
+          "desc": "On reset, reinitializes. On the first frame of flow, initializes the counters, points and markers; then tests each vehicle (tilt via dirVecUp, displacement via pos) and updates the counters and markers; writes count, total, points, done, flow.",
+          "internal": true
+        },
+        "onPreRender": {
+          "desc": "Called every render frame; draws the markers.",
+          "internal": true,
+          "params": {
+            "dt": {
+              "type": "number",
+              "desc": "real-time delta"
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "simulation-time delta"
+            }
+          }
+        },
+        "onDrawOnMinimap": {
+          "desc": "Draws on the minimap a pointer (edge) or a circle for each vehicle not yet knocked over.",
+          "internal": true,
+          "params": {
+            "td": {
+              "type": "table",
+              "desc": "minimap drawing data"
+            }
+          }
+        }
+      }
+    }
+  }
+}

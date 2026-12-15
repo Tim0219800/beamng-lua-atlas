@@ -1,0 +1,226 @@
+{
+  "path": "lua/ge/extensions/career/modules/milestones/milestones.lua",
+  "module": "Central career milestones module: save data (milestones.json), aggregated list for the UI via the onGetMilestones hook, reward claiming (one by one or all), unclaimed milestone counter and notifications. Also provides common reward functions and colors for the subsystems (generalMilestones/*).",
+  "usage": "local data = career_modules_milestones_milestones.getMilestones({\"money\"})\nfor _, m in ipairs(data.list) do print(m.label, m.claimable) end",
+  "notes": [
+    "saveData is loaded from <save>/career/milestones.json; saveData.unclaimedMilestonesCount is 0 by default and saveData.general is filled by milestones/general.lua.",
+    "Each call to getMilestones recomputes the list, reassigns claimIds (list index) and recounts unclaimedMilestonesCount; claimIds are valid only for the last generated list.",
+    "claim(id) calls claimFunction then claimRefreshFunction, and sends guihooks milestoneClaimed (unless noGuiEvent).",
+    "onGetMilestones in this file is empty (stub); the work is done by milestones/general.lua.",
+    "sortByTimeAndId is defined but never used."
+  ],
+  "fields": {
+    "saveData": {
+      "type": "table",
+      "desc": "Saved data: general (per id: claimedStep, notificationStep) and unclaimedMilestonesCount."
+    },
+    "colorGeneralGray": {
+      "type": "string",
+      "desc": "CSS color var(--bng-cool-gray-700-rgb)."
+    },
+    "colorMissionBlue": {
+      "type": "string",
+      "desc": "CSS color var(--bng-add-blue-500-rgb)."
+    },
+    "colorOrange": {
+      "type": "string",
+      "desc": "CSS color var(--bng-orange-500-rgb)."
+    }
+  },
+  "functions": {
+    "claim": {
+      "desc": "Claims the milestone identified by its claimId (index in the last list). Runs its claimFunction, updates the refresh functions and notifies the UI (milestoneClaimed with replacementEntry).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "claimId from the current list."
+        },
+        "noGuiEvent": {
+          "type": "boolean|nil",
+          "desc": "If true, does not send the UI event."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "New milestone card (next tier) or nil."
+        }
+      ],
+      "internal": false
+    },
+    "claimAllUnclaimed": {
+      "desc": "Claims all claimable milestones of the full list, re-runs getMilestones and sends guihooks allMilestonesClaimed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "{claimed: integer, unclaimedMilestonesCount: integer}",
+          "desc": "Number claimed and remaining counter."
+        }
+      ],
+      "internal": false
+    },
+    "getMilestones": {
+      "desc": "Collects milestones via the onGetMilestones(list, filter) hook, assigns claimIds, counts claimable milestones and returns the list with the available filters.",
+      "params": {
+        "filter": {
+          "type": "string[]|nil",
+          "desc": "Filters (general, mission, branch, delivery, money, speedTrap, insurance, all...)."
+        }
+      },
+      "returns": [
+        {
+          "type": "{list: table[], filters: string[]}",
+          "desc": "Cards and sorted filter keys."
+        }
+      ],
+      "internal": false
+    },
+    "requestMilestones": {
+      "desc": "Sends getMilestones(filter) to the UI via guihooks milestonesData.",
+      "params": {
+        "filter": {
+          "type": "string[]|nil",
+          "desc": "Filters."
+        }
+      },
+      "internal": false
+    },
+    "milestoneReached": {
+      "desc": "Shows a \"milestone reached\" toast (string label or {txt, context}) and increments unclaimedMilestonesCount. Intended to possibly be deferred during a mission.",
+      "params": {
+        "label": {
+          "type": "string|table",
+          "desc": "Text or translation table {txt, context}."
+        }
+      },
+      "internal": false
+    },
+    "unclaimedMilestonesCount": {
+      "desc": "Number of milestones reached and unclaimed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Saved counter."
+        }
+      ],
+      "internal": false
+    },
+    "loadSaveData": {
+      "desc": "Loads saveData from career/milestones.json of the current profile.",
+      "params": {},
+      "internal": true
+    },
+    "minorLinear": {
+      "desc": "Reward function: 100 * (step + 1) in money.",
+      "params": {
+        "step": {
+          "type": "integer",
+          "desc": "Tier index (starting from 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "{attributeKey: string, rewardAmount: number}[]",
+          "desc": "A money reward."
+        }
+      ],
+      "internal": false
+    },
+    "majorLinear": {
+      "desc": "Reward function: 250 * (step + 1) in money.",
+      "params": {
+        "step": {
+          "type": "integer",
+          "desc": "Tier index (starting from 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "{attributeKey: string, rewardAmount: number}[]",
+          "desc": "A money reward."
+        }
+      ],
+      "internal": false
+    },
+    "onGetMilestones": {
+      "desc": "Empty hook (stub); adding the cards is done by milestones/general.lua.",
+      "params": {
+        "list": {
+          "type": "table[]",
+          "desc": "List to fill."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook: loads saveData if the career is already active (returns false otherwise).",
+      "params": {},
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: shows a toast if there are unclaimed milestones.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "Nothing if false."
+        }
+      },
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Save hook: writes saveData to <save>/career/milestones.json.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        }
+      },
+      "internal": true
+    },
+    "onMilestonesRouteEnter": {
+      "desc": "UI router lifecycle: calls onPauseEnter of ui_pause_routeLifecycleCallbacks if it exists and adds data.milestones.filterOptions.",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Previous route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData."
+        }
+      },
+      "internal": true
+    },
+    "onMilestonesRouteMount": {
+      "desc": "UI router lifecycle: calls onPauseMount then adds data.milestones.filterOptions (translated filter options).",
+      "params": {
+        "context": {
+          "type": "any",
+          "desc": "Router context."
+        },
+        "toRoute": {
+          "type": "any",
+          "desc": "Target route."
+        },
+        "fromRoute": {
+          "type": "any",
+          "desc": "Previous route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "routeData."
+        }
+      },
+      "internal": true
+    }
+  }
+}

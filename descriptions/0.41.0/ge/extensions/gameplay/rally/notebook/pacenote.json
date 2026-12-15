@@ -1,0 +1,1365 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/notebook/pacenote.lua",
+  "module": "A rally pacenote (one co-driver note): class instantiated by the notebook (notebook, path.lua). It carries two waypoints (cornerStart and cornerEnd) in a sortedList, structured content with six slots (structured.lua), per-language texts (distance before/after, free text), an audio mode (auto, freeform, structuredOnline, structuredOffline, custom), a trigger type, geometric measurements of the corner and caches (compilation, length, camera position). It composes the text and audio files via the notebook's compositors and voicepack, produces the \"compiled\" object played by the co-driver (audioObjs, visual event), validates itself, serializes itself and draws itself in the editor (debugDrawer). Useful to a modder for reading or modifying a loaded notebook.",
+  "usage": "local Pacenote = require('/lua/ge/extensions/gameplay/rally/notebook/pacenote')\nlocal pn = Pacenote(notebook, 'Pacenote 12')\nprint(pn:noteOutputPreview(), pn:getAudioModeString())\nlocal corner = pn:corner() -- nil or { type='corner', ... }",
+  "notes": [
+    "The module returns a constructor: Pacenote(notebook, name, forceId). The notebook must provide getNextUniqueIdentifier, getLanguages, selectedCodriverLanguage, getTextCompositor, getOfflineTextCompositor, getVisualCompositor2, resolveActiveVoicepack, load*PacenoteMetadata, etc.",
+    "C.noteFields = { before, beforeMeters, note, after, afterMeters }: keys of the fields of a per-language text (self.notes[lang]).",
+    "self.notes is no longer saved: onSerialize does not write the texts; the structured text is rebuilt on load. A notebook in freeform mode therefore loses its free text on save ('W' warning logged).",
+    "Probable bug: playbackAllowed uses the variable `context` whereas its definition is commented out (local context = {currLap, maxLap}); setfenv(func, context) therefore receives nil (global) and the \"Lua code\" branch fails or behaves in an undefined way. Only nil/empty, true/t, false/f are reliable.",
+    "validate() fills self.validation_issues and returns nothing; use is_valid() afterwards (true if no issues).",
+    "The drawing modes (drawDebugPacenote*) depend on pacenoteToolsState (selected_pn_id, selected_wp_id, shift, showMeasurements) provided by the editor; they are meaningless outside the editor.",
+    "setNavgraph is a stub that logs 'setNavgraph() not implemented'.",
+    "The \"after\" distance is measured from cornerEnd by default, or from cornerStart if distanceMeasureWaypoint == 'cs' (default value 'ce', not serialized as long as it is 'ce')."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Pacenote instance. Fields: notebook, id, pk (stable random identifier), name, todo, playback_rules (text condition), isolate, triggerType, slowCornerReleaseType, slowCorner, ignoreDistanceCalls, includeLinkWord, distanceBeforeModifier, distanceMeasureWaypoint, audioMode, notes (by language), structured, pacenoteWaypoints (sortedList), metadata (metadata.system hides the structured mode), measurements {corner1, corner2, splitPoint, variants, selectedType, selected}, sortOrder, validation_issues, halfpoint, prevNote/nextNote, customAudioAnchors.",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes all fields to defaults (dynamic trigger, auto audio mode, empty texts per notebook language, empty structured, empty waypoint list).",
+          "params": {
+            "notebook": {
+              "type": "table",
+              "desc": "Owner notebook."
+            },
+            "name": {
+              "type": "string|nil",
+              "desc": "Name (default \"Pacenote <id>\")."
+            },
+            "forceId": {
+              "type": "integer|nil",
+              "desc": "Imposed identifier."
+            }
+          },
+          "internal": true
+        },
+        "getNextUniqueIdentifier": {
+          "desc": "Delegates to the notebook to obtain a unique identifier (used by the waypoints).",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Identifier."
+            }
+          ],
+          "internal": true
+        },
+        "getNextWaypointType": {
+          "desc": "Type of the next waypoint to create: cornerStart if missing, otherwise cornerEnd if missing, otherwise nil.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Waypoint type."
+            }
+          ]
+        },
+        "setAllRadii": {
+          "desc": "Sets the radius of all waypoints (or only those of one type).",
+          "params": {
+            "newRadius": {
+              "type": "number",
+              "desc": "Radius in meters."
+            },
+            "wpType": {
+              "type": "string|nil",
+              "desc": "Type to filter, nil for all."
+            }
+          }
+        },
+        "allToTerrain": {
+          "desc": "Snaps each waypoint to the terrain with zSnap.zSnapWithCurrentMethod."
+        },
+        "noteOutputFreeform": {
+          "desc": "Final free text of a language, with before/after distance variables interpolated. Empty string if compilation failed or the note is unusable.",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language (default: that of the selected co-driver)."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "structuredPhraseEntriesOnline": {
+          "desc": "Phrase entries of the \"online\" text compositor for the projected structured content; can resolve the mission voicepack's audio variants.",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language for the before/after fields."
+            },
+            "distBefore": {
+              "type": "string|nil",
+              "desc": "Override of the before distance text."
+            },
+            "distAfter": {
+              "type": "string|nil",
+              "desc": "Override of the after distance text."
+            },
+            "opts": {
+              "type": "table|nil",
+              "desc": "resolveVariants, includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Entries { text, category, ... }; nil if no compositor."
+            }
+          ]
+        },
+        "structuredPhraseEntriesOffline": {
+          "desc": "Same for offline mode (active voicepack and offline compositor).",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "resolveVariants, includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Entries; nil without voicepack or compositor."
+            }
+          ]
+        },
+        "noteOutputStructuredOnline": {
+          "desc": "List of online structured mode texts; if the compositor is absent, falls back to the texts stored in self.notes[lang].note.structured.",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Texts."
+            }
+          ]
+        },
+        "noteOutputStructuredOffline": {
+          "desc": "List of offline structured mode texts ({} if unavailable).",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Texts."
+            }
+          ]
+        },
+        "measurementTypeForCorner": {
+          "desc": "Normalized measurement type of a corner (via geoPacenotes.normalizeMeasurementType).",
+          "params": {
+            "corner": {
+              "type": "table|nil",
+              "desc": "Corner element."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Measurement type (single, split2, split3)."
+            }
+          ]
+        },
+        "measurementVariantForType": {
+          "desc": "Measurement variant for a type, falling back to the default variant then measurements.corner1.",
+          "params": {
+            "measurementType": {
+              "type": "string|nil",
+              "desc": "Measurement type."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Measurement (diameter, direction, arcDegrees, arcMeters, chordMeters...)."
+            }
+          ]
+        },
+        "selectedMeasurementVariant": {
+          "desc": "Measurement variant matching the current corner.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Measurement."
+            }
+          ]
+        },
+        "structuredForProjection": {
+          "desc": "Copy of the structured { schemaVersion, items } enriched, on the corner, with the live measurements: direction (-1 left, 1 right), intensity (diameter), arcDegrees, arcMeters, chordMeters. Does not modify the source structured.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Projected structured."
+            }
+          ]
+        },
+        "currentStructuredOutput": {
+          "desc": "Current structured texts (online), or the stored structured field as a fallback.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Texts."
+            }
+          ]
+        },
+        "currentStructuredContentOutput": {
+          "desc": "Like currentStructuredOutput but without the before/after distances.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Texts."
+            }
+          ]
+        },
+        "getNoteFieldBefore": {
+          "desc": "\"Before\" distance text of a language ('' if absent).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language (default: selected co-driver)."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "getNoteFieldBeforeMeters": {
+          "desc": "\"Before\" distance in meters (-1 if unknown).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Meters."
+            }
+          ]
+        },
+        "getNoteFieldFreeform": {
+          "desc": "Raw free text of a language ('' if absent).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "getNoteFieldStructured": {
+          "desc": "Stored structured text of a language ({} if absent).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of texts."
+            }
+          ]
+        },
+        "getNoteFieldAfter": {
+          "desc": "\"After\" distance text of a language ('' if absent).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "getNoteFieldAfterMeters": {
+          "desc": "\"After\" distance in meters (-1 if unknown).",
+          "params": {
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Meters."
+            }
+          ]
+        },
+        "setNoteFieldBefore": {
+          "desc": "Sets the \"before\" text and distance for the selected co-driver's language.",
+          "params": {
+            "val": {
+              "type": "string",
+              "desc": "Text."
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance in meters (-1 unknown)."
+            }
+          }
+        },
+        "setNoteFieldFreeform": {
+          "desc": "Sets the free text of a language.",
+          "params": {
+            "val": {
+              "type": "string",
+              "desc": "Text."
+            },
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          }
+        },
+        "setNoteFieldStructured": {
+          "desc": "Sets the stored structured text of a language.",
+          "params": {
+            "val": {
+              "type": "table",
+              "desc": "List of texts."
+            },
+            "lang": {
+              "type": "string|nil",
+              "desc": "Language."
+            }
+          }
+        },
+        "setNoteFieldAfter": {
+          "desc": "Sets the \"after\" text and distance for the selected co-driver's language.",
+          "params": {
+            "val": {
+              "type": "string",
+              "desc": "Text."
+            },
+            "meters": {
+              "type": "number",
+              "desc": "Distance in meters (-1 unknown)."
+            }
+          }
+        },
+        "getCustomAudioFiles": {
+          "desc": "Custom mode: asks the notebook for the clip names assigned to this pacenote (automatic distribution plus manual anchors) and resolves them to full paths via the owner voicepack.",
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Audio file paths."
+            }
+          ]
+        },
+        "getCustomAudioFile": {
+          "desc": "First custom audio file, or '' if there is none.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path."
+            }
+          ]
+        },
+        "getCustomDescription": {
+          "desc": "Description (transcript) of the first custom clip, '' if absent.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Description."
+            }
+          ]
+        },
+        "clearResolvedAudioObjs": {
+          "desc": "Clears the cache of resolved audioObjs (variant draw)."
+        },
+        "clearCachedFgData": {
+          "desc": "Clears the compilation cache and the resolved audioObjs; call after modifying the content."
+        },
+        "clearCompilationFailures": {
+          "desc": "Resets the compilation failure flag to false."
+        },
+        "didCompileFail": {
+          "desc": "true if the compilation was marked as failed.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "resolveAudioObjs": {
+          "desc": "Resolves (once per mode, result cached) the audioObjs: for each object with candidates, picks a variant at random (math.random).",
+          "params": {
+            "mode": {
+              "type": "string",
+              "desc": "'freeform', 'structuredOnline', 'structuredOffline' or 'custom'."
+            },
+            "audioObjs": {
+              "type": "table[]|nil",
+              "desc": "Unresolved audioObjs."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Concrete audioObjs."
+            }
+          ],
+          "internal": true
+        },
+        "audioLenTotal": {
+          "desc": "Total audio duration (s) of the active mode's audioObjs.",
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Seconds."
+            }
+          ]
+        },
+        "checkFilesExist": {
+          "desc": "true if all file names are non-empty and exist (FS:fileExists).",
+          "params": {
+            "audioMode": {
+              "type": "string",
+              "desc": "Mode (only used for a commented-out log)."
+            },
+            "fnames": {
+              "type": "string[]",
+              "desc": "Files to test."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "audioObjs": {
+          "desc": "audioObjs of the current audio mode from asCompiled (resolved, cached); nil if compilation failed or the mode is unknown.",
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "List of audioObjs (pacenoteFname, audioLen, category, structuredTimingAfter…)."
+            }
+          ]
+        },
+        "audioObjsFresh": {
+          "desc": "Recomputes the audioObjs of the current mode without going through the compile cache.",
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Resolved audioObjs."
+            }
+          ]
+        },
+        "asCompiled": {
+          "desc": "Compiles the pacenote (cached): audioObjs and durations for the four modes, preview text, before/after distances and the visual event (visualPacenoteEvent) produced by the visual compositor. Returns nil if _compileFailed.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "{ id, name, noteText, audioObjs*, audioLen*, visualPacenoteEvent, distanceBefore, distanceAfter }."
+            }
+          ]
+        },
+        "validate": {
+          "desc": "Fills validation_issues: missing cs/ce waypoint, empty name, empty note, missing custom file, missing freeform note or unknown transcription."
+        },
+        "is_valid": {
+          "desc": "true if validation_issues is empty (after validate).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "getAudioModeSetting": {
+          "desc": "The pacenote's own audio mode (may be auto).",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Value of RallyEnums.pacenoteAudioMode."
+            }
+          ]
+        },
+        "getAudioMode": {
+          "desc": "Effective audio mode: the notebook's mode if the setting is auto.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Value of RallyEnums.pacenoteAudioMode."
+            }
+          ]
+        },
+        "getAudioModeString": {
+          "desc": "Readable name of the effective mode.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Name."
+            }
+          ]
+        },
+        "isAudioModeStructuredOnline": {
+          "desc": "true if the effective mode is structuredOnline.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeStructuredOffline": {
+          "desc": "true if the effective mode is structuredOffline.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeFreeform": {
+          "desc": "true if the effective mode is freeform.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isAudioModeCustom": {
+          "desc": "true if the effective mode is custom.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "setAudioMode": {
+          "desc": "Sets the pacenote's own audio mode.",
+          "params": {
+            "mode": {
+              "type": "integer",
+              "desc": "Value of RallyEnums.pacenoteAudioMode."
+            }
+          }
+        },
+        "useStructured": {
+          "desc": "true if structured content is used: structured online or offline mode, and not a system pacenote (metadata.system).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "selectedCodriverLanguage": {
+          "desc": "Language of the selected co-driver (via the notebook).",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Language."
+            }
+          ]
+        },
+        "selectedCodriver": {
+          "desc": "Selected co-driver (via the notebook).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Co-driver."
+            }
+          ]
+        },
+        "pacenoteTextForSelect": {
+          "desc": "Label for a selection list: second word of the name + ' - ' + preview.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Label."
+            }
+          ]
+        },
+        "slowCornerAsText": {
+          "desc": "'[S] slow corner' if slowCorner, otherwise ''.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "triggerTypeAsText": {
+          "desc": "Text \"triggerType: [indicator] name\" for the editor.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "triggerTypeAsSmallIndicator": {
+          "desc": "Abbreviation of the trigger type: I, csS, cs+50%, ce-5m, ceS; nil for the others.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Indicator."
+            }
+          ]
+        },
+        "getCornerStartWaypoint": {
+          "desc": "First waypoint of type cornerStart (sorted list), or nil.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Waypoint."
+            }
+          ]
+        },
+        "getCornerEndWaypoint": {
+          "desc": "First waypoint of type cornerEnd, or nil.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Waypoint."
+            }
+          ]
+        },
+        "onSerialize": {
+          "desc": "Data to save: oldId, name, pk, playback_rules, isolate, triggerType, slowCornerReleaseType, audioMode, todo, metadata, waypoints, structured, slowCorner, ignoreDistanceCalls, includeLinkWord, distanceBeforeModifier, distanceMeasureWaypoint (if different from 'ce'), customAudioAnchors (if present). The note texts are not written.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "JSON-serializable table."
+            }
+          ],
+          "internal": true
+        },
+        "onDeserialized": {
+          "desc": "Reloads from the saved data: converts the old codriverWait into triggerType, ignores the legacy fwdAudioTrigger waypoints, copies data.notes if present and reloads structured.",
+          "params": {
+            "data": {
+              "type": "table",
+              "desc": "Data produced by onSerialize."
+            },
+            "oldIdMap": {
+              "type": "table",
+              "desc": "Old/new identifier mapping table."
+            }
+          },
+          "internal": true
+        },
+        "upgradeFromV2ToV3": {
+          "desc": "Format migration: transforms each langData.note into { freeform = old, structured = {} }.",
+          "internal": true
+        },
+        "markTodo": {
+          "desc": "Marks the pacenote as to do."
+        },
+        "clearTodo": {
+          "desc": "Removes the to-do mark."
+        },
+        "setNavgraph": {
+          "desc": "Stub: logs a 'not implemented' warning.",
+          "params": {
+            "navgraphName": {
+              "type": "string",
+              "desc": "Not used."
+            },
+            "fallback": {
+              "type": "any",
+              "desc": "Not used."
+            }
+          }
+        },
+        "setAdjacentNotes": {
+          "desc": "Stores the previous and next pacenotes (for drawing).",
+          "params": {
+            "prevNote": {
+              "type": "table|nil",
+              "desc": "Previous."
+            },
+            "nextNote": {
+              "type": "table|nil",
+              "desc": "Next."
+            }
+          }
+        },
+        "clearAdjacentNotes": {
+          "desc": "Forgets the adjacent pacenotes."
+        },
+        "drawDebugPacenoteHelper": {
+          "desc": "Common drawing: cs, orbit camera, ce and measurement geometry according to drawConfig (cs, ce, campoint, measurement, texts, colors, radii).",
+          "params": {
+            "drawConfig": {
+              "type": "table",
+              "desc": "Drawing configuration."
+            },
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "Editor tools state."
+            }
+          },
+          "internal": true
+        },
+        "drawDebugMeasurement": {
+          "desc": "Draws the measured arcs (fitted circle, points p1 p2 p3, fit quality) of the selected variant; ignores arcs with a diameter >= 750 m; marks the break points of multiple segments."
+        },
+        "drawDebugPacenotePartitionAllSnaproad": {
+          "desc": "Drawing used when creating a pacenote (cs and ce, reduced radius).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "Tools state."
+            }
+          }
+        },
+        "drawDebugPacenoteNoSelection": {
+          "desc": "Drawing used when no pacenote is selected (cs only).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Global opacity."
+            }
+          }
+        },
+        "drawDebugPacenoteNoSelectionRainbow": {
+          "desc": "Colored variant of the no-selection drawing (cs color forced, optional label).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            },
+            "csColor": {
+              "type": "table",
+              "desc": "Color {r,g,b}."
+            },
+            "showLabel": {
+              "type": "boolean",
+              "desc": "Show the label."
+            },
+            "textColor": {
+              "type": "table",
+              "desc": "Text color."
+            }
+          }
+        },
+        "drawDebugPacenoteBackground": {
+          "desc": "Background drawing (cs and ce, low opacity).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            },
+            "showTextOverride": {
+              "type": "boolean|nil",
+              "desc": "Forces the text to be displayed."
+            }
+          }
+        },
+        "drawDebugPacenoteNext": {
+          "desc": "Drawing of the pacenote following the selection.",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "pn_sel": {
+              "type": "table",
+              "desc": "Selected pacenote (unused)."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            }
+          }
+        },
+        "drawDebugPacenotePrev": {
+          "desc": "Drawing of the pacenote preceding the selection.",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "pn_sel": {
+              "type": "table",
+              "desc": "Selected pacenote (unused)."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            }
+          }
+        },
+        "drawDebugPacenoteSelected": {
+          "desc": "Drawing of the selected pacenote (cs, ce, camera point if the pacenoteOrbit camera is active, measurements).",
+          "params": {
+            "pacenoteToolsState": {
+              "type": "table",
+              "desc": "State."
+            },
+            "globalOpacity": {
+              "type": "number",
+              "desc": "Opacity."
+            }
+          }
+        },
+        "waypointForBeforeLink": {
+          "desc": "Reference waypoint for the \"before\" distance: cornerStart.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Waypoint."
+            }
+          ]
+        },
+        "getDistanceMeasureWaypoint": {
+          "desc": "'cs' or 'ce' (default): waypoint from which the \"after\" distance is measured.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "'cs' or 'ce'."
+            }
+          ]
+        },
+        "setDistanceMeasureWaypoint": {
+          "desc": "Sets the measurement waypoint (any value other than 'cs' falls back to 'ce' and is not stored).",
+          "params": {
+            "value": {
+              "type": "string|nil",
+              "desc": "'cs' or 'ce'."
+            }
+          }
+        },
+        "waypointForAfterLink": {
+          "desc": "Starting waypoint for the \"after\" distance according to distanceMeasureWaypoint.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Waypoint."
+            }
+          ]
+        },
+        "distanceCornerEndToCornerStart": {
+          "desc": "Distance along the road between this pacenote's \"after\" link waypoint and the next one's cornerStart, via snaproad:distanceBetweenPositions. Returns 0.0 if a waypoint is missing and nil if no snaproad is available.",
+          "params": {
+            "toPacenote": {
+              "type": "table",
+              "desc": "Next pacenote."
+            }
+          },
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Distance in meters."
+            }
+          ]
+        },
+        "noteOutputCustom": {
+          "desc": "Custom mode: descriptions of the assigned clips, joined by ' | '; nil if there are none.",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Text."
+            }
+          ]
+        },
+        "noteOutputPreview": {
+          "desc": "Text preview according to the mode (structured, freeform, custom); '<empty>' if nothing; prefixed with '[S] ' for a slow corner.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Preview."
+            }
+          ]
+        },
+        "noteTextForDrawDebug": {
+          "desc": "Text displayed above the waypoint in the 3D view (= noteOutputPreview).",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text."
+            }
+          ]
+        },
+        "audioFnameFreeform": {
+          "desc": "Path of the freeform text's audio file in the mission's freeform folder.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path."
+            }
+          ]
+        },
+        "audioItemsStructuredOnline": {
+          "desc": "Audio items of the structured online mode: { candidates, category } or { fname, category } per phrase.",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Audio items."
+            }
+          ]
+        },
+        "audioFnamesStructuredOnline": {
+          "desc": "File names (first candidate if several) of the structured online mode.",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Paths."
+            }
+          ]
+        },
+        "audioItemsStructuredOffline": {
+          "desc": "Audio items of the structured offline mode, according to the active voicepack; empty list without voicepack or compositor.",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Audio items."
+            }
+          ]
+        },
+        "audioFnamesStructuredOffline": {
+          "desc": "File names of the structured offline mode.",
+          "params": {
+            "opts": {
+              "type": "table|nil",
+              "desc": "includeMissingVariant."
+            }
+          },
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Paths."
+            }
+          ]
+        },
+        "playbackAllowed": {
+          "desc": "Evaluates playback_rules: empty/nil or 'true'/'t' allows, 'false'/'f' denies, otherwise the condition is compiled with loadstring and executed (see notes: bug on `context`). Returns the result and an optional error message.",
+          "params": {
+            "currLap": {
+              "type": "integer|nil",
+              "desc": "Current lap (-1 by default)."
+            },
+            "maxLap": {
+              "type": "integer|nil",
+              "desc": "Number of laps (-1 by default)."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|any",
+              "desc": "Allowed or not."
+            },
+            {
+              "type": "string|nil",
+              "desc": "Syntax or runtime error."
+            }
+          ]
+        },
+        "vehiclePlacementPosAndRot": {
+          "desc": "Position and rotation to place a vehicle before the pacenote: distAway meters from cs along its normal, on the side opposite ce, facing cs.",
+          "params": {
+            "distAway": {
+              "type": "number|nil",
+              "desc": "Distance in meters (15 by default)."
+            }
+          },
+          "returns": [
+            {
+              "type": "vec3|nil",
+              "desc": "Position."
+            },
+            {
+              "type": "quat|nil",
+              "desc": "Rotation; nil, nil if cs or ce is missing."
+            }
+          ]
+        },
+        "nameComponents": {
+          "desc": "Splits the name into a base and a trailing number (pattern \"(.-)%s*([%d%.]+)$\").",
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Base."
+            },
+            {
+              "type": "string|nil",
+              "desc": "Number."
+            }
+          ]
+        },
+        "matchesSearchPattern": {
+          "desc": "true if the freeform text of one of the languages matches the search pattern (rallyUtil.matchSearchPattern).",
+          "params": {
+            "searchPattern": {
+              "type": "string",
+              "desc": "Pattern."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "_moveWaypointTowardsStepper": {
+          "desc": "Moves a waypoint forward by 2 m along the road, reruns the notebook's autofillDistanceCalls and realigns the normal.",
+          "params": {
+            "snaproad": {
+              "type": "table",
+              "desc": "Snaproad."
+            },
+            "wp": {
+              "type": "table",
+              "desc": "Waypoint."
+            },
+            "fwd": {
+              "type": "boolean",
+              "desc": "Direction of movement."
+            }
+          },
+          "internal": true
+        },
+        "moveWaypointTowards": {
+          "desc": "Repeats the 2 m move of a waypoint along the road step times.",
+          "params": {
+            "snaproads": {
+              "type": "table",
+              "desc": "Snaproad (misleading plural name)."
+            },
+            "wp": {
+              "type": "table",
+              "desc": "Waypoint."
+            },
+            "fwd": {
+              "type": "boolean",
+              "desc": "Direction."
+            },
+            "step": {
+              "type": "integer|nil",
+              "desc": "Number of steps (1 by default)."
+            }
+          }
+        },
+        "isLastPacenote": {
+          "desc": "true if this is the notebook's last sorted pacenote.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "refreshFreeform": {
+          "desc": "Trims the freeform text and rewrites it, unless it is empty, blocked (autofill_blocker) or of unknown transcription."
+        },
+        "toggleSlowCorner": {
+          "desc": "Toggles slowCorner."
+        },
+        "toggleIgnoreDistanceCalls": {
+          "desc": "Toggles ignoreDistanceCalls."
+        },
+        "toggleIncludeLinkWord": {
+          "desc": "Toggles includeLinkWord (true by default)."
+        },
+        "toggleDistanceBeforeModifier": {
+          "desc": "Toggles distanceBeforeModifier (places the distance before the post-corner modifiers)."
+        },
+        "toggleIsolate": {
+          "desc": "Toggles isolate; when enabled, sets the before/after distances to the internal level autodist_internal_level1, when disabled clears them so that autofill takes over again (except blocked fields)."
+        },
+        "setTriggerType": {
+          "desc": "Sets the trigger type.",
+          "params": {
+            "val": {
+              "type": "integer",
+              "desc": "Value of RallyEnums.triggerType."
+            }
+          }
+        },
+        "getTriggerType": {
+          "desc": "Trigger type.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "RallyEnums.triggerType."
+            }
+          ]
+        },
+        "setSlowCornerReleaseType": {
+          "desc": "Sets the slow corner release type.",
+          "params": {
+            "val": {
+              "type": "integer",
+              "desc": "RallyEnums.slowCornerReleaseType."
+            }
+          }
+        },
+        "getSlowCornerReleaseType": {
+          "desc": "Slow corner release type.",
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "RallyEnums.slowCornerReleaseType."
+            }
+          ]
+        },
+        "isSlowCornerReleaseCsStaticMinus40": {
+          "desc": "true if slowCorner and type csStaticMinus40.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isSlowCornerReleaseCsHalf": {
+          "desc": "true if slowCorner and type csHalf.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isSlowCornerReleaseCsStatic": {
+          "desc": "true if slowCorner and type csStatic.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isSlowCornerReleaseCeStatic": {
+          "desc": "true if slowCorner and type ceStatic.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "isSlowCornerReleaseCeMinus5": {
+          "desc": "true if slowCorner and type ceMinus5.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "refreshStructured": {
+          "desc": "Recomposes the structured online text and stores it in the structured field of the selected language."
+        },
+        "getPosForOrbitCamera": {
+          "desc": "Position of the orbit camera (cached): centroid of halfpoint, cs and ce; otherwise midpoint of cs and ce; otherwise cs; otherwise (0,0,0).",
+          "returns": [
+            {
+              "type": "vec3",
+              "desc": "Position."
+            }
+          ]
+        },
+        "setCachedLength": {
+          "desc": "Stores the pacenote's length.",
+          "params": {
+            "len": {
+              "type": "number",
+              "desc": "Length in meters."
+            }
+          }
+        },
+        "invalidateCamPosCache": {
+          "desc": "Forgets the cached camera position."
+        },
+        "getCachedLength": {
+          "desc": "Stored length.",
+          "returns": [
+            {
+              "type": "number|nil",
+              "desc": "Length."
+            }
+          ]
+        },
+        "generateFreeformFromStructured": {
+          "desc": "Generates a freeform text from the structured one (compositeTextEscaped), preserving the custom positions of the distance variables, and saves it."
+        },
+        "canDeleteAudioFiles": {
+          "desc": "true in structuredOnline or freeform mode (generated files).",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "deleteAudioFiles": {
+          "desc": "Deletes (FS:removeFile) the pacenote's generated audio files according to the mode; no effect if not deletable."
+        },
+        "deleteLanguage": {
+          "desc": "Deletes the texts of a language.",
+          "params": {
+            "lang": {
+              "type": "string",
+              "desc": "Language."
+            }
+          }
+        },
+        "customAudioFileDir": {
+          "desc": "The notebook's custom audio folder.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path."
+            }
+          ]
+        },
+        "items": {
+          "desc": "Ordered structured items (structured:orderedItems).",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Items."
+            }
+          ]
+        },
+        "findItem": {
+          "desc": "First structured item of a given type.",
+          "params": {
+            "itemType": {
+              "type": "string",
+              "desc": "Type (caution, corner, modifier name)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Element."
+            }
+          ]
+        },
+        "findItems": {
+          "desc": "All structured items of a given type.",
+          "params": {
+            "itemType": {
+              "type": "string",
+              "desc": "Type."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Items."
+            }
+          ]
+        },
+        "caution": {
+          "desc": "Item in slot 1 if it is of type caution.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Element."
+            }
+          ]
+        },
+        "cautionLevel": {
+          "desc": "Caution level (1 to 3) or nil.",
+          "returns": [
+            {
+              "type": "integer|nil",
+              "desc": "Level."
+            }
+          ]
+        },
+        "hasCorner": {
+          "desc": "true if slot 4 contains a corner.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "corner": {
+          "desc": "Item in slot 4 if it is of type corner.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Corner element."
+            }
+          ]
+        },
+        "hasModifier": {
+          "desc": "true if an item of the given type exists.",
+          "params": {
+            "itemType": {
+              "type": "string",
+              "desc": "Modifier type."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "Result."
+            }
+          ]
+        },
+        "applyMeasurements": {
+          "desc": "Since measurements are projection data, only refreshes the structured text (refreshStructured) without changing the canonical items."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/types/quat.lua",
+  "module": "Node \"Quat\" (repeat_instant). Builds a quaternion from the pins x, y, z, w (0 by default) and writes it as a {x,y,z,w} table on the value pin (quat).",
+  "notes": [
+    "The quaternion is not normalized; with all pins at 0 you get (0,0,0,0), which is invalid."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "work": {
+          "desc": "Composes the quaternion and writes the table.",
+          "internal": false
+        },
+        "drawMiddle": {
+          "desc": "Draws the central content of the node in the editor.",
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "imgui node builder"
+            },
+            "style": {
+              "type": "any",
+              "desc": "node style"
+            }
+          },
+          "internal": true
+        },
+        "drawProperties": {
+          "desc": "Empty.",
+          "internal": true
+        },
+        "_onSerialize": {
+          "desc": "Saves nothing.",
+          "params": {
+            "res": {
+              "type": "any",
+              "desc": "save table"
+            }
+          },
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Restores nothing.",
+          "params": {
+            "nodeData": {
+              "type": "any",
+              "desc": "saved data"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

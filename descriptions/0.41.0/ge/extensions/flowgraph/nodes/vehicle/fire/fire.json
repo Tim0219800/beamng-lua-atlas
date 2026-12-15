@@ -1,0 +1,65 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/vehicle/fire/fire.lua",
+  "module": "Node \"Fire\" (category `once_p_duration`, tags destroy/damage/funstuff). Calls a fire action on a vehicle via `core_vehicleBridge.executeAction(veh,'interactFire', function)`. The function is chosen in the editor: `igniteVehicle`, `extinguishVehicle`, `explodeVehicle`, `igniteRandomNode`, `igniteRandomNodeMinimal`, `extinguishVehicleSlowly`. Input pin: `vehId` (required).",
+  "notes": [
+    "No fallback to the player vehicle: without `vehId`, nothing happens.",
+    "`_executionStarted` sets `self.done = false` but `done` is not used anywhere."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by `_flowgraph_createNode(C)`). Definition fields: name, description, category, pinSchema, tags.",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Sets `done = false` (unused field).",
+          "internal": true
+        },
+        "_onDeserialized": {
+          "desc": "Called when the project loads; restores the node's settings from `nodeData`.",
+          "internal": true,
+          "params": {
+            "nodeData": {
+              "type": "table",
+              "desc": "Saved node data."
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Called when the project is saved; copies the node's settings into the `res` table.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "Save table to fill."
+            }
+          }
+        },
+        "drawCustomProperties": {
+          "desc": "ImGui display of the node's properties in the editor panel; returns a string describing the change made, or nil.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "ImGui display in the center of the node in the flowgraph editor; purely visual.",
+          "internal": true,
+          "params": {
+            "builder": {
+              "type": "any",
+              "desc": "Editor node builder (builder:Middle())."
+            },
+            "style": {
+              "type": "any",
+              "desc": "Editor ImGui style."
+            }
+          }
+        },
+        "init": {
+          "desc": "Node constructor, called at its creation by the flowgraph editor/manager; initializes the internal state.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Sends the `interactFire` action with the selected function to the vehicle `vehId`.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

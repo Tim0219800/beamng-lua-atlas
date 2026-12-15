@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleEditor/staticEditor/veJBeamModifierLeakVis.lua",
+  "module": "\"JBeam Modifier Leaking Visualizer\" app of the Static Editor. In JBeam, a modifier (for example beamSpring, nodeWeight, frictionCoef) placed in a line stays active for the following lines, even in the following parts of a vehicle (it \"leaks\"). This tool analyzes the parts of the loaded vehicle in load order, with their AST data, computes which modifiers leak from one part to another in each section, and displays them in a table (sections as buttons, parts as rows, modifiers as columns). Sections that leak are colored red. An \"Ignore Default Values\" checkbox (EXPERIMENTAL) ignores the values equal to the engine's default values (hard-coded modifiersDefaultValues table).",
+  "usage": "extensions.load('editor_vehicleEditor_staticEditor_veJBeamModifierLeakVis')\neditor_vehicleEditor_staticEditor_veJBeamModifierLeakVis.open()",
+  "notes": [
+    "Requires a vehicle loaded in the editor (vEditor.vehicle); otherwise the window shows nothing after opening.",
+    "The parts are obtained by a recursive walk of vEditor.vehData.config.partsTree in slot order (slots2 or slots); each JBeam file is re-read and parsed into an AST (json-ast) only once thanks to a local cache.",
+    "The special string values (for example \"|NORMAL\", \"NM_xxx\" for a node material) are converted as the JBeam loader does (replaceSpecialValues, with particles.getMaterialIDByName).",
+    "ImGui limits tables to 64 columns: if a section has more modifiers, a warning message says so and not all are displayed.",
+    "The modifiersDefaultValues table is incomplete (the interface itself states \"Not all default values accounted for\").",
+    "The local variable runTest is false: the internal test counters (comparison with vEditor.vdata) are disabled."
+  ],
+  "fields": {
+    "menuEntry": {
+      "type": "string",
+      "desc": "Text of the Apps menu entry: \"JBeam Modifier Leaking Visualizer\"."
+    }
+  },
+  "functions": {
+    "open": {
+      "desc": "Opens the app window (windowOpen[0] = true)."
+    },
+    "onUpdate": {
+      "desc": "Extension hook called every frame: draws the \"Start Analysis\" button, the default values checkbox, the section buttons and the modifiers table when the window is open and a vehicle is loaded.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook called before a Lua reload: saves the window state.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{windowOpen = boolean}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a Lua reload: restores the window state.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "table produced by onSerialize"
+        }
+      },
+      "internal": true
+    }
+  }
+}

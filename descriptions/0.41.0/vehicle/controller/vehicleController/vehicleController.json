@@ -1,0 +1,373 @@
+{
+  "path": "lua/vehicle/controller/vehicleController/vehicleController.lua",
+  "module": "Main controller (type \"main\", defaultOrder 500) of the vehicle. It reads the driver inputs (input.throttle/brake/clutch, or the electrics overrides), loads the gearbox logic module (shiftLogic/ folder, chosen by the type of the \"gearbox\" device or by the jbeam key shiftLogicName), manages the arcade/realistic gearbox mode, the driving aggression computation, shift prevention on slip/jump, the smart parking brake, the speed limit, and publishes more than 30 values in electrics.values (throttle, brake, clutch, gear, rpm, fuel, engineRunning...). A modder uses it through controller.mainController to change gear, change gearbox mode, cut the ignition or limit the speed.",
+  "usage": "local vc = controller.mainController\nvc.setGearboxMode(\"realistic\")\nvc.shiftUpOnDown()\nvc.setTopSpeedLimitTemporary(20) -- m/s\nvc.setTopSpeedLimitTemporaryActive(true)",
+  "notes": [
+    "jbeam keys read in init: arcadeAutoBrakeAmount (0.3), smartParkingBrakeActiveUponSpawn (true), gearboxDecisionSmoothingDown (2) / gearboxDecisionSmoothingUp (5), wheelSlipShiftUpSmoothingIn (10) / Out (20), aggressionSmoothingUp (1.5) / aggressionSmoothingDown (0.15), useSmartAggressionCalculation (true), topSpeedLimit (-1) and topSpeedLimitReverse (-1) in m/s (<=0: no limit), wheelSlipUpThreshold (20000) / wheelSlipDownThreshold (30000), shiftPreventionSlipEnabled (true), shiftPreventionJumpEnabled (true), lowShiftDownRPM / highShiftDownRPM / lowShiftUpRPM / highShiftUpRPM (number or per-gear array; defaults 2000/3500/2500/5000), calculateOptimalLoadShiftPoints and shiftDownRPMOffsetCoef (1.3), transmissionShiftDelay (0.2), transmissionGearChangeDelay (0.5), neutralSelectionDelay (0.5), aggressionHoldOffThrottleDelay (2.25), revMatchExpired (1), shiftLogicName.",
+    "Shift points are stored internally as angular velocity (rad/s): rpm x 0.104719755. Values sent to the UI (shiftDecisionData) are converted back to RPM.",
+    "The gearbox module is loaded from controller/vehicleController/shiftLogic/<name>, falling back to the old path controller/shiftLogic-<name> (log D \"legacy\"). Without a \"gearbox\" device, the \"dummy\" module is used.",
+    "The two fields M.updateGFX and M.setDefaultForwardMode are initialized with `nop`: this is presumably an engine-provided global (not defined in this file). updateGFX is replaced by updateGFXGeneric in init/reset; setDefaultForwardMode is replaced by the gearbox module's one (so it can be nil if the module does not define it).",
+    "M.gearboxBehavior is nil at creation and is only set after the first setGearboxBehavior (called at the end of init).",
+    "updateGFX also applies the speed limit: M.throttle is multiplied by (1 - PID output) when wheelspeed exceeds the limit; in reverse (gear name starting with \"R\") it is topSpeedLimitReverse.",
+    "When freeze is active (setFreeze(1)), M.brake is forced to 1 and the gearbox is locked (gearbox:setLock).",
+    "Minor inconsistency: smartParkingBrake calls input.event(\"parkingbrake\") when electrics.values.wheelspeed is nil, then continues anyway and does abs(speed) on nil (probable error); a return is missing after the first input.event.",
+    "electrics.values written every frame: fuel, lowfuel, fuelCapacity, fuelVolume, throttle, brake, clutch (= 1 - clutchRatio), clutchRatio, isShifting, gear, gear_A, gearModeIndex, gearIndex, minGearIndex, maxGearIndex, rpm, idlerpm, maxrpm, oiltemp, watertemp, checkengine, ignition, running, engineThrottle, engineLoad, engineRunning, radiatorFanSpin, smoothShiftLogicAV, gearboxMode, freezeState.",
+    "GUI streams fed if requested: engineInfo (array of 21 values), gearboxData, shiftDecisionData."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "Always \"main\": mandatory main controller of the vehicle."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Default execution order of the controller (500)."
+    },
+    "fireEngineTemperature": {
+      "type": "number",
+      "desc": "Engine exhaust temperature (engine.thermals.exhaustTemperature) or ambient temperature if there is no thermal model. Updated every frame."
+    },
+    "throttle": {
+      "type": "number",
+      "desc": "Final throttle (0..1) decided by the gearbox logic, after the speed limit."
+    },
+    "brake": {
+      "type": "number",
+      "desc": "Final brake (0..1) decided by the gearbox logic (forced to 1 if the vehicle is frozen)."
+    },
+    "clutchRatio": {
+      "type": "number",
+      "desc": "Clutch ratio (1 = engaged, 0 = disengaged) provided by the gearbox logic. electrics.values.clutch equals 1 - clutchRatio."
+    },
+    "drivingAggression": {
+      "type": "number",
+      "desc": "Smoothed driving aggression (0..1) that interpolates the low/high shift points; can be forced by setAggressionOverride."
+    },
+    "shiftingAggression": {
+      "type": "number",
+      "desc": "Gear shift aggression reported by the gearbox module (0 if absent)."
+    },
+    "isArcadeSwitched": {
+      "type": "boolean",
+      "desc": "True when arcade mode has swapped the throttle/brake roles (automatic reverse). Reported from the gearbox logic."
+    },
+    "gearboxBehavior": {
+      "type": "string|nil",
+      "desc": "Current gearbox mode, \"arcade\" or \"realistic\"; nil before the first setGearboxBehavior."
+    },
+    "engineInfo": {
+      "type": "table",
+      "desc": "Array of 21 values sent to the \"engineInfo\" stream: [1] idle RPM, [2] max RPM, [5] rpm, [6] gear name, [7] maxGearIndex, [8] minGearIndex, [9] flywheel torque, [10] gearbox torque, [11] ground speed, [12] fuel volume, [13] capacity, [14] \"manual\", [15] object id, [17] gearIndex, [18] engine running, [19] load, [20] wheel torque, [21] wheel power in hp (x0.001x1.35962), [22] engine power in hp."
+    },
+    "setDefaultForwardMode": {
+      "type": "function|nil",
+      "desc": "Delegated to the function of the same name in the gearbox module (changes the default forward direction). Is `nop` or nil if the module does not provide it."
+    },
+    "updateGFX": {
+      "type": "function",
+      "desc": "Graphics loop, replaced by updateGFXGeneric(dt) at init (nop before)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Initializes the controller: reads the jbeam keys, creates the smoothers, computes the shift points, loads and initializes the shiftLogic module, registers the \"gearbox mode\" quick menu and sets the initial gearbox mode (previous, defaultGearboxBehavior setting, otherwise arcade). Called by the engine at vehicle load.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data (see notes for the keys)."
+        }
+      },
+      "internal": true
+    },
+    "initLastStage": {
+      "desc": "Called after the init of all controllers: applies the parking brake at spawn if allowed.",
+      "internal": true
+    },
+    "reset": {
+      "desc": "Resets timers, smoothers, PID, parking brake state and reinitializes the gearbox module; reapplies the gearbox mode. Called at vehicle reset.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "resetLastStage": {
+      "desc": "Called last at reset: reapplies the spawn parking brake and cancels the automatic start.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "settingsChanged": {
+      "desc": "Hook called when user settings change: rereads autoClutch, autoThrottle, gearboxSafety and defaultGearboxBehavior (applies the latter to the player's vehicle).",
+      "internal": true
+    },
+    "vehicleActivated": {
+      "desc": "Hook called when the vehicle becomes active: sends the shift point data back to the UI (ShiftPointDebugDataChanged) if a player is seated.",
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Save hook: returns {previousGearboxBehavior, controlLogicModuleData} (gearbox module data if it has onSerialize).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data to serialize."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialize": {
+      "desc": "Load hook: restores the gearbox mode, the gearbox module data, then reapplies the parking brake.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table produced by onSerialize."
+        }
+      },
+      "internal": true
+    },
+    "getState": {
+      "desc": "Returns the compact controller state for synchronization: grb_bhv (gearbox mode), frzn (frozen), merged with the gearbox module's getState.",
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "State table, nil if empty."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Applies a state produced by getState (gearbox mode, freeze, then the gearbox module state).",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table with grb_bhv, frzn and gearbox module keys."
+        }
+      }
+    },
+    "setTopSpeedLimitTemporary": {
+      "desc": "Sets the temporary speed limit. It only acts if setTopSpeedLimitTemporaryActive(true).",
+      "params": {
+        "speedLimit": {
+          "type": "number|nil",
+          "desc": "Limit in m/s."
+        }
+      }
+    },
+    "changeTopSpeedLimitTemporary": {
+      "desc": "Adds a value to the temporary limit (nil counts as 0).",
+      "params": {
+        "change": {
+          "type": "number",
+          "desc": "Change in m/s."
+        }
+      }
+    },
+    "setTopSpeedLimitTemporaryActive": {
+      "desc": "Enables or disables the temporary speed limit (reset to false at reset).",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "Enable?"
+        }
+      }
+    },
+    "toggleTopSpeedLimitTemporaryActive": {
+      "desc": "Toggles the activation of the temporary limit."
+    },
+    "setAggressionOverride": {
+      "desc": "Forces the driving aggression (0..1) used by the shift points; nil gives control back to the automatic computation.",
+      "params": {
+        "aggression": {
+          "type": "number|nil",
+          "desc": "Forced value or nil."
+        }
+      }
+    },
+    "shiftUpOnDown": {
+      "desc": "Shifts up on key press: calls the gearbox module's shiftUpOnDown, otherwise shiftUp."
+    },
+    "shiftUpOnUp": {
+      "desc": "Shift up key release: calls the module's shiftUpOnUp if it exists."
+    },
+    "shiftDownOnDown": {
+      "desc": "Downshifts on key press: the module's shiftDownOnDown, otherwise shiftDown."
+    },
+    "shiftDownOnUp": {
+      "desc": "Downshift key release: the module's shiftDownOnUp if it exists. Required API of the main controller."
+    },
+    "shiftToGearIndex": {
+      "desc": "Shifts directly to the gear of the given index (negative = reverse, 0 = neutral) by delegating to the gearbox module.",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Gear index."
+        }
+      }
+    },
+    "cycleGearboxModes": {
+      "desc": "Switches to the next gearbox mode in the list {\"arcade\", \"realistic\"} (wrapping around) and displays a message."
+    },
+    "setGearboxMode": {
+      "desc": "Sets the gearbox mode. Unknown: error log and no effect. Displays a message, then notifies the module (gearboxBehaviorChanged).",
+      "params": {
+        "behavior": {
+          "type": "string",
+          "desc": "\"arcade\" or \"realistic\"."
+        }
+      }
+    },
+    "setStarter": {
+      "desc": "Engages or cuts the main engine's starter; only activates if the speed is below 80% of starterMaxAV.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Starter active?"
+        }
+      }
+    },
+    "setEngineIgnition": {
+      "desc": "Cuts or turns on the engine ignition (engine:setIgnition 1/0) or, without an engine, calls the gearbox module's setIgnition.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "Ignition active?"
+        }
+      }
+    },
+    "setFreeze": {
+      "desc": "Freezes the vehicle: brake forced to 1 and gearbox locked if mode == 1.",
+      "params": {
+        "mode": {
+          "type": "integer",
+          "desc": "1 to freeze, any other value to release."
+        }
+      }
+    },
+    "sendTorqueData": {
+      "desc": "Asks the gearbox module to send the torque curves to the UI; ignored if no main player is seated."
+    },
+    "smartParkingBrake": {
+      "desc": "\"Smart\" handbrake input: if the vehicle is moving (> 2.8 m/s), skidding (cumulative slip > 10000) or if the input is an axis, relays the parkingbrake event as is (temporary brake); otherwise, at standstill, a press toggles the parking brake, and a release with the brake applied enables the smartParkingBrakeActive mode (released as soon as you accelerate).",
+      "params": {
+        "ivalue": {
+          "type": "number",
+          "desc": "Input value (0..1)."
+        },
+        "filter": {
+          "type": "integer|nil",
+          "desc": "Input filter (FILTER_*), FILTER_DIRECT by default."
+        },
+        "isAxisOverride": {
+          "type": "boolean|nil",
+          "desc": "Forces handling as an axis (true) or a key (false), e.g. for air brakes."
+        }
+      }
+    }
+  },
+  "classes": {
+    "sharedFunctions": {
+      "desc": "Utility table passed as the second argument to the shiftLogic module's init (controlLogicModule.init(jbeamData, sharedFunctions)). Not exposed in M.",
+      "functions": {
+        "selectShiftPoints": {
+          "desc": "Chooses the up/down shift speeds (rad/s) of the gear by interpolating between the low and high values according to the square of the normalized aggression; writes shiftBehavior.shiftUpAV/shiftDownAV and provides it to the module.",
+          "params": {
+            "gearIndex": {
+              "type": "integer",
+              "desc": "Gear for which to read shiftPoints."
+            }
+          }
+        },
+        "getShiftPoints": {
+          "desc": "Returns the shift points table by gear index (lowShiftDownAV, highShiftDownAV, lowShiftUpAV, highShiftUpAV in rad/s).",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Shift points."
+            }
+          ]
+        },
+        "switchToRealisticBehavior": {
+          "desc": "Displays the \"using the H-shifter\" message, switches to realistic mode and selects the requested gear.",
+          "params": {
+            "gearIndex": {
+              "type": "integer",
+              "desc": "Gear to engage."
+            }
+          }
+        },
+        "warnCannotShiftSequential": {
+          "desc": "Sends the UI a \"cannot shift to sequential\" message with an action to switch the gearbox mode."
+        },
+        "updateAvgAVSingleDevice": {
+          "desc": "Returns an angular velocity of a powertrain device (0 if absent).",
+          "params": {
+            "deviceName": {
+              "type": "string",
+              "desc": "Device name."
+            },
+            "deviceProperty": {
+              "type": "string|nil",
+              "desc": "Property read, \"outputAV1\" by default."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Speed in rad/s."
+            }
+          ]
+        },
+        "updateAvgAVDeviceType": {
+          "desc": "Average of the outputAV1 of all devices of a type. Pitfall: division by zero (NaN) if there is no device.",
+          "params": {
+            "deviceType": {
+              "type": "string",
+              "desc": "Device type."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Average speed in rad/s."
+            }
+          ]
+        },
+        "updateAvgAVDeviceCategory": {
+          "desc": "Average of the outputAV1 of all devices of a category. Same division by zero pitfall.",
+          "params": {
+            "deviceCategory": {
+              "type": "string",
+              "desc": "Device category."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Average speed in rad/s."
+            }
+          ]
+        },
+        "getEnergyStorages": {
+          "desc": "Lists the tank names of the engines whose energy type matches requiredEnergyType.",
+          "params": {
+            "engines": {
+              "type": "table",
+              "desc": "List of engine devices."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<integer, string>",
+              "desc": "Energy storage names."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

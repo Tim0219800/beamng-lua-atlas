@@ -1,0 +1,52 @@
+{
+  "path": "lua/vehicle/controller/powertrainControl/rimPullControl.lua",
+  "module": "Auxiliary \"rim pull\" controller (rim traction command, e.g. rail vehicles/tractors): an input axis input.rimPull (0..1) progressively reduces the torque converter's turbine clutch (from 1 to 0.2 between 0 and 0.5) then adds braking (from 0 to 1 between 0.5 and 1). It runs before vehicleController (defaultOrder 40) to modify input.brake before it is used.",
+  "notes": [
+    "jbeam key read: torqueConverterName (\"torqueConverter\").",
+    "If the converter is not found, log D and updateGFX becomes nop.",
+    "input.rimPull is read but no input action in this file feeds it; it must come from the actions/bindings.",
+    "The controller modifies input.brake (max with the brake output) and relevantTorqueConverter.impellerClutchCoef."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    },
+    "defaultOrder": {
+      "type": "number",
+      "desc": "Execution order (40)."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Gets the torque converter (jbeam torqueConverterName).",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "reset": {
+      "desc": "Does nothing.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Jbeam data."
+        }
+      },
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: converts input.rimPull into a turbine clutch target and additional braking.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step in seconds."
+        }
+      },
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "path": "lua/ge/extensions/editor/missionEditor/progressSingle.lua",
+  "module": "\"Progress Single\" tab of the mission editor: shows a mission's saved progress (stars unlocked by default and in total, default progress key, table of attempts per key). The data comes from gameplay_missions_progress.formatSaveDataForUi(mission.id). A \"Raw\" mode lets you edit the saveData JSON, and a \"Reload\" button rereads the data. The module returns a constructor: require(...)(missionEditor).",
+  "notes": [
+    "Raw mode displays missionInstance.saveData but writes the validated JSON into mission.saveData.",
+    "In Raw mode, pushStyle/popStyle are defined locally here (unlike objectives.lua).",
+    "The star checkboxes are created with a copy (im.BoolPtr): clicking them does not modify the save."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Instance of the tab. Fields: missionEditor, tabName = 'Progress Single', mission, missionInstance, formattedSaveData, currentProgressKey.",
+      "functions": {
+        "init": {
+          "desc": "Constructor.",
+          "params": {
+            "missionEditor": {
+              "type": "table",
+              "desc": "Main editor_missionEditor module."
+            }
+          },
+          "internal": true
+        },
+        "setMission": {
+          "desc": "Sets the current mission, its instance and the formatted progress data.",
+          "params": {
+            "mission": {
+              "type": "table",
+              "desc": "Current mission."
+            }
+          },
+          "internal": true
+        },
+        "drawProgress": {
+          "desc": "Displays the number of unlocked stars, the default progress key, a key combo and the attempts table (or a raw dump if no attempt is available)."
+        },
+        "draw": {
+          "desc": "Draws the header (Raw checkbox, Reload button) then drawProgress or the raw JSON editor.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

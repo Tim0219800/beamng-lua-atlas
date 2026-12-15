@@ -1,0 +1,30 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/debug/display.lua",
+  "module": "Flowgraph node \"Display Value\" (simple type, category repeat_instant, tag util). Displays in the node body the value received on the input pin \"value\" (any); if it is a table, a \"Dump\" button sends it to the console (dump). No output.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Stores the last received value."
+        },
+        "drawMiddle": {
+          "desc": "Editor: displays the value (dumpsz, depth 2) and the Dump button for tables.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "node constructor"
+            },
+            "style": {
+              "type": "table",
+              "desc": "style"
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

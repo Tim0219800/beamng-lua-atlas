@@ -1,0 +1,73 @@
+{
+  "path": "lua/ge/extensions/editor/vehicleDetailViewer.lua",
+  "module": "Editor tool \"Vehicle Detail Viewer\" (menu Window > Vehicles, also F11 > Window > Experimental). Opens imgui windows that display orthographic views of the player vehicle (Left, Right, Top, Bottom, Front, Back) rendered into a texture via RenderViewManagerInstance, with zoom, drag panning and double-click reset. Each view is fitted to the vehicle's oriented bounding box (getSpawnWorldOOBB). Layouts can be saved in /settings/vehicleDetails/*.vehicleDetailSetting.json (default: default.vehicleDetailSetting.json).",
+  "notes": [
+    "No rendering takes place until the user has chosen the menu entry (detailViewerActive); when the last window is closed, all views are destroyed.",
+    "The far clip plane is set to 10 m (farClip) and the scale to 200 pixels per meter.",
+    "The views are recreated every time a vehicle spawns (onVehicleSpawned sets `views` to nil); only the player vehicle is displayed.",
+    "onSerialize destroys the render views and converts the imgui pointers to plain data before Lua reload; onDeserialized converts them back."
+  ],
+  "fields": {},
+  "functions": {
+    "onEditorInitialized": {
+      "desc": "Adds the 'Vehicle Detail Viewer' menu entry (Vehicles group) which activates the tool.",
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Called every frame before rendering: creates the view models for the player vehicle, loads the default layout, draws each view window and triggers the orthographic rendering; cleans up when everything is closed.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleSpawned": {
+      "desc": "Called when a vehicle spawns: forgets the views to recreate them with the new vehicle.",
+      "params": {
+        "vehicleId": {
+          "type": "integer",
+          "desc": "Vehicle ID."
+        }
+      },
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Before Lua reload: destroys the render views and returns {views} without the non-serializable objects.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{views = table}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restores the views and recreates the windowOpen imgui pointers. Also used to load a layout file.",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "Table from onSerialize or content of the layout file."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Called when the extension is loaded: displays a message and lists the available layout files.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload: destroys the remaining render views.",
+      "internal": true
+    }
+  }
+}

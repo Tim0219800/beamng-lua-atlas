@@ -1,0 +1,92 @@
+{
+  "path": "lua/common/tcpServer.lua",
+  "module": "Non-blocking TCP server used by external tools (editing toolchain, scripts). Uses ASIO via createNetworkServer if available, otherwise LuaSocket. Messages are JSON payloads preceded by a fixed 8-byte header. A modder uses it to talk to an external program: you create a server then call receiveData() every frame.",
+  "usage": "local TCPServer = require('tcpServer')\nlocal server = TCPServer:new('localhost', 12345)\n-- on every update:\nlocal received = server:receiveData()\nfor _, entry in ipairs(received) do\n  local connection, message = unpack(entry)\n  if message == 'disconnect' then ... else server:send(connection, {cmd = 'pong'}, message) end\nend\nserver:destroy()",
+  "notes": [
+    "Protocol: 4 bytes 'BN01' (identifier), 4 bytes little-endian uint32 = length of the JSON payload, null terminator included, then the JSON followed by '\\0'.",
+    "receiveData() returns a list of {connection, message} entries; message is the decoded JSON table, or the string 'disconnect' (possibly with a 3rd element = error) when a LuaSocket connection closes.",
+    "send(connection, sendData, recData) temporarily copies recData.context into sendData.context (request/response correlation), encodes with jsonEncode then sends the header and the JSON.",
+    "Call TCPServer:new(...) with a colon. If the LuaSocket bind fails, new returns false (not an object).",
+    "BUG: in _onDataRaw, when JSON decoding fails, the code calls self:sendData(...) which does not exist (the method is called send): a Lua error will be raised instead of sending the error response.",
+    "BUG/PITFALL: new() stores serverLuasocket/serverASIO and headerBuffer on the CLASS (self = TCPServer) and not on newObj; several servers therefore share these fields. If the 'BN01' identifier is invalid, _onDataRaw returns without emptying the buffer: the connection stays stuck on these bytes.",
+    "The ASIO version has no disconnection detection ('disconnect'): it only relays the received data. Listening port: listenHost is only used by LuaSocket; with ASIO only the port is passed."
+  ],
+  "fields": {},
+  "functions": {
+    "new": {
+      "desc": "Creates a TCP server listening on the given port (call `TCPServer:new(host, port)`). Picks ASIO if createNetworkServer exists, otherwise non-blocking LuaSocket. Returns false if LuaSocket cannot bind.",
+      "params": {
+        "listenHost": {
+          "type": "string",
+          "desc": "listening address (LuaSocket), e.g. 'localhost'"
+        },
+        "port": {
+          "type": "integer",
+          "desc": "TCP port"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|boolean",
+          "desc": "server object, or false on failure"
+        }
+      ],
+      "internal": false
+    },
+    "send": {
+      "desc": "Sends a JSON message (BN01 header + size + JSON + '\\0') on a connection. If recData.context exists, it is copied into sendData.context for the response (then removed from sendData).",
+      "params": {
+        "connection": {
+          "type": "table",
+          "desc": "connection (first element of a receiveData entry)"
+        },
+        "sendData": {
+          "type": "table",
+          "desc": "message to encode as JSON"
+        },
+        "recData": {
+          "type": "table|nil",
+          "desc": "received message being answered (to copy context)"
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "_onDataRaw": {
+      "desc": "Internal: accumulates the bytes received from a connection in a buffer, extracts complete messages (valid header, length, null terminator), decodes the JSON (jsonDecode) and adds {connection, data} to res.",
+      "params": {
+        "connection": {
+          "type": "table",
+          "desc": "connection"
+        },
+        "dataRaw": {
+          "type": "string",
+          "desc": "bytes received"
+        },
+        "res": {
+          "type": "table",
+          "desc": "list of results to complete"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "receiveData": {
+      "desc": "To be called regularly. Accepts new connections, reads the available data, extracts complete messages. Returns a list of {connection, message} entries.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "list of {connection, message | 'disconnect'[, error]}"
+        }
+      ],
+      "internal": false
+    },
+    "destroy": {
+      "desc": "Closes all connections and the server socket (LuaSocket) or destroys the ASIO server (destroyNetworkServer), and empties the buffers.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/updatedUI/startScreenDial.lua",
+  "module": "Node \"StartScreen Drag Dial\" (repeat_instant, color ui). Adds the dial setup panel of a drag race to the start screen (the winner is the one who finishes closest to their dial without going over). Input flow; outputs flow (chainFlow) and dials (table of {label, key, value, disabled, racerId}).",
+  "notes": [
+    "The warning log uses logTag, which is not defined in this file (nil)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Prepares the panel {type='dragDial', header='Dial Setup', ...}.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Reads gameplay_drag_dragBridge.getData(); for each racer creates a dial entry (value timers.dial.value or 12 by default, disabled if the racer is not playable), adds the panel to the UI and publishes the list on the dials pin. Without data, logs a warning and does nothing else.",
+          "internal": true
+        },
+        "onDialSetByDialPanel": {
+          "desc": "Called when the player changes a dial in the panel; updates the value of the entry with the same label and republishes dials.",
+          "params": {
+            "dial": {
+              "type": "table",
+              "desc": "Table {label, value} sent by the panel."
+            }
+          },
+          "internal": false
+        }
+      }
+    }
+  }
+}

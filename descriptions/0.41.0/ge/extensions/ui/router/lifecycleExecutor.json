@@ -1,0 +1,98 @@
+{
+  "path": "lua/ge/extensions/ui/router/lifecycleExecutor.lua",
+  "module": "Runs the lifecycle hooks of a route (onEnter, onMount, onLeave...) for the router. It resolves the function reference declared on the route node (via ui/router/utils), calls the hook under pcall with (context, toRoute, fromRoute, data) and logs errors without interrupting the router.",
+  "notes": [
+    "runLifecycleHook returns (ok, error, isHardError). A missing hook counts as a success. A reference resolution error can be \"hard\" (isHard, defined by Utils.resolveFunctionReference): the router then aborts the navigation (lifecycle_hook_error); an exception thrown in the hook is never hard.",
+    "Empty error messages are replaced by \"unknown_error\"."
+  ],
+  "functions": {
+    "sanitizeError": {
+      "desc": "Returns the error if it is a non-empty string, otherwise \"unknown_error\".",
+      "params": {
+        "err": {
+          "type": "any",
+          "desc": "Raw error."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Usable error message."
+        }
+      ],
+      "internal": false
+    },
+    "resolveHook": {
+      "desc": "Resolves the hook function hookName on the route node (via Utils.resolveFunctionReference, with a label \"Lifecycle hook X on route Y\"). Returns nil, nil, nil if the route or the hook is absent.",
+      "params": {
+        "route": {
+          "type": "table|nil",
+          "desc": "Route node carrying the hooks."
+        },
+        "hookName": {
+          "type": "string",
+          "desc": "Hook name: onEnter, onMount, onLeave..."
+        }
+      },
+      "returns": [
+        {
+          "type": "function|nil",
+          "desc": "The resolved function."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Resolution error message."
+        },
+        {
+          "type": "boolean|nil",
+          "desc": "true if the resolution error is hard."
+        }
+      ],
+      "internal": false
+    },
+    "runLifecycleHook": {
+      "desc": "Runs the hook under pcall with (context, toRoute, fromRoute, data); logs errors at level E.",
+      "params": {
+        "route": {
+          "type": "table|nil",
+          "desc": "Route node carrying the hook."
+        },
+        "hookName": {
+          "type": "string",
+          "desc": "Hook name."
+        },
+        "context": {
+          "type": "table",
+          "desc": "Navigation context."
+        },
+        "toRoute": {
+          "type": "table|nil",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table|nil",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "table",
+          "desc": "Route data shared between hooks."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the hook is absent or succeeded."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Error message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the error is hard (invalid resolution)."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

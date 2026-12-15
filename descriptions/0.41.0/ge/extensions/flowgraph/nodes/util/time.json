@@ -1,0 +1,36 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/util/time.lua",
+  "module": "Node \"Time\" (category provider, no flow). Provides the current time. Outputs: time (os.clockhp(), high-precision clock), dtReal (real time between frames in s, ignores pause), dtSim (simulated time in s, 0 when paused, reduced in slow motion).",
+  "notes": [
+    "The description of the time pin says \"Time since start of project\" but the value is the absolute clock os.clockhp(), not the time since start."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class; each instance represents a node in a graph.",
+      "functions": {
+        "init": {
+          "desc": "Does nothing.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Writes os.clockhp() to time and mgr.dtReal / mgr.dtSim to the other two outputs.",
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Empty body.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Node style."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,538 @@
+{
+  "path": "lua/ge/extensions/gameplay/police.lua",
+  "module": "Traffic police logic: tracks vehicles with the 'police' role, handles pursuits (levels -1 to 3 depending on the offense score), arrest, evasion, release, roadblocks (vehicles and props), and the queue of random suspects. It relies on gameplay_traffic (traffic data, roles). A modder uses it to start or end a pursuit, set the pursuit variables or set up a roadblock.",
+  "usage": "gameplay_police.setPursuitVars({arrestTime = 3, evadeTime = 30})\ngameplay_police.setupPursuitGameplay(suspectId, {policeId1, policeId2})\ngameplay_police.setPursuitMode(2, suspectId)\nlocal ok, isPolice = gameplay_police.isVehicleInPursuit(suspectId)",
+  "notes": [
+    "Pursuit levels: -1 arrested (busted), 0 none, 1 to 3 levels; the mode is bounded by clamp(-1, 3). The level is triggered by pursuit.score against vars.scoreLevels (default {100, 500, 2000}).",
+    "Default pursuit variables (vars): scoreLevels, strictness 0.5, arrestTime 5, arrestRadius 20, evadeTime 45, evadeRadius 80, suspectFrequency 0.5, roadblockFrequency 0.5, useVisibility true, autoRelease true.",
+    "setPoliceVars/getPoliceVars and getPolice are aliases of setPursuitVars/getPursuitVars and getPoliceVehicles.",
+    "setPursuitVars(nil) or (false) resets the variables; a table is merged into the current variables.",
+    "The variables are reset at the end of the level (onClientEndMission); they are kept by onSerialize/onDeserialized.",
+    "The extension does nothing if M.enabled is false, if physics is disabled (be:getEnabled) or if traffic is not in the 'on' state.",
+    "The random suspect timer only advances if gameplay_traffic.getTrafficVars().enableRandomEvents is true and vars.suspectFrequency > 0.",
+    "Emitted hooks: onPursuitAction(id, 'start'|'arrest'|'evade'|'release', pursuit) and onPursuitModeUpdate(id, {mode})."
+  ],
+  "fields": {
+    "enabled": {
+      "type": "boolean",
+      "desc": "If false, the police logic at runtime (onUpdate) is suspended. Is true by default."
+    }
+  },
+  "functions": {
+    "onTrafficSpecialVehiclesProviders": {
+      "desc": "gameplay_traffic hook: registers the 'police' special vehicle provider (priority 10, at least 3 traffic vehicles in total, 25% of the total rounded up if options.police). The group comes from a group file (if options.autoLoadFromFile or the trafficSmartSelections setting), otherwise from trafficUtils.createPoliceGroup, otherwise from the fullsize/police.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "checkRoadblock": {
+      "desc": "Indicates how many of the provided vehicles fit in the width of a roadblock (from shortest to longest, length = largest extent of the box, or the axis chosen by useLength).",
+      "params": {
+        "vehIds": {
+          "type": "integer[]",
+          "desc": "Vehicle or prop ids."
+        },
+        "rbWidth": {
+          "type": "number|nil",
+          "desc": "Maximum roadblock width in meters (default 10)."
+        },
+        "useLength": {
+          "type": "boolean|nil",
+          "desc": "nil = best axis; true = Y extent; false = X extent."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Ids that fit in the roadblock (nil if vehIds is not a table)."
+        },
+        {
+          "type": "number",
+          "desc": "Total length occupied in meters."
+        }
+      ],
+      "internal": false
+    },
+    "placeRoadblock": {
+      "desc": "Places vehicles in a row across a road (centered on pos, spread over placeData.width), then teleports them with core_multiSpawn.placeGroup.",
+      "params": {
+        "vehIds": {
+          "type": "integer[]",
+          "desc": "Ids to place."
+        },
+        "pos": {
+          "type": "vec3",
+          "desc": "Center of the roadblock."
+        },
+        "rot": {
+          "type": "quat",
+          "desc": "Orientation (the forward direction must follow the road)."
+        },
+        "placeData": {
+          "type": "table|nil",
+          "desc": "width (default 10 m), angle (degrees, default 0), centerAngle (angle of the center vehicle)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setupRoadblock": {
+      "desc": "Prepares and places a roadblock in front of the target. Chooses the active police vehicles, farther than activeDist and behind the origin, that can target targetId. Looks for a road point at spawnDist ahead, computes the road width, adjusts the angle randomly, puts the police in 'roadblock' action and also places props (propIds).",
+      "params": {
+        "targetId": {
+          "type": "integer|nil",
+          "desc": "Target (default player 0 vehicle)."
+        },
+        "roadblockVehIds": {
+          "type": "integer[]|nil",
+          "desc": "Candidate vehicles (default all police vehicles)."
+        },
+        "roadblockPropIds": {
+          "type": "integer[]|nil",
+          "desc": "Props (default those of insertProp)."
+        },
+        "originPos": {
+          "type": "vec3|nil",
+          "desc": "Origin (default camera position)."
+        },
+        "originDirVec": {
+          "type": "vec3|nil",
+          "desc": "Origin direction (default camera forward)."
+        },
+        "activeDist": {
+          "type": "number|nil",
+          "desc": "Radiating distance (default 100 m); 0 skips the distance and direction tests."
+        },
+        "spawnDist": {
+          "type": "number|nil",
+          "desc": "Minimum placement distance (default 120 m); 0 forces placement at the origin."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{vehIds, propIds} of the placed elements; nil on failure."
+        }
+      ],
+      "internal": false
+    },
+    "setPropsActive": {
+      "desc": "Enables or disables all registered roadblock props; with reset, calls recovery.loadHome() on each.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true to enable."
+        },
+        "reset": {
+          "type": "boolean|nil",
+          "desc": "true to return them to their original position."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "insertProp": {
+      "desc": "Adds an object as a roadblock prop, if it exists, is not already a traffic vehicle and is not already registered.",
+      "params": {
+        "propId": {
+          "type": "integer",
+          "desc": "Object id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "removeProp": {
+      "desc": "Removes a prop from the roadblock list.",
+      "params": {
+        "propId": {
+          "type": "integer",
+          "desc": "Object id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setPursuitVars": {
+      "desc": "Merges data into the pursuit variables; without a valid table (nil/false), resets them to default. Alias: setPoliceVars.",
+      "params": {
+        "data": {
+          "type": "table|nil|false",
+          "desc": "Variables to change (scoreLevels, strictness, arrestTime, arrestRadius, evadeTime, evadeRadius, suspectFrequency, roadblockFrequency, useVisibility, autoRelease)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setPoliceVars": {
+      "desc": "Alias of setPursuitVars.",
+      "params": {
+        "data": {
+          "type": "table|nil|false",
+          "desc": "See setPursuitVars."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getPoliceVehicles": {
+      "desc": "Table of the traffic police vehicles, by vehicle id (gameplay_traffic data). Alias: getPolice.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Police vehicles."
+        }
+      ],
+      "internal": false
+    },
+    "getPolice": {
+      "desc": "Alias of getPoliceVehicles.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<integer, table>",
+          "desc": "Police vehicles."
+        }
+      ],
+      "internal": false
+    },
+    "getNearestPoliceVehicle": {
+      "desc": "Active police closest to the target, based on the distances cached in role.validTargets.",
+      "params": {
+        "targetId": {
+          "type": "integer|nil",
+          "desc": "Target id."
+        },
+        "isVisible": {
+          "type": "boolean|nil",
+          "desc": "Keep only the police that see the target (ignored if vars.useVisibility is false)."
+        },
+        "isUsable": {
+          "type": "boolean|nil",
+          "desc": "Exclude police in the 'disabled' state."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer|nil",
+          "desc": "Police vehicle id."
+        },
+        {
+          "type": "number",
+          "desc": "Distance (math.huge if none)."
+        },
+        {
+          "type": "number",
+          "desc": "Interactive distance (the police is facing forward)."
+        }
+      ],
+      "internal": false
+    },
+    "isVehicleInPursuit": {
+      "desc": "Pursuit status of a traffic vehicle: for a police vehicle, true if it is pursuing (optionally targetId); for a suspect, true if pursuit.mode > 0.",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "Vehicle (default player 0)."
+        },
+        "targetId": {
+          "type": "integer|nil",
+          "desc": "Filter on the pursued target (police only)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "In pursuit."
+        },
+        {
+          "type": "boolean",
+          "desc": "The vehicle is a police vehicle."
+        }
+      ],
+      "internal": false
+    },
+    "setPursuitMode": {
+      "desc": "Sets a target's pursuit mode: -1 arrested, 0 end, 1 to 3 level. Gives the target the suspect role (fleePolice action), updates the police (pursuitStart, pursuitEnd, resetAction) and the score, then emits onPursuitModeUpdate. When going from 0 to >0, emits onPursuitAction 'start'. Has no effect if the target is not traffic or has ignorePursuit.",
+      "params": {
+        "mode": {
+          "type": "integer",
+          "desc": "-1 to 3 (clamped)."
+        },
+        "targetId": {
+          "type": "integer|nil",
+          "desc": "Target (default player 0)."
+        },
+        "policeIds": {
+          "type": "integer[]|integer|nil",
+          "desc": "Police concerned (default all; a single number is accepted)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setSuspect": {
+      "desc": "Sets a traffic vehicle to the 'suspect' role with the 'watchPolice' action (kept on role refresh).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setSuspectTimer": {
+      "desc": "Sets the delay before the next random suspect. With no argument: 120 * coef * (1 - suspectFrequency)^2 + 15 to 45 s; coef is 2, 1 after an arrest by the police player, 5 after an evasion.",
+      "params": {
+        "time": {
+          "type": "number|nil",
+          "desc": "Delay in seconds; nil = automatic calculation."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "arrestVehicle": {
+      "desc": "Immediately declares a vehicle arrested: optional messages (ticket or arrest, list of offenses), emits onPursuitAction 'arrest' then setPursuitMode(-1) for the police targeting it. Works as intended if the target has the suspect role.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Arrested vehicle."
+        },
+        "showMessages": {
+          "type": "boolean|nil",
+          "desc": "Show the UI messages."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "evadeVehicle": {
+      "desc": "Immediately declares that a vehicle escaped the police: emits onPursuitAction 'evade' then setPursuitMode(0).",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle."
+        },
+        "showMessages": {
+          "type": "boolean|nil",
+          "desc": "Show the UI messages."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "releaseVehicle": {
+      "desc": "Releases a vehicle after arrest: emits onPursuitAction 'release' and sets the pursuit mode back to 0. If the vehicle is not traffic, sends controller.setFreeze(0) to its VM.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle."
+        },
+        "showMessages": {
+          "type": "boolean|nil",
+          "desc": "Show the \"drive away\" message if it is the player."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "setupPursuitGameplay": {
+      "desc": "Prepares a pursuit scenario: inserts the suspect into traffic (without deactivation by the vehicle pool), disables its respawn, gives it the suspect role (pursuitMode), forces the 'police' role on the provided policeIds, and starts the 'watchPolice' action unless preventAutoStart.",
+      "params": {
+        "suspectId": {
+          "type": "integer|nil",
+          "desc": "Suspect (default player 0 vehicle)."
+        },
+        "policeIds": {
+          "type": "integer[]|nil",
+          "desc": "Police (default: existing police)."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "playerId, pursuitMode (default 2), preventAutoStart (default false)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the suspect is not found or if there is no police."
+        }
+      ],
+      "internal": false
+    },
+    "getPursuitData": {
+      "desc": "Pursuit data (veh.pursuit) of a traffic vehicle. Kept for compatibility.",
+      "params": {
+        "id": {
+          "type": "integer|nil",
+          "desc": "Vehicle (default player 0)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "pursuit table (mode, score, timers, offensesList...)."
+        }
+      ],
+      "internal": false
+    },
+    "getPursuitVars": {
+      "desc": "Current pursuit variables. Alias: getPoliceVars.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Variables (direct reference)."
+        }
+      ],
+      "internal": false
+    },
+    "getPoliceVars": {
+      "desc": "Alias of getPursuitVars.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Variables (direct reference)."
+        }
+      ],
+      "internal": false
+    },
+    "onTrafficAction": {
+      "desc": "Traffic hook: tracks role changes ('changeRole' action) to add or remove a vehicle from the police list.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle."
+        },
+        "action": {
+          "type": "string",
+          "desc": "Name of the action."
+        },
+        "data": {
+          "type": "table",
+          "desc": "For 'changeRole': name, prevName."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTrafficVehicleAdded": {
+      "desc": "Hook: adds the vehicle to the police list if its role is 'police'.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle added."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTrafficVehicleRemoved": {
+      "desc": "Hook: removes the vehicle from the police list.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle removed."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onTrafficStarted": {
+      "desc": "Hook at traffic start: logs the number of police vehicles and props.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onTrafficStopped": {
+      "desc": "Hook at traffic stop: clears the police list.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleSwitched": {
+      "desc": "Controlled vehicle change hook: inserts the new vehicle into traffic if needed; on a switch on foot/in vehicle (jbeam 'unicycle') during a pursuit, transfers the pursuit data to the new vehicle, restarts the mode, and forces the arrest on a return to a vehicle in front of the police. Sets ignorePolice to avoid the self-arrest of a police officer getting out.",
+      "params": {
+        "oldId": {
+          "type": "integer",
+          "desc": "Old vehicle."
+        },
+        "newId": {
+          "type": "integer",
+          "desc": "New vehicle."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleResetted": {
+      "desc": "AI vehicle reset hook: optionally picks a random suspect among the 'standard' vehicles when the timer has elapsed, or returns a non-'wanted' suspect to the standard role.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle reset."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: removes the destroyed object from the props list.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Destroyed object."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Level end hook: clears the police list and resets the pursuit variables.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Called every frame. For each traffic vehicle, triggers setPursuitMode when the score reaches a new scoreLevels step (with a short delay at the start). Also handles the random suspect timer.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated time delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Hook before Lua reload: returns {vars, propIds} and clears the police list (rebuilt afterwards).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{vars, propIds}"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook after Lua reload: restores vars and policePropIds.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Result of onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

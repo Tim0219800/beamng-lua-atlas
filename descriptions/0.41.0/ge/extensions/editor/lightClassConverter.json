@@ -1,0 +1,28 @@
+{
+  "path": "lua/ge/extensions/editor/lightClassConverter.lua",
+  "module": "Adds a \"Convert To Spot Light / Point Light\" button at the top of the inspector when the selection contains only PointLight or only SpotLight objects. The conversion replaces the object in place, keeping the SimObject id, the name, the parent group, the transform and the common fields; it is a single reversible undo step (restored from the original serialization).",
+  "notes": [
+    "The button does not appear if the selection is mixed or contains another type; if an object is locked (isLocked), a yellow message replaces the button.",
+    "Radius: \"radius\" (PointLight) and \"range\" (SpotLight) are mapped explicitly, otherwise the light takes the default value and loses its shadows.",
+    "intensity and brightness are not copied raw (different units: lumens/candelas); brightness is reapplied last to avoid drift at each conversion.",
+    "Emits the hook onEditorObjectAdded(id) after each conversion or undo."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{\"editor_inspector\"}: loaded after the inspector to have the header hook and the APIs available."
+    }
+  },
+  "functions": {
+    "onEditorInspectorHeaderGui": {
+      "desc": "Draws the conversion button at the top of the inspector window (hook emitted by editor_inspector). Uses the instance's locked selection if it exists, otherwise editor.selection.object.",
+      "params": {
+        "inspectorInfo": {
+          "type": "table|nil",
+          "desc": "Inspector instance; its selection.object field is used if it exists."
+        }
+      },
+      "internal": true
+    }
+  }
+}

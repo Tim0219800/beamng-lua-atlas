@@ -1,0 +1,19 @@
+{
+  "path": "lua/ge/extensions/editor/objectToSplineEditor.lua",
+  "module": "\"Object To Spline Editor\" tool of the World Editor: copies an object (TSStatic or BeamNGVehicle) along a guide spline (DecalRoad or MeshRoad). You choose the object and the spline from the selection, then set the gap, the start and end offsets, the object's axis, the maximum number of copies (500 by default), the orientation along the terrain normal, an alternate mode, placement in a SimGroup and random variations (gap, position, rotation, Gaussian). The spline is drawn in green and the planned positions in yellow with debugDrawer.",
+  "notes": [
+    "The tool creates real objects in the scene (copies of the source object via Sim.getUniqueName) and can reload the collision (be:reloadCollision).",
+    "The objId and guideId identifiers are set back to nil if the object no longer exists in the scenetree.",
+    "The DecalRoad guide uses getMiddleEdgePosition, the MeshRoad getTopMiddleEdgePosition (raised by 1 cm for drawing)."
+  ],
+  "functions": {
+    "onEditorGui": {
+      "desc": "Editor hook called every frame: draws the \"Object To Spline Editor\" window (object and spline selection, parameters, creation) and the guide spline.",
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Hook called at editor initialization: registers the window (420x500) and the \"Object To Spline Editor\" menu entry.",
+      "internal": true
+    }
+  }
+}

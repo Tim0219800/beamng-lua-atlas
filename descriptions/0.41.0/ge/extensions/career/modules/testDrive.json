@@ -1,0 +1,169 @@
+{
+  "path": "lua/ge/extensions/career/modules/testDrive.lua",
+  "module": "Test drive of a vehicle at a dealership in career. start() puts the player in the vehicle, creates a snapshot of the part conditions (key \"beforeTestDrive\"), disables autosave and activates the test drive. Each frame, onUpdate counts down the time limit (timeLimit), checks that the player stays within 10 m of the vehicle (otherwise abandon with fees) and detects damage every 2 s. stop() brings the vehicle back to the starting point with a fade and puts the player back on foot.",
+  "usage": "career_modules_testDrive.start(vehId, {timeLimit = 120, abandonFees = 50, dealershipName = \"x\", route = \"y\"})\nif career_modules_testDrive.isActive() then print(career_modules_testDrive.getTimeLeft()) end",
+  "notes": [
+    "testDriveInfo fields used in the code: timeLimit (s), abandonFees, endParkingSpot, endParkingSpotCreated, dealershipName, route, dealershipPreview.",
+    "The time limit is counted down in simulation time (dtSim). When it runs out, stop(false) is called (without the onGameplayActivityAborted hook).",
+    "abandonTestDrive: if abandonFees > 0, pays the fees (canBeNegative = true); private sales have no fees. Then calls career_modules_inspectVehicle.onTestDriveAbandoned().",
+    "stop(userAborted) emits onGameplayActivityAborted unless userAborted == false; it re-enables autosave and launches the end job (teleport to the starting point, time speed 0.5 then 1, navigation to the play screen, onTestDriveEndedAfterFade hook).",
+    "Emitted hooks: onTestDriveStarted (at start), onTestDriveEndedAfterFade (at end).",
+    "The test drive end POI (type testDriveEnd) is added to the raw POI list and a \"stopTestDrive\" action is added to the radial menu (level /root/sandbox/career/) on first opening."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table",
+      "desc": "Empty table: no dependency."
+    }
+  },
+  "functions": {
+    "start": {
+      "desc": "Starts the test drive: copies testDriveInfo, puts the player in the vehicle, remembers its starting position/rotation, creates and selects the beforeTestDrive parts snapshot, unfreezes the vehicle, emits onTestDriveStarted, clears the raw POIs and disables autosave.",
+      "params": {
+        "_vehicleId": {
+          "type": "integer",
+          "desc": "Object id of the test drive vehicle."
+        },
+        "testDriveInfo": {
+          "type": "table",
+          "desc": "Test drive parameters (timeLimit, abandonFees, endParkingSpot, dealershipName, route...)."
+        }
+      },
+      "internal": false
+    },
+    "stop": {
+      "desc": "Ends the test drive normally (no effect if inactive): re-enables autosave and launches the end job that teleports the vehicle to the start with a fade.",
+      "params": {
+        "userAborted": {
+          "type": "boolean|nil",
+          "desc": "Emits onGameplayActivityAborted unless false."
+        }
+      },
+      "internal": false
+    },
+    "abandonTestDrive": {
+      "desc": "Abandons the test drive (no effect if inactive): deactivates the test drive, re-enables autosave, then after 0.2 s displays and pays any abandon fees, resets the data and notifies inspectVehicle.",
+      "params": {},
+      "internal": false
+    },
+    "resetData": {
+      "desc": "Deactivates the test drive and clears the raw POIs.",
+      "params": {},
+      "internal": false
+    },
+    "isActive": {
+      "desc": "Indicates whether a test drive is in progress.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "getTimeLeft": {
+      "desc": "Remaining test drive time in seconds (nil if there is no test drive or no limit).",
+      "params": {},
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Remaining seconds."
+        }
+      ],
+      "internal": false
+    },
+    "isDamageDetected": {
+      "desc": "Indicates whether damage was detected on the vehicle during the test drive (detection by career_modules_insurance_insurance.genericVehNeedsRepair).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if damage detected."
+        }
+      ],
+      "internal": false
+    },
+    "formatTestDriveToRawPoi": {
+      "desc": "Adds to elements the test drive end POI (id testDrive-<dealership>-<route>-parkingEnd, parking marker and big map marker) if an end spot exists and was created.",
+      "params": {
+        "elements": {
+          "type": "table[]",
+          "desc": "List of raw POIs to fill."
+        }
+      },
+      "internal": false
+    },
+    "onUpdate": {
+      "desc": "Frame hook: if a test drive is active, handles the time limit, the player moving away and damage detection.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time (s)."
+        }
+      },
+      "internal": true
+    },
+    "onVehicleRepairedByInsurance": {
+      "desc": "Hook called after an insurance repair: displays the repair cost after 1.8 s (real-time message and purchase sound).",
+      "params": {
+        "amount": {
+          "type": "number",
+          "desc": "Repair amount."
+        }
+      },
+      "internal": true
+    },
+    "onGetRawPoiListForLevel": {
+      "desc": "POI list hook: adds the test drive end POI via formatTestDriveToRawPoi.",
+      "params": {
+        "levelIdentifier": {
+          "type": "string",
+          "desc": "Level (unused)."
+        },
+        "elements": {
+          "type": "table[]",
+          "desc": "POI list to complete."
+        }
+      },
+      "internal": true
+    },
+    "onPoiDetailPromptOpening": {
+      "desc": "POI detail open hook: if it is the testDriveEnd POI, adds a \"stop the test drive\" button calling stop(false).",
+      "params": {
+        "elemData": {
+          "type": "table[]",
+          "desc": "POI elements."
+        },
+        "promptData": {
+          "type": "table[]",
+          "desc": "Buttons to fill."
+        }
+      },
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook: resets the test drive data when the career is activated.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "Nothing if false."
+        }
+      },
+      "internal": true
+    },
+    "onBeforeRadialOpened": {
+      "desc": "Hook before the radial menu opens: once only, adds a \"stop the test drive\" entry (visible only during a test drive) to the quick menu.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

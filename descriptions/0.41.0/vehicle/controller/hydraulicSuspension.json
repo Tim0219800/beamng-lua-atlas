@@ -1,0 +1,147 @@
+{
+  "path": "lua/vehicle/controller/hydraulicSuspension.lua",
+  "module": "Auxiliary hydraulic suspension controller (type \"auxiliary\"): drives the reference length of beams (suspension cylinders) grouped into named groups. A virtual pump limits the extension speed; lowering is done at a fixed speed; in \"bleed\" mode the beam is released (zero spring, variable damping) and follows freely. It also plays the pump and release sounds. A modder calls setGroupsPosition / setGroupsBleed / setGroupsMomentaryIncrease from inputs or other controllers.",
+  "usage": "local hs = controller.getControllerSafe('hydraulicSuspension')\nhs.setGroupsPosition({\"front\", \"rear\"}, 1)   -- all the way up\nhs.setGroupsBleed({\"front\"}, 1)              -- releases the front",
+  "notes": [
+    "Controller jbeam keys: hydraulicBeams (name of the v.data table describing the beams, default \"hydraulicsData\"; each entry contains beamName, groupName, min, max), basePumpSpeed (0.5, length ratio change per second), maxPumpSpeed (default basePumpSpeed*20), pumpSample (sound event, default \"event:>Vehicle>Hydraulics>Pump_01\"), releaseSample (default \"event:>Vehicle>Hydraulics>Release_01\"), pumpNode (sound emission node).",
+    "jbeam keys carried by the beams: name (required to be found), hydraulicsMinDamp (0, minimum damping in bleed mode), defaultBleedCoef (1, bounded 0..1). Positions are ratios of the beam's reference length (obj:setBeamLengthRefRatio).",
+    "A beam in bleed mode (bleedCoef > 0) has a spring of 0; at bleedCoef = 0 it regains its original spring and original damping. Raising is limited by min(basePumpSpeed*speedCoef, maxPumpSpeed); lowering is done at 10 (ratio/s).",
+    "On reset all beams return to their original position with bleedCoef = 1 (released).",
+    "Non-existent group names are ignored with a warning in the log.",
+    "getState/setState save per beam: currentPosition, targetPosition, bleedCoef, speedCoef."
+  ],
+  "fields": {
+    "type": {
+      "type": "string",
+      "desc": "\"auxiliary\"."
+    }
+  },
+  "functions": {
+    "init": {
+      "desc": "Builds the beam groups from the jbeam hydraulic table, stores the pump parameters.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "initSounds": {
+      "desc": "Creates the pump and release sound sources on pumpNode. Called by the controller manager during sound initialization.",
+      "params": {
+        "jbeamData": {
+          "type": "table",
+          "desc": "Controller jbeam data."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "resetSounds": {
+      "desc": "Resets the state of the pump and release sounds.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "reset": {
+      "desc": "Returns all beams to their original position and to released mode.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "updateFixedStep": {
+      "desc": "Every physics step: advances each beam toward its target position at the pump speed and applies the length and the spring/damping.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "updateGFX": {
+      "desc": "Every frame: handles the pump sound (volume 0.5, pitch depending on the flow) and the release sound according to the released beams that shorten.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time step (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "setGroupsPosition": {
+      "desc": "Sets the target position of all named groups: position 0 = min extension, 1 = max extension of each beam. Disables the bleed of these beams.",
+      "params": {
+        "groupNames": {
+          "type": "string[]",
+          "desc": "Group names (groupName in the hydraulic table)."
+        },
+        "position": {
+          "type": "number",
+          "desc": "0..1, interpolation between min and max of each beam."
+        },
+        "speedCoef": {
+          "type": "number|nil",
+          "desc": "Pump speed multiplier (1 by default)."
+        }
+      },
+      "returns": []
+    },
+    "setGroupsBleed": {
+      "desc": "Releases the groups: bleedCoef > 0 removes the spring and lets the beam follow freely; the damping depends on 1 - bleedCoef.",
+      "params": {
+        "groupNames": {
+          "type": "string[]",
+          "desc": "Group names."
+        },
+        "bleedCoef": {
+          "type": "number",
+          "desc": "0 (no release) to 1 (full release), bounded."
+        }
+      },
+      "returns": []
+    },
+    "setGroupsMomentaryIncrease": {
+      "desc": "Enables/disables the continuous increase of the groups' target (at the pump's base speed) as long as enabled is true, within the min/max limits of each beam.",
+      "params": {
+        "groupNames": {
+          "type": "string[]",
+          "desc": "Group names."
+        },
+        "enabled": {
+          "type": "boolean",
+          "desc": "True to raise continuously."
+        },
+        "speedCoef": {
+          "type": "number|nil",
+          "desc": "Speed multiplier (1 by default)."
+        }
+      },
+      "returns": []
+    },
+    "getState": {
+      "desc": "Returns the state of all beams for saving/synchronization.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table<string, number>",
+          "desc": "State table (reused)."
+        }
+      ]
+    },
+    "setState": {
+      "desc": "Restores the state returned by getState (valid numeric values only).",
+      "params": {
+        "data": {
+          "type": "table|nil",
+          "desc": "State table."
+        }
+      },
+      "returns": []
+    }
+  }
+}

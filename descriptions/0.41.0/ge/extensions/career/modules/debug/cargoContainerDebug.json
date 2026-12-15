@@ -1,0 +1,133 @@
+{
+  "path": "lua/ge/extensions/career/modules/debug/cargoContainerDebug.lua",
+  "module": "\"Vehicle > Cargo Containers\" debug tool. Queries all active vehicles (core_vehicleBridge.requestValue 'getCargoContainers'), shows their cargo containers (volume, density, capacity, node cluster) and lets you send volume/density to them or fill them at an adjustable flow rate. Can be opened outside career.",
+  "usage": "extensions.load(\"career/modules/debug/cargoContainerDebug\")\ncareer_modules_debug_cargoContainerDebug.show()",
+  "notes": [
+    "Fill rate: volume += flowRate * maxRate * dt (liters), clamped to [0, capacity].",
+    "drawFlowRate can push/pop the 'Refueling' actionMap.",
+    "Probable typo: container.currenDensity (instead of currentDensity) is read to initialize the density, which is therefore always 1 by default.",
+    "onInstabilityDetected is the same handler as onVehicleDestroyed."
+  ],
+  "fields": {
+    "debugOrder": {
+      "type": "number",
+      "desc": "Sort order in the debug window (11)."
+    },
+    "debugName": {
+      "type": "string",
+      "desc": "'Vehicle > Cargo Containers'."
+    },
+    "vehCargoData": {
+      "type": "table[]",
+      "desc": "List of vehicles with their containers, sorted by vehId: {vehId, name, containers, vehPos, clusterGeneration…}."
+    }
+  },
+  "functions": {
+    "getData": {
+      "desc": "Asks each active vehicle for its list of containers and fills M.vehCargoData when all have replied (asynchronous). Returns an empty table if core_vehicleBridge is missing.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{} if core_vehicleBridge is missing, otherwise nothing."
+        }
+      ]
+    },
+    "updateVehicle": {
+      "desc": "Refreshes a vehicle's data: node cluster (if the generation changed), position of the vehicle and of each container. Returns false if the vehicle no longer exists.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Entry of vehCargoData."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the vehicle cannot be found."
+        }
+      ]
+    },
+    "drawVehicle": {
+      "desc": "Draws in ImGui the table of a vehicle and its containers with volume/density input fields and a checkbox to fill at the flow rate.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Entry of vehCargoData."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "drawFlowRate": {
+      "desc": "Draws the Flow Rate (0..1) and Max Fill Rate (L/s) sliders, the 'Refueling' actionMap checkbox, and applies filling to the marked containers.",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onChangeFlowRate": {
+      "desc": "Hook (e.g. input action) that sets the flow rate, clamped to [0, 1].",
+      "params": {
+        "factor": {
+          "type": "number",
+          "desc": "New flow factor."
+        }
+      },
+      "returns": []
+    },
+    "drawDebugMenu": {
+      "desc": "Draws the 'Cargo Container Debug' window: refresh button, flow rate, and for each vehicle updateVehicle then drawVehicle (removes those that no longer exist).",
+      "params": {
+        "dt": {
+          "type": "number",
+          "desc": "Time delta."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "show": {
+      "desc": "Opens the tool outside career: hooks drawDebugMenu onto onUpdate (hookUpdate) and calls getData.",
+      "params": {},
+      "returns": []
+    },
+    "onVehicleResetted": {
+      "desc": "Hook: removes the data of the reset vehicle and forces a new getData.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleDestroyed": {
+      "desc": "Hook: removes the data of the destroyed vehicle.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onInstabilityDetected": {
+      "desc": "Hook: same handling as onVehicleDestroyed.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "Vehicle id."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

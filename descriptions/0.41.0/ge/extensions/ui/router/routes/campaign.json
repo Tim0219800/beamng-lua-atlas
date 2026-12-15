@@ -1,0 +1,20 @@
+{
+  "path": "lua/ge/extensions/ui/router/routes/campaign.lua",
+  "module": "Abstract \"campaign\" routes module (Vue, bars hidden). Its children (components, ui-apps-test, comic) actually have the screenIds \"debug.components\", \"debug.ui-apps-test\" and \"comic\" (Angular screen): it looks like a copy-paste of the debug module.",
+  "notes": [
+    "Route configuration module: it exports no function. routeManager reads it (via the ui_router_routes_<name> extension) when routes.lua includes it with `{ include = \"<name>\" }`.",
+    "The keys of `Children` form the segments of the dotted name: \"<module>.<child>\". `children` (lowercase) in a node designates its sub-routes; `include` mounts another module there.",
+    "`ui` is inherited by child routes (uiTypes, uiTypesFilter, infoBar, topBar, uiApps, uiNav, triggerPause): a child redefines it only for what changes.",
+    "Possible inconsistency: the \"campaign\" module does not contain campaign routes but debug routes (screenId \"debug.*\"); campaigns go through \"menu.campaigns\"."
+  ],
+  "fields": {
+    "Root": {
+      "type": "table",
+      "desc": "{abstract = true, ui = Vue, infoBar and topBar hidden, default uiApps}"
+    },
+    "Children": {
+      "type": "table<string, table>",
+      "desc": "components -> screenId debug.components; ui-apps-test -> debug.ui-apps-test; comic -> screenId comic, Angular interface only."
+    }
+  }
+}

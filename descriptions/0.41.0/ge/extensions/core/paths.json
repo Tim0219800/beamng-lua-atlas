@@ -1,0 +1,337 @@
+{
+  "path": "lua/ge/extensions/core/paths.lua",
+  "module": "GE extension `core_paths`: management of camera paths (*.camPath.json files) used by the 'path' camera and by the path editor. It loads, creates, saves and deletes paths, plays them via core_camera, and provides the evaluation of transform tracks (position, orientation, FOV) with temporal Bezier curves. When a level starts, it loads all camPaths from the `camPaths` folder next to the level file.",
+  "usage": "local p = core_paths.loadPath('/levels/gridmap_v2/camPaths/intro.camPath.json')\nif p then core_paths.playPath(p, 0) end\n-- later\ncore_paths.stopCurrentPath()",
+  "notes": [
+    "A path is a table { name, markers = {...}, looped, loopTime, filename, id, dirty, manualFov, transformTracks, advancedMode, replay }. Each marker has pos (vec3), rot (quat), time, fov, positionSmooth, bullettime, cut, movingStart, movingEnd, trackPosition, attachToVehicle, trackOffset, plus the Bezier families <prefix>In/Out/InTime/OutTime.",
+    "On save, pos and rot are converted to {x,y,z[,w]} tables, the written version is \"6\", and default values (positionSmooth 0.5, Bezier 1 and 1/3, bullettime 1) are removed to keep files compact. savePath does not handle a nil marker.pos or marker.rot.",
+    "loadPath reuses an already loaded path with the same `filename`. It flips the sign of a quaternion if the dot product with the previous one is negative (avoids the long way around). It does not check that `markers` exists in the JSON.",
+    "Transform tracks (transformTracks) are lists of keys { t, v, slopeIn, slopeOut, timeIn, timeOut } per channel (see transformChannels). The yaw and roll angles are in degrees, interpolated by the shortest path when looping.",
+    "A `cut` marker is a hard jump: the keys before and after the cut are not interpolated between each other.",
+    "getPath (old, named getPath_Deprecated in the code) reads a SimPath object from the scene, not a camPath file; with no argument it takes the first SimPath. It returns nothing if no SimPath exists. Loop `for i = 0, res.nodeCount`: iterates one index more than the number of nodes (inferred from code).",
+    "onClientStartMission: replaces the path list; duplicate names get a '(n)' suffix. It crashes if loadPath returns nil for a file (path.name on nil)."
+  ],
+  "fields": {
+    "motionPrefixes": {
+      "type": "string[]",
+      "desc": "Temporal Bezier families: 'motion' (position), 'rotMotion' (whole orientation), then 'yawMotion', 'pitchMotion', 'rollMotion' (one Euler axis each)."
+    },
+    "transformChannels": {
+      "type": "string[]",
+      "desc": "Transform track channels: posX, posY, posZ, yaw, pitch, roll, fov."
+    }
+  },
+  "functions": {
+    "invertCubicBezier": {
+      "desc": "Inverse of a monotonic cubic Bezier x(t) = cubicBezier(a, b, t) on [0, 1], by Newton (8 iterations). Exact at the bounds: u<=0 gives 0, u>=1 gives 1.",
+      "params": {
+        "a": {
+          "type": "number",
+          "desc": "First control point (x coordinate)."
+        },
+        "b": {
+          "type": "number",
+          "desc": "Second control point (x coordinate)."
+        },
+        "u": {
+          "type": "number",
+          "desc": "Target value, clamped to [0, 1]."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Parameter t in [0, 1]."
+        }
+      ],
+      "internal": false
+    },
+    "loopDuration": {
+      "desc": "Duration of a path's loop transition: 0 if the path is not `looped`, otherwise loopTime (min 0), or 2 s if loopTime is absent.",
+      "params": {
+        "path": {
+          "type": "table|nil",
+          "desc": "Camera path."
+        }
+      },
+      "returns": [
+        {
+          "type": "number",
+          "desc": "Duration in seconds."
+        }
+      ],
+      "internal": false
+    },
+    "evalTransformTrack": {
+      "desc": "Evaluates a track of keys { t, v, ... } at time t by Bezier interpolation between keys, handling cuts and wrapping (wrap).",
+      "params": {
+        "keys": {
+          "type": "table[]",
+          "desc": "Keys sorted by t."
+        },
+        "t": {
+          "type": "number",
+          "desc": "Time in seconds."
+        },
+        "wrap": {
+          "type": "table|nil",
+          "desc": "{ duration, fromT, unwrapDeg } for the end transition to the first key."
+        },
+        "cuts": {
+          "type": "number[]|nil",
+          "desc": "Times of the hard cuts."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Value, or nil if the track is empty or t is nil."
+        }
+      ],
+      "internal": false
+    },
+    "cloneTransformTracks": {
+      "desc": "Clean copy of the transform tracks, keeping only the channels of transformChannels and the fields t, v, slopeIn, slopeOut, timeIn, timeOut.",
+      "params": {
+        "tracks": {
+          "type": "table|nil",
+          "desc": "Table channel -> list of keys."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Copy, or nil if tracks is not a table."
+        }
+      ],
+      "internal": false
+    },
+    "evalTransform": {
+      "desc": "Evaluates all channels (pos, yaw/pitch/roll, fov) of the path at time t.",
+      "params": {
+        "path": {
+          "type": "table|nil",
+          "desc": "Path with transformTracks."
+        },
+        "t": {
+          "type": "number",
+          "desc": "Time in seconds."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Table channel -> value; nil if the path has no tracks or if no channel gives a value."
+        }
+      ],
+      "internal": false
+    },
+    "getUniquePathName": {
+      "desc": "Returns a name not used by the loaded paths: the name as is, otherwise with a numeric suffix (name1, name2...).",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Desired name."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Unique name."
+        }
+      ],
+      "internal": false
+    },
+    "getMarkerIds": {
+      "desc": "Returns the 4 marker indices (previous, current, next, next+1) used to interpolate segment idx. Handles looping (modulo) and cuts (`cut`), which duplicate the neighboring index.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Camera path."
+        },
+        "idx": {
+          "type": "integer",
+          "desc": "Index (1-based) of the segment's start marker."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "index1, index2, index3, index4 (four values)."
+        }
+      ],
+      "internal": false
+    },
+    "addPath": {
+      "desc": "Adds a path to the list and assigns it the smallest free id (path.id field modified).",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path to add."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "createPath": {
+      "desc": "Creates an empty path { name, markers = {}, manualFov = true, dirty = true } and adds it.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Path name (not automatically made unique)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The created path."
+        }
+      ],
+      "internal": false
+    },
+    "deletePath": {
+      "desc": "Removes from the list the first path with the same name as the given one. Does not delete any file.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path (compared by name)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getPaths": {
+      "desc": "Returns the internal table of loaded paths (not a copy).",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of paths."
+        }
+      ],
+      "internal": false
+    },
+    "getEndIdx": {
+      "desc": "Index of the last playable segment: number of markers if the path loops, otherwise number minus 1.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Camera path."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Last segment index."
+        }
+      ],
+      "internal": false
+    },
+    "savePath": {
+      "desc": "Writes the path to a JSON file (version 6) and updates cameraPath.filename and dirty = false.",
+      "params": {
+        "cameraPath": {
+          "type": "table",
+          "desc": "Path to save."
+        },
+        "filename": {
+          "type": "string",
+          "desc": "Destination file (e.g. .camPath.json)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "loadPath": {
+      "desc": "Loads a path from a camPath.json file and adds it to the list; returns the existing path if that file is already loaded.",
+      "params": {
+        "pathFileName": {
+          "type": "string|nil",
+          "desc": "File to read; nil returns nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The path, or nil if the file is not found (error in the log)."
+        }
+      ],
+      "internal": false
+    },
+    "getPath": {
+      "desc": "Old function (getPath_Deprecated): reads a SimPath from the scene and returns its markers. With no argument, takes the first SimPath of the level.",
+      "params": {
+        "pathName": {
+          "type": "string|nil",
+          "desc": "Name of the SimPath object."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ markers, looped, nodeCount }, or nil if not found."
+        }
+      ],
+      "internal": false
+    },
+    "playPath": {
+      "desc": "Plays a path with the 'path' camera (core_camera.setByName(0, 'path', ...)). initData receives useJsonVersion, hasIntro, path, offset, and default reset/getNextPath.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path to play."
+        },
+        "offset": {
+          "type": "number|nil",
+          "desc": "Start offset (0 by default; unit inferred: seconds)."
+        },
+        "initData": {
+          "type": "table|nil",
+          "desc": "Extra options for the camera; modified in place."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "stopCurrentPath": {
+      "desc": "If the active camera is 'path', switches to the free camera (commands.setFreeCamera).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onClientStartMission": {
+      "desc": "Hook called when a level starts: clears the list and loads all *.camPath.json files from the 'camPaths' folder next to the level file.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads; does nothing.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Save hook before Lua reload: returns a deep copy of the paths.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ paths = ... }"
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Restore hook after Lua reload: puts the saved paths back.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

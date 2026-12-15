@@ -1,0 +1,415 @@
+{
+  "path": "lua/ge/extensions/career/career.lua",
+  "module": "Entry point of career mode. It activates and deactivates the career: loads the level (west_coast_usa by default, or the one from the save), loads all modules in lua/ge/extensions/career/modules/ (except /tutorial/step), blocks certain input actions (vehicleTeleporting, vehicleMenues, physicsControls, aiControls…), shows an imgui debug menu, handles the starting modes (startingModes), the starter vehicle, interactions with organizations, the profile/save list sent to the UI and the saving of general.json (level, starting options, boughtStarterVehicle, organizationInteraction).",
+  "usage": "career_career.createOrLoadCareerAndStart('myProfile', nil, {startMode = 'apmOnboarding'})\nif career_career.isActive() then print(career_career.getBeamXPLevel(250)) end",
+  "notes": [
+    "Activation: activateCareer requests the loading screen, emits the hook onBeforeCareerActivate, reads <save>/career/general.json; if the current level differs, launches freeroam_freeroam.startFreeroam and loads the modules at the end; otherwise removes the vehicles (core_vehicles.removeAll, or only those outside traffic/parking if removeVehicles is false) then emits onCareerActive(true, newSave).",
+    "Deactivation: onCareerActive(false) is emitted to all modules (27 listen to it) and the input actions are unblocked.",
+    "Tutorial: M.tutorialEnabled is true if startingOptions.startMode == \"apmOnboarding\" and the starter vehicle has not been bought yet; autosave is then disabled.",
+    "BeamXP levels (beamXPLevels): thresholds 0, 100, 300, 600 and 1000.",
+    "Bug: in toggleCareerModules, the call extensions.luaPathToExtName(modulePath) uses an undefined variable modulePath (nil) and its result is ignored.",
+    "deactivateCareer and deactivateCareerAndReloadLevel accept saveCareer but do not use it.",
+    "The debug menu (imgui) only exists if debugMenuEnabled, true by default outside the shipping_build version; it is linked to M.onUpdate only while the career is active.",
+    "onSerialize deactivates the career and notes reactivate = true; onDeserialized reactivates it with removeVehicles = false (useful during a reload of the Lua extensions).",
+    "onLoadingScreenFadeout navigates to \"play\" only once after an activation with a level load (flag playNavigationPendingAfterActivation).",
+    "onClientEndMission deactivates the career if the level that is ending is west_coast_usa."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "career_saveSystem, core_recoveryPrompt, gameplay_traffic."
+    },
+    "tutorialEnabled": {
+      "type": "boolean",
+      "desc": "True during the career tutorial (see notes)."
+    },
+    "startingOptions": {
+      "type": "table",
+      "desc": "Starting options of the game (e.g. startMode), coming from createOrLoadCareerAndStart or from the save."
+    }
+  },
+  "functions": {
+    "activateCareer": {
+      "desc": "Activates the career for the current profile (career_saveSystem.getCurrentProfile): no effect if already active or without a profile. Loads the level and the modules (see notes).",
+      "params": {
+        "removeVehicles": {
+          "type": "boolean|nil",
+          "desc": "Remove all vehicles from the already loaded level; true by default."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deactivateCareer": {
+      "desc": "Deactivates the career: unloads the modules, unblocks the actions, resets the freeroam recovery values and hides the task list.",
+      "params": {
+        "saveCareer": {
+          "type": "boolean|nil",
+          "desc": "Not used."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "deactivateCareerAndReloadLevel": {
+      "desc": "Deactivates the career then restarts the current level in freeroam.",
+      "params": {
+        "saveCareer": {
+          "type": "boolean|nil",
+          "desc": "Passed to deactivateCareer."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "isActive": {
+      "desc": "Indicates whether the career is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if active."
+        }
+      ],
+      "internal": false
+    },
+    "createOrLoadCareerAndStart": {
+      "desc": "Selects (or creates) a save profile with career_saveSystem.setProfile then activates the career with the given starting options.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Profile name."
+        },
+        "specificAutosave": {
+          "type": "string|nil",
+          "desc": "Name of a specific autosave to load."
+        },
+        "startingOptions": {
+          "type": "table|nil",
+          "desc": "Starting options (copied)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the profile could not be selected."
+        }
+      ],
+      "internal": false
+    },
+    "getStartingModeOptions": {
+      "desc": "Lists the starting modes (*.lua files of lua/ge/extensions/career/startingModes/ run by dofile, except those with ignore) and returns for the UI: id, order, tier, title, description, image, tag, sorted by order then id.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Starting modes."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentStartingModeData": {
+      "desc": "Returns the full definition of the current game's starting mode (startingOptions.startMode), or nil.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Starting mode data."
+        }
+      ],
+      "internal": false
+    },
+    "getBeamXPLevel": {
+      "desc": "Computes the BeamXP level: thresholds 0, 100, 300, 600, 1000. Returns -1 for the progress values if there is no next level.",
+      "params": {
+        "xp": {
+          "type": "number",
+          "desc": "BeamXP value."
+        }
+      },
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Level (1 to 5)."
+        },
+        {
+          "type": "number",
+          "desc": "Progress within the current level (-1 at the maximum)."
+        },
+        {
+          "type": "number",
+          "desc": "Threshold required for the next level (-1 at the maximum)."
+        }
+      ],
+      "internal": false
+    },
+    "sendAllCareerProfilesData": {
+      "desc": "Builds the info of each profile (money, beamXP, vouchers, insurance score, \"apm\" branches, current vehicle, vehicle count, versions) and sends it to the UI via guihooks \"allCareerProfiles\"; sorts by creationDate.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Profile data."
+        }
+      ],
+      "internal": false
+    },
+    "sendCurrentProfileData": {
+      "desc": "Returns the info of the current profile (same format as a profile from sendAllCareerProfilesData). Nil if the career is not active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Profile data."
+        }
+      ],
+      "internal": false
+    },
+    "getAutosavesForProfile": {
+      "desc": "For each save folder of the profile, returns the content of playerAttributes.json with id and autosaveName.",
+      "params": {
+        "profile": {
+          "type": "string",
+          "desc": "Profile name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Attributes of each autosave."
+        }
+      ],
+      "internal": false
+    },
+    "getSaveFoldersForProfile": {
+      "desc": "Returns the list of a profile's save folders with what the UI needs to choose (name, dates, version, corrupted, isCurrent, incompatibleVersion, outdatedVersion, money, beamXP, vehicleCount), sorted from newest to oldest.",
+      "params": {
+        "profile": {
+          "type": "string|nil",
+          "desc": "Profile name; empty list if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Save folders."
+        }
+      ],
+      "internal": false
+    },
+    "hasBoughtStarterVehicle": {
+      "desc": "Indicates whether the player has bought their starter vehicle.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "Result."
+        }
+      ],
+      "internal": false
+    },
+    "hasInteractedWithOrganization": {
+      "desc": "Indicates whether the player has already interacted with an organization.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Organization identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if already interacted."
+        }
+      ],
+      "internal": false
+    },
+    "interactWithOrganization": {
+      "desc": "Notes that the player has interacted with an organization (saved in general.json).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Organization identifier."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "closeAllMenus": {
+      "desc": "Closes the menus by navigating to the \"play\" screen.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "isAutosaveEnabled": {
+      "desc": "Indicates whether autosave is allowed.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State."
+        }
+      ],
+      "internal": false
+    },
+    "setAutosaveEnabled": {
+      "desc": "Enables or disables autosave.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "getAdditionalMenuButtons": {
+      "desc": "Buttons added to the pause menu: map (or \"my load\" during delivery), progress (if the starter vehicle is bought and outside the tutorial), certification cancellation, road test cancellation.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Buttons {label, luaFun, showIndicator?}."
+        }
+      ],
+      "internal": false
+    },
+    "setDebugMenuEnabled": {
+      "desc": "Enables or disables the career's imgui debug menu.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "New state."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onCareerActive": {
+      "desc": "onCareerActive hook received by this module itself (emitted by initAfterLevelLoad and deactivateCareer). On activation: applies the career or tutorial recovery values, clears the task list and raw POIs, installs M.onUpdate (debug menu), blocks the input actions and sets the game state to \"career\". Does nothing if active is false.",
+      "params": {
+        "active": {
+          "type": "boolean",
+          "desc": "true on activation."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Profile save hook: writes career/general.json (level, startingOptions, boughtStarterVehicle, organizationInteraction, debug window states).",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Save folder."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onBeforeSetProfile": {
+      "desc": "Hook called before changing profile: deactivates the career if it is active.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Current save folder."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Extension reload hook: deactivates the career and notes reactivate = true if it was active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data ({reactivate = true} if active)."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Post-reload hook: reactivates the career (activateCareer(false)) if v.reactivate.",
+      "params": {
+        "v": {
+          "type": "table",
+          "desc": "Data from onSerialize."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "End-of-level hook: deactivates the career if the level is west_coast_usa.",
+      "params": {
+        "levelPath": {
+          "type": "string",
+          "desc": "Path of the level that is ending."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientPostStartMission": {
+      "desc": "Hook after a level starts: runs the career's deferred initialization (emits onCareerActive(true, newSave)).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onLoadingScreenFadeout": {
+      "desc": "Navigates to \"play\" exactly once, at the end of the loading screen fade that follows the activation (the router resends the request until the UI confirms).",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onAnyMissionChanged": {
+      "desc": "Challenge state change hook: blocks the input actions when it stops (\"stopped\") and unblocks them when it starts (\"started\").",
+      "params": {
+        "state": {
+          "type": "string",
+          "desc": "\"started\" or \"stopped\"."
+        },
+        "mission": {
+          "type": "table|nil",
+          "desc": "Challenge concerned."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onVehicleAddedToInventory": {
+      "desc": "Hook for adding a vehicle to the inventory: marks the starter vehicle as bought (immediate save) and unlocks the FIRST_SET_OF_KEYS achievement for an instant purchase at apmStarterVehicles.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Contains purchaseData and vehicleInfo."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onCameraModeChanged": {
+      "desc": "Camera mode change hook: updates the nodegrabber blocking if the career is active.",
+      "params": {
+        "modeName": {
+          "type": "string",
+          "desc": "Mode name."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onGlobalCameraSet": {
+      "desc": "Global camera change hook: updates the nodegrabber blocking.",
+      "params": {
+        "modeName": {
+          "type": "string",
+          "desc": "Mode name."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "path": "lua/ge/extensions/core/cameraControllerRegistry.lua",
+  "module": "Optional routing layer placed in front of the camera input path. Registered 'controllers' (by id, with priority) can consume certain inputs (e.g. onRelativeInput, onEditorMouseWheel) when they are active; whatever is not consumed continues to the active camera as before. Loaded with require('core/cameraControllerRegistry') (it is not an extension). Used by core/cameraInput.lua. A modder uses it to intercept the mouse/wheel (e.g. a camera editing tool) without breaking normal cameras.",
+  "usage": "local reg = require('core/cameraControllerRegistry')\nreg.register('monOutil', {\n  onRelativeInput = function(axis, val, player) return false end, -- true = consumed\n}, 10)\nif reg.acquire('monOutil') then --[[ exclusive capture ]] end\nreg.release('monOutil')",
+  "notes": [
+    "A controller is a table whose keys are method names (e.g. onRelativeInput, onEditorMouseWheel); a method consumes the event by returning exactly true.",
+    "Call order: descending priority, then alphabetical id. If a controller has 'captured' (acquire), only that one receives events.",
+    "acquire is only allowed if no other has captured and if the caller is the controller currently being dispatched, or the first in the order (highest priority): so you can only capture from your own callback or by being first.",
+    "unregister automatically releases the capture if that controller held it."
+  ],
+  "fields": {},
+  "functions": {
+    "register": {
+      "desc": "Registers a controller. Fails (false) if the id is not a non-empty string, if controller is not a table or if the id already exists.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Unique identifier"
+        },
+        "controller": {
+          "type": "table",
+          "desc": "Table of named callbacks"
+        },
+        "priority": {
+          "type": "number|nil",
+          "desc": "Priority (larger = called first), 0 by default"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if registered"
+        }
+      ]
+    },
+    "unregister": {
+      "desc": "Removes a controller. If controller is given, it must match the registered one. Releases the capture if needed.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier"
+        },
+        "controller": {
+          "type": "table|nil",
+          "desc": "Expected controller (optional check)"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if removed"
+        }
+      ]
+    },
+    "dispatch": {
+      "desc": "Sends an event to the controllers: to the capture owner only if there is one, otherwise to all in order until one returns true.",
+      "params": {
+        "method": {
+          "type": "string",
+          "desc": "Name of the method to call on the controllers"
+        },
+        "...": {
+          "type": "any",
+          "desc": "Arguments passed to the method"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if a controller consumed the event"
+        }
+      ]
+    },
+    "acquire": {
+      "desc": "Takes exclusive capture of the inputs for this controller (see notes for the conditions).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier of a registered controller"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the capture is (or already was) held by this controller"
+        }
+      ]
+    },
+    "release": {
+      "desc": "Releases the capture if this controller holds it.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if released"
+        }
+      ]
+    },
+    "isOwner": {
+      "desc": "Tests whether this controller holds the capture.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if owner"
+        }
+      ]
+    },
+    "isRegistered": {
+      "desc": "Tests whether the id is registered (and, if controller is given, that it is this controller).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier"
+        },
+        "controller": {
+          "type": "table|nil",
+          "desc": "Expected controller"
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if registered"
+        }
+      ]
+    }
+  },
+  "classes": {}
+}

@@ -1,0 +1,69 @@
+{
+  "path": "lua/common/libs/lustach/src/lustache/scanner.lua",
+  "module": "Third-party library lustache: string scanner used by the template parser. It keeps the remaining \"tail\" of the string (`tail`) and the current position (`pos`) and advances by consuming text with Lua patterns.",
+  "notes": [
+    "Instance created by `Scanner:new(str)`: fields str, tail (remainder to read) and pos (position, starts at 1).",
+    "The source comments talk about \"null\"; in Lua, `scan` returns nil when the pattern does not match at the start of the tail."
+  ],
+  "functions": {
+    "new": {
+      "desc": "Creates a scanner on `str` (tail = str, pos = 1).",
+      "params": {
+        "self": {
+          "type": "table",
+          "desc": "Scanner class (call with a colon)."
+        },
+        "str": {
+          "type": "string",
+          "desc": "Text to scan."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Scanner instance."
+        }
+      ]
+    },
+    "eos": {
+      "desc": "True if the tail is empty (end of string).",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true at the end."
+        }
+      ]
+    },
+    "scan": {
+      "desc": "Tries to match `pattern` exactly at the start of the tail; if so, consumes and returns the text found, otherwise returns nil.",
+      "params": {
+        "pattern": {
+          "type": "string",
+          "desc": "Lua pattern."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Consumed text or nil."
+        }
+      ]
+    },
+    "scan_until": {
+      "desc": "Advances to the next match of `pattern` and returns the skipped text. Returns the whole tail if there is no match; returns nil if the pattern matches right at the current position.",
+      "params": {
+        "pattern": {
+          "type": "string",
+          "desc": "Lua pattern."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Skipped text, or nil."
+        }
+      ]
+    }
+  }
+}

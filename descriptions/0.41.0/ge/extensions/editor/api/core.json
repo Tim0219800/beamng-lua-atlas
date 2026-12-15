@@ -1,0 +1,482 @@
+{
+  "path": "lua/ge/extensions/editor/api/core.lua",
+  "module": "Core of the World Editor's editor object: initialize(editor) installs the constants (FloatMin/Max, IntMin/Max, AuxControl_*), the state (history, levelPath, dirty, editModes, selection) and the basic functions: creating/opening/saving levels, the \"modified\" (dirty) state of the level and tools, undo/redo, visualization types, visibility/selectability of object classes, edit modes and copy/paste/delete actions routed to the current mode. An editor tool modder uses it through editor.xxx.",
+  "usage": "editor.registerVisualizationType({name = \"$Lua.myFlag\", displayName = \"My overlay\", type = editor.varTypes.LuaVar})\neditor.selectEditMode({displayName = \"My mode\", onActivate = function() end, onDeactivate = function() end})\neditor.setDirty()",
+  "notes": [
+    "The module only exports initialize; everything is set on the editor object.",
+    "The cut/copy/paste/duplicate/selectAll/deselect/deleteSelection actions first call the current edit mode's callback (onCut, onCopy...), then emit the corresponding global hook (onEditorCut...).",
+    "Visualization types (editor.varTypes): ConVar=1 (VariableRegistry), LuaVar=2 (Lua global variable evaluated by loadstring), Custom=3 (getter/setter), Setting=4 (settings). An optional typeData callback is called after setVisualizationType.",
+    "saveLevel first writes to <level>/__main, then replaces <level>/main; if serialization fails, a FATAL log is emitted but the onEditorAfterSaveLevel hooks and resetDirty still run.",
+    "copyDirectory/copyLevelFolder use gsub with the paths as Lua patterns (special characters such as '-' or '.' are not escaped).",
+    "checkDirtyAndSave: the expression \"editor.dirty or anyToolDirty() and editor.initialized\" is evaluated with Lua precedence (and before or): editor.initialized only conditions anyToolDirty."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Installs constants, state variables and functions on the editor object.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "editor object"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the editor object by initialize.",
+      "functions": {
+        "copyDirectory": {
+          "desc": "Recursively copies the files from srcPath to dstPath (FS:findFiles + FS:copyFile) and logs it.",
+          "params": {
+            "srcPath": {
+              "type": "string",
+              "desc": "Source folder"
+            },
+            "dstPath": {
+              "type": "string",
+              "desc": "Destination folder"
+            }
+          },
+          "returns": []
+        },
+        "copyLevelFolder": {
+          "desc": "Copies a level folder (default levels/template/) to a new one, replaces the old level name with the new one in the .json/.cs files and renames the files containing the old name. Can be slow.",
+          "params": {
+            "srcPath": {
+              "type": "string|nil",
+              "desc": "Source level, levels/template/ if empty"
+            },
+            "dstPath": {
+              "type": "string",
+              "desc": "Destination level"
+            }
+          },
+          "returns": []
+        },
+        "newLevel": {
+          "desc": "Resets the editor for a new level: onEditorExitLevel then onEditorBeforeNewLevel hooks, clears the history, levelPath = \"\", autosave counter to 1, then onEditorAfterNewLevel and resetDirty. Does not destroy the scenetree.",
+          "params": {},
+          "returns": []
+        },
+        "openLevel": {
+          "desc": "Opens an existing level: disables Sim signals, onEditorBeforeOpenLevel hook, newLevel(), editor shutdown, then core_levels.startLevel(path), then onEditorAfterOpenLevel hook. Unsaved changes are lost.",
+          "params": {
+            "path": {
+              "type": "string",
+              "desc": "Level folder, relative to the game root"
+            }
+          },
+          "returns": []
+        },
+        "saveLevel": {
+          "desc": "Saves the MissionGroup to <levelPath>main (via __main), with onEditorBeforeSaveLevel/onEditorAfterSaveLevel hooks, resetDirty, a notification, and a backup copy if the files.autoSave.saveBackupCopy preference is enabled (onEditorBefore/AfterSaveLevelBackup hooks).",
+          "params": {},
+          "returns": []
+        },
+        "saveLevelAs": {
+          "desc": "Changes editor.levelPath and the mission name (info.json), then saves the level at that location.",
+          "params": {
+            "levelPath": {
+              "type": "string",
+              "desc": "Target folder"
+            }
+          },
+          "returns": []
+        },
+        "autoSaveLevel": {
+          "desc": "Saves a copy of the level to /temp/level_autosaves/<level>/<counter>/, cycling on files.autoSave.maxAutoSaveCountPerSession, then restores levelPath and the dirty state.",
+          "params": {},
+          "returns": []
+        },
+        "saveDirtyToolsUi": {
+          "desc": "Draws the \"Save Tool Windows Data\" modal window listing the modified tools (Save All, Save Selected, Don't Save Any, Cancel).",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "setDirty": {
+          "desc": "Marks the level as modified and records the unclean shutdown info (general.internal.cleanExit/lastLevel preferences).",
+          "params": {},
+          "returns": []
+        },
+        "resetDirty": {
+          "desc": "Marks the level as clean, clears the engine scene flag and resets cleanExit to true.",
+          "params": {},
+          "returns": []
+        },
+        "setDirtyTool": {
+          "desc": "Declares a tool as having unsaved data, with its save function.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Tool name"
+            },
+            "saveFn": {
+              "type": "function",
+              "desc": "Function called to save the data"
+            }
+          },
+          "returns": []
+        },
+        "resetDirtyTool": {
+          "desc": "Removes a tool from the list of modified tools.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Tool name"
+            }
+          },
+          "returns": []
+        },
+        "resetAllDirtyTools": {
+          "desc": "Clears the list of modified tools and resets cleanExit to true.",
+          "params": {},
+          "returns": []
+        },
+        "anyToolDirty": {
+          "desc": "If any tools are modified, opens the saveDirtyTools modal window and returns true.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if at least one tool is modified"
+            }
+          ]
+        },
+        "checkDirtyAndSave": {
+          "desc": "If the level/tools are modified, shows a dialog: Yes saves, Cancel calls Engine.cancelShutdown(), No resets everything to clean.",
+          "params": {
+            "noCancelButton": {
+              "type": "boolean|nil",
+              "desc": "If true, no Cancel button"
+            }
+          },
+          "returns": []
+        },
+        "quitEditor": {
+          "desc": "Hides and disables the editor.",
+          "params": {},
+          "returns": []
+        },
+        "quitGame": {
+          "desc": "Quits the game (quit()).",
+          "params": {},
+          "returns": []
+        },
+        "deleteObject": {
+          "desc": "Deletes an object by id if it exists and is not locked, then marks the editor as modified.",
+          "params": {
+            "objectId": {
+              "type": "integer",
+              "desc": "Object ID"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if deleted"
+            }
+          ]
+        },
+        "undo": {
+          "desc": "Undoes the last operation(s) of the current history.",
+          "params": {
+            "steps": {
+              "type": "integer|nil",
+              "desc": "Number of steps, 1 by default"
+            }
+          },
+          "returns": []
+        },
+        "redo": {
+          "desc": "Redoes the last undone operation(s).",
+          "params": {
+            "steps": {
+              "type": "integer|nil",
+              "desc": "Number of steps, 1 by default"
+            }
+          },
+          "returns": []
+        },
+        "setUndoHistory": {
+          "desc": "Changes the history instance used (useful for a per-window/panel undo). nil restores the default history.",
+          "params": {
+            "history": {
+              "type": "table|nil",
+              "desc": "History instance"
+            }
+          },
+          "returns": []
+        },
+        "clearUndoHistory": {
+          "desc": "Clears the undo and redo history; past actions become irreversible.",
+          "params": {},
+          "returns": []
+        },
+        "setVisualizationType": {
+          "desc": "Enables/disables a registered visualization type (depending on its ConVar/LuaVar/Custom/Setting type) then calls its optional callback. Ignores an unknown name.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Type name"
+            },
+            "on": {
+              "type": "boolean",
+              "desc": "true to enable"
+            }
+          },
+          "returns": []
+        },
+        "getVisualizationType": {
+          "desc": "Current value of a visualization type; nil if the name is unknown.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "Type name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean|nil",
+              "desc": "true if active"
+            }
+          ]
+        },
+        "getVisualizationTypes": {
+          "desc": "List of visualization types, sorted by displayName if needed.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Registered types"
+            }
+          ]
+        },
+        "registerVisualizationType": {
+          "desc": "Registers a custom visualization type.",
+          "params": {
+            "typeData": {
+              "type": "table",
+              "desc": "name, displayName, type (editor.varTypes), getter/setter if Custom, optional callback"
+            }
+          },
+          "returns": []
+        },
+        "clearVisualizationTypes": {
+          "desc": "Removes all registered visualization types.",
+          "params": {},
+          "returns": []
+        },
+        "setObjectTypeVisible": {
+          "desc": "Makes a C++ object class visible/invisible in the editor.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Class name"
+            },
+            "visible": {
+              "type": "boolean",
+              "desc": "Visibility"
+            }
+          },
+          "returns": []
+        },
+        "getObjectTypeVisible": {
+          "desc": "Returns whether an object class is rendered.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Class name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if visible"
+            }
+          ]
+        },
+        "setObjectTypeSelectable": {
+          "desc": "Allows or forbids selection of an object class.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Class name"
+            },
+            "selectable": {
+              "type": "boolean",
+              "desc": "Selectable"
+            }
+          },
+          "returns": []
+        },
+        "getObjectTypeSelectable": {
+          "desc": "Returns whether an object class is selectable.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Class name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if selectable"
+            }
+          ]
+        },
+        "selectEditMode": {
+          "desc": "Activates an edit mode: deactivates the old one (onDeactivate, onEditorEditModeDeactivated hook, pop of its actionMap), activates the new one (onActivate, onEditorEditModeActivated hook, push of its actionMap at maximum priority) then emits onEditorEditModeChanged(old, new). Mode fields: displayName, onActivate, onDeactivate, onUpdate, onCut, onCopy, onPaste, onDuplicate, onSelectAll, onDeselect, onDeleteSelection, onToolbar, actionMap, icon, iconTooltip, hideObjectIcons.",
+          "params": {
+            "newEditMode": {
+              "type": "table|nil",
+              "desc": "Edit mode table (nil for none)"
+            }
+          },
+          "returns": []
+        },
+        "getCurrentEditModeName": {
+          "desc": "Key of the current mode in editor.editModes, \"\" if none.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Name"
+            }
+          ]
+        },
+        "cut": {
+          "desc": "Cut: calls onCut of the current edit mode then the onEditorCut hook.",
+          "params": {},
+          "returns": []
+        },
+        "copy": {
+          "desc": "Copy: calls onCopy of the current mode then the onEditorCopy hook.",
+          "params": {},
+          "returns": []
+        },
+        "paste": {
+          "desc": "Paste: calls onPaste of the current mode then the onEditorPaste hook.",
+          "params": {},
+          "returns": []
+        },
+        "duplicate": {
+          "desc": "Duplicate: calls onDuplicate of the current mode then the onEditorDuplicate hook.",
+          "params": {},
+          "returns": []
+        },
+        "selectAll": {
+          "desc": "Select all: calls onSelectAll of the current mode then the onEditorSelectAll hook.",
+          "params": {},
+          "returns": []
+        },
+        "deselect": {
+          "desc": "Deselect: calls onDeselect of the current mode then the onEditorDeselect hook.",
+          "params": {},
+          "returns": []
+        },
+        "deleteSelection": {
+          "desc": "Delete selection: calls onDeleteSelection of the current mode, emits onEditorDeleteSelection and clears editor.selection.",
+          "params": {},
+          "returns": []
+        },
+        "getLevelName": {
+          "desc": "Name of the current level (last folder of the mission path).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Level name"
+            }
+          ]
+        },
+        "getLevelPath": {
+          "desc": "Path of the current level folder, \"\" if unknown.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path"
+            }
+          ]
+        },
+        "doNewLevel": {
+          "desc": "For the UI: offers to save, opens a folder picker under /levels, copies the template level to the new folder, then newLevel() and openLevel().",
+          "params": {},
+          "returns": []
+        },
+        "doOpenLevel": {
+          "desc": "For the UI: offers to save, opens a folder picker under /levels and opens the chosen level.",
+          "params": {},
+          "returns": []
+        },
+        "doSaveLevel": {
+          "desc": "For the UI: saves the level, or calls doSaveLevelAs if levelPath is empty.",
+          "params": {},
+          "returns": []
+        },
+        "doSaveLevelAs": {
+          "desc": "For the UI: folder picker, copies the level folder to the new one then saveLevelAs. Refuses /levels directly (a subfolder is required).",
+          "params": {},
+          "returns": []
+        },
+        "enableHeadless": {
+          "desc": "Enables/disables a tool's headless mode: saves and loads window layouts, sets editor.headless/headlessToolName and emits onEditorHeadlessChange(enabled, toolName).",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "Enable or not"
+            },
+            "toolName": {
+              "type": "string",
+              "desc": "Tool name"
+            }
+          },
+          "returns": []
+        },
+        "isHeadlessToolActive": {
+          "desc": "Returns whether this tool is currently in headless mode.",
+          "params": {
+            "toolName": {
+              "type": "string",
+              "desc": "Tool name"
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if active"
+            }
+          ]
+        },
+        "muteAudio": {
+          "desc": "Mutes the master audio channel (remembers the volume) or restores it.",
+          "params": {
+            "muteIt": {
+              "type": "boolean|nil",
+              "desc": "true or nil to mute, false to restore"
+            }
+          },
+          "returns": []
+        },
+        "linkifyPath": {
+          "desc": "Creates a .link file (JSON {path = targetPath}) in the level folder pointing to targetPath, and returns the link path (without .link). Returns targetPath as is if no level is open, \"\" if targetPath is empty.",
+          "params": {
+            "targetPath": {
+              "type": "string",
+              "desc": "Target resource path"
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path in the level"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

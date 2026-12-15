@@ -1,0 +1,275 @@
+{
+  "path": "lua/ge/extensions/ui/gridSelectorUtils/filterModule.lua",
+  "module": "Grid selector utility: manages filter state (\"set\" value-set filters and \"range\" filters), the search text, filter locking and the computation of the active filters list displayed as chips. Backends (vehicles, gameplay, etc.) create an instance via `create`, providing the function that builds the filters from their item list.",
+  "notes": [
+    "A filter is described in filterList by { propName, propKey, type = 'set'|'range', options, min, max }. filterByProp[propName] is { [option] = bool } for a set and { min, max } for a range.",
+    "toggleFilter: if all options are enabled, keeps only the clicked option; otherwise toggles the option; if everything becomes false, everything is re-enabled. Locked options are not modified.",
+    "BUG: unlockFilter tests `if not lockedFiltersByProp[propName] then lockedFiltersByProp[propName] = nil` (inverted condition): it never unlocks anything. Only clearLockedFilters releases the locks.",
+    "Probable BUG: updateFilters tests `type(lockedOptions) == 'table'` while lockedFiltersByProp[propName] is always a table; the \"range\" branch is never reached.",
+    "Caches are invalidated by an internal flag (filtersDirty); passesFilters and getValidFilters recompute validFilters if needed. passesFilters always returns true without customPassesFiltersFunction.",
+    "A filter's option can be a table: its value is option.value, otherwise option.id, otherwise option.name."
+  ],
+  "functions": {
+    "create": {
+      "desc": "Creates a filter management instance.",
+      "params": {
+        "createFiltersFunction": {
+          "type": "function|nil",
+          "desc": "(configList) -> filterList, filterByProp, commonFilters; called by initializeFilters."
+        },
+        "commonFilters": {
+          "type": "table[]|nil",
+          "desc": "List of { propName, option } pairs considered \"common\" filters."
+        },
+        "rangeFilters": {
+          "type": "table|nil",
+          "desc": "Accepted but unused in the code."
+        },
+        "dictFilters": {
+          "type": "table|nil",
+          "desc": "Accepted but unused in the code."
+        },
+        "backendName": {
+          "type": "string|nil",
+          "desc": "Backend name, default \"gridSelector\" (not used afterwards)."
+        },
+        "customPassesFiltersFunction": {
+          "type": "function|nil",
+          "desc": "(itemData, validFilters, searchText) -> boolean; used by passesFilters."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Instance (see classes.instance)."
+        }
+      ]
+    }
+  },
+  "classes": {
+    "instance": {
+      "desc": "Object returned by create().",
+      "functions": {
+        "initializeFilters": {
+          "desc": "Calls createFiltersFunction(configList) and replaces filterList, filterByProp and optionally commonFilters.",
+          "params": {
+            "configList": {
+              "type": "any",
+              "desc": "Data passed to the creation function."
+            }
+          }
+        },
+        "getFilters": {
+          "desc": "Returns the full state for the UI.",
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{ filterList, filterByProp, commonFilters, lockedFiltersByProp, activeFilters, onlyCommonFilters }."
+            }
+          ]
+        },
+        "getActiveFilters": {
+          "desc": "Returns the list of active filters (displayText, propName, propValue, isActive, iconType, type).",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Active filters, in filterList order."
+            }
+          ]
+        },
+        "updateFilters": {
+          "desc": "Replaces filterByProp with newFilters while keeping the locked values.",
+          "params": {
+            "newFilters": {
+              "type": "table",
+              "desc": "New filterByProp state."
+            }
+          }
+        },
+        "toggleFilter": {
+          "desc": "Toggles an option of a set filter (see notes). Ignored if the option is locked.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Filtered property."
+            },
+            "option": {
+              "type": "string|number",
+              "desc": "Option value."
+            }
+          }
+        },
+        "updateRangeFilter": {
+          "desc": "Sets min and max of a range filter (ignored if locked).",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "min": {
+              "type": "number",
+              "desc": "Minimum."
+            },
+            "max": {
+              "type": "number",
+              "desc": "Maximum."
+            }
+          }
+        },
+        "resetRangeFilter": {
+          "desc": "Resets a range filter to its default bounds.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            }
+          }
+        },
+        "resetSetFilter": {
+          "desc": "Re-enables all options of a set filter.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            }
+          }
+        },
+        "clearAllFilters": {
+          "desc": "Resets all range and set filters then clears the search text."
+        },
+        "lockFilter": {
+          "desc": "Locks the current state of a filter (range: min/max; set: the given options or all).",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "List of options to lock (set)."
+            }
+          }
+        },
+        "unlockFilter": {
+          "desc": "Intended to unlock a filter; has no effect because of a bug (see notes).",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "options": {
+              "type": "table|nil",
+              "desc": "Not used."
+            }
+          }
+        },
+        "isFilterLocked": {
+          "desc": "Returns whether an option (or any option if option is nil) of a property is locked.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "option": {
+              "type": "any",
+              "desc": "Specific option or nil."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if locked."
+            }
+          ]
+        },
+        "lockFilterMode": {
+          "desc": "Locks a filter in a mode: range -> sets the given min/max; set -> all options to false then those of `options` (table option -> bool) to the given value, all locked.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "options": {
+              "type": "table",
+              "desc": "{min, max} for range or { [option] = bool } for set."
+            }
+          }
+        },
+        "lockFilterModeExclusive": {
+          "desc": "Set filters only: all options set to false and locked, except those of allowedOptions set to true and unlocked.",
+          "params": {
+            "propName": {
+              "type": "string",
+              "desc": "Property."
+            },
+            "allowedOptions": {
+              "type": "table|nil",
+              "desc": "List of allowed options."
+            }
+          }
+        },
+        "clearLockedFilters": {
+          "desc": "Removes all locks."
+        },
+        "calculateActiveFilters": {
+          "desc": "Computes the filters that differ from the default values.",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Active filters."
+            },
+            {
+              "type": "boolean",
+              "desc": "true if there is at least one active non-common filter."
+            }
+          ]
+        },
+        "setupValidFilters": {
+          "desc": "Rebuilds the internal list of effectively restrictive filters (used by passesFilters)."
+        },
+        "getValidFilters": {
+          "desc": "Returns the list of restrictive filters (recomputed if needed).",
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Valid filters with current values."
+            }
+          ]
+        },
+        "passesFilters": {
+          "desc": "Tests an item with customPassesFiltersFunction(itemData, validFilters, searchText); true if no function is provided.",
+          "params": {
+            "itemData": {
+              "type": "any",
+              "desc": "Item to test."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the item passes."
+            }
+          ]
+        },
+        "getSearchText": {
+          "desc": "Returns the search text.",
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Text (\"\" by default)."
+            }
+          ]
+        },
+        "setSearchText": {
+          "desc": "Sets the search text (nil becomes \"\") and invalidates the cache.",
+          "params": {
+            "val": {
+              "type": "string|nil",
+              "desc": "Text."
+            }
+          }
+        }
+      }
+    }
+  }
+}

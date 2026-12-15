@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/multiseat.lua",
+  "module": "Flowgraph node \"Multiseat\" (category once_instant, no pin). Enables the 'multiseat' setting once (workOnce) while saving the previous value, then restores it when graph execution stops.",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes self.activated to false.",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "Resets self.activated to false when the graph starts.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Reads the 'multiseat' setting (default false), stores it in self.previous then sets 'multiseat' to true via settings.setValue.",
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "If the node had enabled multiseat, restores the original value of the setting.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

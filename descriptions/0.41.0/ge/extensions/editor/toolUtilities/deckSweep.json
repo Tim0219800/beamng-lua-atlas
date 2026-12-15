@@ -1,0 +1,39 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/deckSweep.lua",
+  "module": "'Deck sweep': sweeps a cambered slab along an arbitrary centerline to produce ONE single mesh. The section (cambered roadway at the line, flat sidewalks on the outside, vertical sides, flat underside) is placed at each station of the dense line; the stations are decimated according to a chord tolerance (plan and vertical separate); each end can taper into a skirt (sloped top, underside raised into a thin lip) to blend into the ground. Widths can vary per station. Depends on editor/toolUtilities/meshPart and editor/heroRoadEditor/meshRefine.",
+  "notes": [
+    "The tolerance opts.tol is required (used by meshRefine.decimateStations); opts.tolZ nil = tol also bounds the vertical.",
+    "chamfer.atStart / chamfer.atEnd = false leave the end square (the slab butts against another one).",
+    "If sec.topMat == sec.bodyMat a single part is returned, otherwise two (body then top).",
+    "UVs are metric: u = abscissa along the deck, v = lateral offset (top/soffit) or height (sides)."
+  ],
+  "functions": {
+    "build": {
+      "desc": "Sweeps the deck along the dense line `dp`. Returns the mesh parts and the indices of the kept dense stations, or nil if the line is degenerate (fewer than 2 points or length < 1 mm).",
+      "params": {
+        "dp": {
+          "type": "table",
+          "desc": "Dense line of vec3 or tables {x,y,z}."
+        },
+        "sec": {
+          "type": "table",
+          "desc": "{ extL, extR, fwL, fwR (numbers or per-station arrays: left/right roadway half-width and sidewalk width), crown (crown dip), flatEnd (m over which the crown fades to flat at each end; nil/0 = none), slabT (slab thickness), topMat, bodyMat, chamfer = { len, drop, lipT, atStart?, atEnd? } | nil }"
+        },
+        "opts": {
+          "type": "table",
+          "desc": "{ tol (plan chord tolerance, m), tolZ (vertical tolerance, m; nil = tol), maxSeg (largest kept interval, m) }"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "List of mesh parts ({ bodyPart[, topPart] })."
+        },
+        {
+          "type": "integer[]",
+          "desc": "Indices of kept dense stations."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "path": "lua/ge/extensions/flowgraph/modules/trafficModule.lua",
+  "module": "Flowgraph module (moduleOrder 0) that wraps gameplay_traffic and gameplay_parking for traffic nodes. It remembers whether the flowgraph itself enabled traffic (trafficActive) or parked cars (parkedCarsActive) so as to disable them on stop only if it enabled them, unless keepTrafficState is true.",
+  "notes": [
+    "On stop (without keepTrafficState), if traffic was active, it resets the traffic and pursuit variables (setTrafficVars, setPursuitVars) and the parking ones, then disables traffic and parked cars.",
+    "keepTrafficState is set back to false on every stop."
+  ],
+  "functions": {
+    "init": {
+      "desc": "Called when the module is created: trafficActive, parkedCarsActive and keepTrafficState are false.",
+      "internal": true
+    },
+    "updateTrafficState": {
+      "desc": "Updates trafficActive from gameplay_traffic.getTrafficData(). Use only if the flowgraph changed the traffic state.",
+      "params": {}
+    },
+    "updateParkedCarsState": {
+      "desc": "Updates parkedCarsActive from gameplay_parking.getParkedCarsData().",
+      "params": {}
+    },
+    "insertTraffic": {
+      "desc": "Adds a vehicle to the traffic (gameplay_traffic.insertTraffic) and updates the state.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "vehicle id"
+        }
+      }
+    },
+    "removeTraffic": {
+      "desc": "Removes a vehicle from the traffic (gameplay_traffic.removeTraffic) and updates the state.",
+      "params": {
+        "id": {
+          "type": "integer",
+          "desc": "vehicle id"
+        }
+      }
+    },
+    "activateTraffic": {
+      "desc": "Enables traffic (gameplay_traffic.activate) with a list of vehicles.",
+      "params": {
+        "vehList": {
+          "type": "integer[]|nil",
+          "desc": "vehicle ids (inferred from code)"
+        }
+      }
+    },
+    "deactivateTraffic": {
+      "desc": "Disables traffic (gameplay_traffic.deactivate), only if it was enabled by the flowgraph.",
+      "params": {}
+    },
+    "activateParkedCars": {
+      "desc": "Enables parked cars (gameplay_parking.processVehicles(vehList)).",
+      "params": {
+        "vehList": {
+          "type": "integer[]|nil",
+          "desc": "vehicle ids (inferred from code)"
+        }
+      }
+    },
+    "deactivateParkedCars": {
+      "desc": "Disables parked cars (processVehicles without arguments), only if enabled by the flowgraph.",
+      "params": {}
+    },
+    "executionStopped": {
+      "desc": "Called when the project stops: resets the traffic, pursuit and parking variables then disables traffic and parked cars, unless keepTrafficState is true.",
+      "internal": true
+    }
+  }
+}

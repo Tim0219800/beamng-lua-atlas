@@ -1,0 +1,130 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/splineLock.lua",
+  "module": "Lock state shared by the editor's custom spline tools. A locked spline (isEnabled == false) stays in its tool, but the generated objects belong to the level: they are saved (canSave = true) and collide. An unlocked spline produces transient preview objects (canSave = false, no collision). Each tool calls sync() from its rebuild, and provides an iterator `each(fn)` that calls fn(obj, collides, isParked) for each object it owns. While locked, the tool neither moves nor redoes the existing objects: manual touch-ups are kept.",
+  "usage": "local lock = require('editor/toolUtilities/splineLock')\nlocal applied = {}\nlocal function each(fn) for _, o in ipairs(myObjs) do fn(o, true, false) end end\nlock.sync(applied, spline, 'myTool', each)",
+  "notes": [
+    "`each` receives fn(obj, collides, isParked); isParked = object owned but outside the result (hidden for reuse), left as is.",
+    "capture/restore ignore DecalRoad, MeshRoad and River (placed by their nodes, not by a transform).",
+    "All objects tagged with the dynamic fields sourceTool, sourceSplineId and sourceSplineName.",
+    "sync does nothing if the lock state has not changed since the last applied one; a new unlocked spline is considered already in the \"live\" state."
+  ],
+  "functions": {
+    "dropDeleted": {
+      "desc": "Removes from a list the references to objects that no longer exist (e.g. deleted by hand in the scene tree). Compacts the list in place.",
+      "params": {
+        "list": {
+          "type": "table",
+          "desc": "Array of scene objects, modified in place."
+        }
+      },
+      "returns": []
+    },
+    "tag": {
+      "desc": "Marks a generated object with the source spline (dynamic fields sourceTool, sourceSplineId, sourceSplineName) to find it in the scene tree or the inspector.",
+      "params": {
+        "obj": {
+          "type": "userdata",
+          "desc": "Scene object."
+        },
+        "toolName": {
+          "type": "string",
+          "desc": "Tool name."
+        },
+        "spline": {
+          "type": "table",
+          "desc": "Spline with .id and .name."
+        }
+      },
+      "returns": []
+    },
+    "applyObject": {
+      "desc": "Puts a generated object in the lock state: canSave = isLocked, and collisionType = 'Collision Mesh' if locked and `collides`, otherwise 'None'.",
+      "params": {
+        "obj": {
+          "type": "userdata",
+          "desc": "Scene object."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "desc": "Spline locked."
+        },
+        "collides": {
+          "type": "boolean|nil",
+          "desc": "Collision once locked; nil leaves the collision unchanged."
+        }
+      },
+      "returns": []
+    },
+    "hasAny": {
+      "desc": "True if the tool still owns at least one live (non-parked) object for the spline.",
+      "params": {
+        "each": {
+          "type": "function",
+          "desc": "Tool iterator."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "A live object exists."
+        }
+      ]
+    },
+    "sync": {
+      "desc": "Aligns the generated objects of a spline with its lock state. Only acts if the state differs from the last applied one (`applied` table id -> isLocked). Updates the scene folder (canSave, tag), the objects (applyObject, tag, put back in the folder if moved by hand). On unlock, deletes the objects in the folder carrying the spline's tag but not owned by the tool. Calls be:reloadCollision().",
+      "params": {
+        "applied": {
+          "type": "table<any, boolean>",
+          "desc": "Table spline id -> last applied state; modified."
+        },
+        "spline": {
+          "type": "table",
+          "desc": "Spline (id, name, isEnabled, sceneTreeFolderId)."
+        },
+        "toolName": {
+          "type": "string",
+          "desc": "Tool name, used for the tag."
+        },
+        "each": {
+          "type": "function",
+          "desc": "Tool iterator."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "True if an action was taken."
+        }
+      ]
+    },
+    "capture": {
+      "desc": "Records the hand-editable state of a spline's objects (transform, scale, shape for TSStatic, folder), keyed by object id. To be taken before an unlock that resets them, so it can be undone.",
+      "params": {
+        "each": {
+          "type": "function",
+          "desc": "Tool iterator."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "id -> { xf, scale, shape, groupId }."
+        }
+      ]
+    },
+    "restore": {
+      "desc": "Puts a capture back in place after the re-lock that undoes an unlock: shape (shapeName + postApply), transform, scale, folder. Objects created in the meantime and absent from the capture are deleted. Calls be:reloadCollision().",
+      "params": {
+        "rec": {
+          "type": "table",
+          "desc": "Capture result."
+        },
+        "each": {
+          "type": "function",
+          "desc": "Tool iterator."
+        }
+      },
+      "returns": []
+    }
+  }
+}

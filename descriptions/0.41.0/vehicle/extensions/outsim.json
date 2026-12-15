@@ -1,0 +1,10 @@
+{
+  "path": "lua/vehicle/extensions/outsim.lua",
+  "module": "Obsolete file: it only writes an error to the log (with the call trace) saying that something tried to use the old outsim extension, and returns an empty table. The OutSim protocol is handled elsewhere (see https://go.beamng.com/protocols and the protocols module).",
+  "notes": [
+    "The module returns {}: any function called on it will be nil.",
+    "The log error occurs when the file is loaded."
+  ],
+  "fields": {},
+  "functions": {}
+}

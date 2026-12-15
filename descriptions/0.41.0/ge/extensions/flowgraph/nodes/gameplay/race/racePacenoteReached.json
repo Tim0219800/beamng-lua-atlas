@@ -1,0 +1,45 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/race/racePacenoteReached.lua",
+  "module": "Flowgraph node \"Race Pacenote Reached\" (category logic, tag scenario). Lets a pulse through when a vehicle reaches a pacenote of the race (events.pacenoteReached). Outputs: flow (pulse) and note (pacenote text, race.path.pacenotes.objects[id].note).",
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Initializes data.detailed = false (unused).",
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "Flowgraph manager."
+            }
+          },
+          "internal": true
+        },
+        "drawMiddle": {
+          "desc": "Empty.",
+          "params": {
+            "builder": {
+              "type": "table",
+              "desc": "Node constructor."
+            },
+            "style": {
+              "type": "table",
+              "desc": "Style."
+            }
+          },
+          "internal": true
+        },
+        "work": {
+          "desc": "Sets flow and note according to the vehicle's events.",
+          "params": {
+            "args": {
+              "type": "table",
+              "desc": "Flowgraph engine arguments (unused)."
+            }
+          },
+          "internal": true
+        }
+      }
+    }
+  }
+}

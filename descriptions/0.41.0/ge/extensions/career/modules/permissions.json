@@ -1,0 +1,32 @@
+{
+  "path": "lua/ge/extensions/career/modules/permissions.lua",
+  "module": "Career permissions system. An action (tag such as vehicleModification, vehicleSelling, interactRefuel, recoveryTowToRoad...) can be allowed, warning, forbidden or hidden. The module decides nothing itself: it emits the onCheckPermission(tags, permissions, additionalData) hook and keeps the most restrictive answer given by extensions (e.g. an activity in progress).",
+  "usage": "local st = career_modules_permissions.getStatusForTag({\"vehicleSelling\"})\nif st.permission == \"forbidden\" then ... end",
+  "notes": [
+    "Priority: allowed < warning < forbidden < hidden.",
+    "The allow field of the result is true only if the retained permission is \"warning\"; if no extension answers, the result is {permission = \"allowed\", allow = true}. For \"allowed\" returned by an extension, allow is therefore false (apparent inconsistency in the code).",
+    "Extensions answer by inserting {permission, label, penalty} into the hook's permissions table."
+  ],
+  "functions": {
+    "getStatusForTag": {
+      "desc": "Queries the extensions via the onCheckPermission hook and returns the most restrictive permission for the given tags.",
+      "params": {
+        "tags": {
+          "type": "string|string[]",
+          "desc": "A tag or a list of tags (a string is wrapped in a table)."
+        },
+        "additionalData": {
+          "type": "any",
+          "desc": "Data passed as is to the hook."
+        }
+      },
+      "returns": [
+        {
+          "type": "{allow: boolean, permission: string, label: any, type: string, penalty: any}",
+          "desc": "Retained status; type is \"text\"."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

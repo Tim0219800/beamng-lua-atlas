@@ -1,0 +1,274 @@
+{
+  "path": "lua/ge/extensions/editor/main.lua",
+  "module": "Core of the World Editor: defines the global `editor` (editor = M). It loads all the extensions in lua/ge/extensions/editor/ (those containing \"M.onEditor\" or \"M.onExtension\", except editor_main), initializes the editor/api/* modules, manages the preferences (settings/editor/preferences.json), the state (settings/editor/currentState.json) and the activation/deactivation of the editor (free camera, action maps, hidden CEF, layout, audio). The other editor extensions add their functions to the `editor` table.",
+  "usage": "editor_main.toggleActive()          -- opens/closes the editor\neditor.logInfo(\"message\")\nlocal v = editor.getPreference(\"camera.general.freeCameraMoveSpeed\")",
+  "notes": [
+    "setEditorActive does not toggle immediately: it sets a request processed in onUpdate after 3 frames of loading screen (splash).",
+    "Closing the editor is refused (silent return) if editor.anyToolDirty() is true.",
+    "Safe mode (safeMode): only the extensions in the safeModeExtensionNames list are loaded.",
+    "An extension can be disabled via settings/editor/extensions.json (key = short name, field disabled).",
+    "editor.setPreference and editor.getPreference are only defined after the first loadPreferences().",
+    "The same script also handles the automatic launch with the -worldEditor argument (onFirstUpdate) and the reactivation after a Lua reload (onSerialize/onDeserialized)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "{\"core_camera\"}."
+    },
+    "initialized": {
+      "type": "boolean",
+      "desc": "True when the editor extensions are loaded and initialized."
+    },
+    "active": {
+      "type": "boolean",
+      "desc": "True when the editor is active (open)."
+    },
+    "safeMode": {
+      "type": "boolean|nil",
+      "desc": "True if the editor was launched in safe mode."
+    },
+    "extensionNames": {
+      "type": "table<integer, string>",
+      "desc": "Names (editor_xxx) of the editor extensions currently loaded."
+    },
+    "allExtensionNames": {
+      "type": "table<integer, string>",
+      "desc": "Short names of all the editor extensions found on disk."
+    },
+    "additionalActionMaps": {
+      "type": "table",
+      "desc": "Additional action maps pushed when the editor is activated and popped when it is deactivated."
+    },
+    "preferencesRegistry": {
+      "type": "any",
+      "desc": "Preferences registry (editor/api/preferencesRegistry)."
+    }
+  },
+  "functions": {
+    "log": {
+      "desc": "Writes an Info-level message to the log, tag \"editor\".",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        }
+      }
+    },
+    "logInfo": {
+      "desc": "Log alias (Info level, tag \"editor\").",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        }
+      }
+    },
+    "logDebug": {
+      "desc": "Debug-level message, tag \"editor\".",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        }
+      }
+    },
+    "logError": {
+      "desc": "Error-level message, tag \"editor\".",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        }
+      }
+    },
+    "logWarn": {
+      "desc": "Warning-level message, tag \"editor\".",
+      "params": {
+        "msg": {
+          "type": "string",
+          "desc": "Message."
+        }
+      }
+    },
+    "loadPreferences": {
+      "desc": "Reloads the preferences from settings/editor/preferences.json, defines editor.setPreference/getPreference and migrates the old preferences.",
+      "params": {}
+    },
+    "savePreferences": {
+      "desc": "Writes the preferences to settings/editor/preferences.json.",
+      "params": {}
+    },
+    "loadExtensionsSettings": {
+      "desc": "Reads settings/editor/extensions.json into editor.extensionsSettings (empty table if absent).",
+      "params": {}
+    },
+    "saveExtensionsSettings": {
+      "desc": "Writes editor.extensionsSettings to settings/editor/extensions.json.",
+      "params": {}
+    },
+    "loadEditorExtension": {
+      "desc": "Hot-loads an editor extension: registers its preferences, then calls its onEditorRegisterApi, onEditorInitialized and onEditorActivated.",
+      "params": {
+        "name": {
+          "type": "string",
+          "desc": "Extension name, e.g. \"editor_myTool\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "The extension table, or nil if loading failed."
+        }
+      ]
+    },
+    "loadEditorExtensions": {
+      "desc": "Loads several editor extensions at once (preferences registered first, then RegisterApi/Initialized/Activated hooks for each).",
+      "params": {
+        "names": {
+          "type": "table<integer, string>",
+          "desc": "Extension names."
+        }
+      }
+    },
+    "unloadEditorExtension": {
+      "desc": "Unloads a loaded editor extension: calls its onEditorDeactivated then onEditorShutdown, then extensions.unload.",
+      "params": {
+        "extName": {
+          "type": "string",
+          "desc": "Name of the loaded extension."
+        }
+      }
+    },
+    "initializeModules": {
+      "desc": "Loads and initializes the editor/api/* modules (gui, core, assets, camera, dataBlock, decal, gizmo, material, navigation, object, roadRiver, sketch, terrain, forest, proceduralContentGenerator), then emits onEditorModulesInitialized. No effect if already done.",
+      "params": {},
+      "internal": true
+    },
+    "saveState": {
+      "desc": "Saves the editor state: emits onEditorSaveState(state) then writes the JSON. No effect if the editor was not initialized in this session.",
+      "params": {
+        "filePath": {
+          "type": "string|nil",
+          "desc": "Target file; settings/editor/currentState.json by default."
+        }
+      }
+    },
+    "loadState": {
+      "desc": "Reads the editor state file (warns if the format version differs).",
+      "params": {
+        "filePath": {
+          "type": "string|nil",
+          "desc": "Source file; settings/editor/currentState.json by default."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "The state read, or an empty table."
+        }
+      ]
+    },
+    "setEditorActive": {
+      "desc": "Requests the activation or deactivation of the editor; applied in onUpdate after a few splash frames.",
+      "params": {
+        "activate": {
+          "type": "boolean",
+          "desc": "true to open, false to close."
+        },
+        "safeMode": {
+          "type": "boolean|nil",
+          "desc": "true to start in safe mode."
+        }
+      }
+    },
+    "toggleActive": {
+      "desc": "Toggles the editor's active state (via setEditorActive).",
+      "params": {
+        "safeMode": {
+          "type": "boolean|nil",
+          "desc": "Safe mode on opening."
+        }
+      }
+    },
+    "isEditorActive": {
+      "desc": "Returns whether the editor is active.",
+      "params": {},
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "editor.active."
+        }
+      ]
+    },
+    "shutdown": {
+      "desc": "Closes the editor, emits onEditorShutdown, unloads all the editor extensions and sets initialized/active back to false.",
+      "params": {}
+    },
+    "onClientStartMission": {
+      "desc": "Called when a level starts: sets initialized and modulesInitialized back to false and reapplies the current active state.",
+      "params": {},
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Called at the end of a level: saves the state, shows the apps again (ShowApps), offers to save if modified, then shutdown().",
+      "params": {},
+      "internal": true
+    },
+    "onPreWindowClose": {
+      "desc": "Called before the game window closes: editor.checkDirtyAndSave() if available.",
+      "params": {},
+      "internal": true
+    },
+    "onPreExit": {
+      "desc": "Called before the game exits. Empty body.",
+      "params": {},
+      "internal": true
+    },
+    "onExit": {
+      "desc": "Called when the game exits: sets editor.active to false and saves the state.",
+      "params": {},
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook. Empty body.",
+      "params": {},
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Called on unload: editor.shutdown().",
+      "params": {},
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Called every frame: processes the activation/deactivation request (shows the editorSplash.png loading image for 3 frames, then applies).",
+      "params": {},
+      "internal": true
+    },
+    "onSerialize": {
+      "desc": "Called before a Lua reload: saves the camera, active state, dirty, headless, edit mode, window positions and the cleanExit preference; deactivates the editor.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Data handed back to onDeserialized."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Called after a Lua reload: restores active/dirty/headless/edit mode and exposes the data in editor_main.serializedData.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Table returned by onSerialize."
+        }
+      },
+      "internal": true
+    },
+    "onFirstUpdate": {
+      "desc": "Called on the first update: reactivates the editor if it was active before the reload, and opens it automatically if the game was launched with -worldEditor.",
+      "params": {},
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/render/graph.lua",
+  "module": "Rendering of speed bars and the AI navigation graph (roadArchitect / drivePath lineage): speed bars and curve, navgraph node selection and overlay of the world AI graph. Separate from render.lua because only the graph and speed tools use it. Composite module that draws via render/spheres, lines, tris and markup, with its own pool of temporary vec3s.",
+  "notes": [
+    "Bar heights are the speed (m/s) multiplied by geom.getBarScale(), placed on the ground found by util.vertRaycast.",
+    "unitsInt: 0 or other = m/s, 1 = mph, 2 = kph (util.msToMph / util.msToKph).",
+    "Failing speeds (vels/velLimits empty), 30.0 m/s is used.",
+    "renderWorldGraphNodes uses the kd-tree graph.kdNodes; the graph expects nodeX/nodeY/nodeZ/nodeDepth, optionally nodeGroupId, groupCols, defaultNodeCol and sphereRadius (default 1.5)."
+  ],
+  "functions": {
+    "renderVelocities": {
+      "desc": "Draws the speed bars of a spline: ceiling curve (Catmull-Rom over barPoints) colored by height, drop lines to the ground and speed labels at each point. No effect for fewer than 2 nodes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline with nodes, barPoints, vels, velLimits, isLoop."
+        },
+        "isBarsLimit": {
+          "type": "boolean",
+          "desc": "true: uses velLimits (limits), false: vels (actual values)."
+        },
+        "unitsInt": {
+          "type": "integer",
+          "desc": "Display unit: 0 m/s, 1 mph, 2 kph."
+        },
+        "elevScale": {
+          "type": "number",
+          "desc": "Height corresponding to the red of the color ramp."
+        }
+      },
+      "returns": []
+    },
+    "renderVelocitiesGraph": {
+      "desc": "Like renderVelocities for a graph path: if spline.divPoints exists, the curve follows the computed navgraph path and speeds are linearly interpolated between the chosen nodes (graphNodes/graphPath); otherwise falls back to barPoints. Labels only at the chosen nodes.",
+      "params": {
+        "spline": {
+          "type": "table",
+          "desc": "Spline with graphNodes, graphPath, divPoints, barPoints, vels, velLimits, isLoop."
+        },
+        "unitsInt": {
+          "type": "integer",
+          "desc": "Display unit: 0 m/s, 1 mph, 2 kph."
+        },
+        "elevScale": {
+          "type": "number",
+          "desc": "Elevation color scale."
+        },
+        "isBarsLimit": {
+          "type": "boolean",
+          "desc": "true: velLimits, false: vels."
+        }
+      },
+      "returns": []
+    },
+    "renderNavGraph": {
+      "desc": "Draws the navigation graph: triangulated ribbons between spheres, centerline and node spheres with halo. The hovered node pulses.",
+      "params": {
+        "navGraph": {
+          "type": "table|nil",
+          "desc": "Graph with lines (pL, pR, qL, qR, cL, cR) and nodes (table of vec3)."
+        },
+        "hoverNode": {
+          "type": "vec3|nil",
+          "desc": "Hovered node (compared by identity)."
+        }
+      },
+      "returns": []
+    },
+    "renderGraphPath": {
+      "desc": "Draws a graph path: path node spheres and lines between consecutive nodes.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "List of node keys in graphData.nodes."
+        },
+        "graphData": {
+          "type": "table",
+          "desc": "Graph data with the nodes field."
+        }
+      },
+      "returns": []
+    },
+    "renderChosenNodes": {
+      "desc": "Draws the chosen navGraph nodes with a large pulsing sphere (to indicate they are part of the selection) and a numbered label.",
+      "params": {
+        "nodes": {
+          "type": "table",
+          "desc": "List of chosen node keys."
+        },
+        "graphData": {
+          "type": "table",
+          "desc": "Graph data with the nodes field."
+        }
+      },
+      "returns": []
+    },
+    "renderWorldGraphNodes": {
+      "desc": "Draws the spheres of the world AI graph nodes located within the given radius around the camera (kd-tree query). The sphere is placed at nodeZ + nodeDepth + 0.05 m and colored by group if groupCols exists.",
+      "params": {
+        "graph": {
+          "type": "table|nil",
+          "desc": "World graph (nodeCount, kdNodes, nodeX, nodeY, nodeZ, nodeDepth...)."
+        },
+        "drawRadiusMeters": {
+          "type": "number",
+          "desc": "Drawing radius around the camera, in meters."
+        }
+      },
+      "returns": []
+    },
+    "renderWorldGraphNodeBackdrops": {
+      "desc": "Draws enlarged background spheres behind a list of world graph nodes (highlighting).",
+      "params": {
+        "graph": {
+          "type": "table|nil",
+          "desc": "World graph."
+        },
+        "drawRadiusMeters": {
+          "type": "number",
+          "desc": "Drawing radius around the camera, in meters."
+        },
+        "nodeIds": {
+          "type": "integer[]",
+          "desc": "Node identifiers (values <= 0 are ignored)."
+        },
+        "nodeIdCount": {
+          "type": "integer",
+          "desc": "Number of valid identifiers in nodeIds."
+        },
+        "sphereRadiusMul": {
+          "type": "number|nil",
+          "desc": "Radius multiplier (default 1.6)."
+        },
+        "col": {
+          "type": "integer|nil",
+          "desc": "Packed color (default style.colourNodeDull)."
+        }
+      },
+      "returns": []
+    }
+  }
+}

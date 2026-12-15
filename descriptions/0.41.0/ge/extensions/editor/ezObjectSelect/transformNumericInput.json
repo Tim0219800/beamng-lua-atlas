@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/editor/ezObjectSelect/transformNumericInput.lua",
+  "module": "Small keyboard numeric input buffer for the transform operations of Easy Object Select (as in Blender: typing \"2.5\" during a move). Reads digit keys (top row and numpad), decimal point/comma, minus (flips the sign) and backspace via ImGui, and maintains a string in a state {text, active}.",
+  "usage": "local ni = require(\"editor/ezObjectSelect/transformNumericInput\")\nlocal st = ni.newState()\nni.update(st)          -- every frame\nlocal v = ni.value(st) -- nil as long as nothing valid is entered",
+  "functions": {
+    "newState": {
+      "desc": "Creates an empty input state.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{text = \"\", active = false}."
+        }
+      ],
+      "internal": false
+    },
+    "clear": {
+      "desc": "Clears the text and deactivates the input.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State created by newState."
+        }
+      },
+      "internal": false
+    },
+    "update": {
+      "desc": "Processes the keys pressed this frame: digits, a single decimal point (prefixed with a 0 if the text is empty or \"-\"), minus that toggles the sign, backspace.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Input state, modified in place."
+        },
+        "ignoreTopRowFour": {
+          "type": "boolean|nil",
+          "desc": "If true, ignores the top row key 4 for this frame (useful when it is used for something else)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the text changed."
+        }
+      ],
+      "internal": false
+    },
+    "value": {
+      "desc": "Converts the entered text to a number.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Input state."
+        }
+      },
+      "returns": [
+        {
+          "type": "number|nil",
+          "desc": "Value, or nil if inactive, empty, \"-\" or \".\"."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

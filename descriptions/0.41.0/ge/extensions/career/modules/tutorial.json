@@ -1,0 +1,215 @@
+{
+  "path": "lua/ge/extensions/career/modules/tutorial.lua",
+  "module": "Career tutorial, in 9 steps (01enterVehicle to 09spmSignup). This module is a thin layer over gameplay_tutorial_runtime: it provides the step order, the step extension prefix (career_modules_tutorial_step<id>), the initial prefabs and the end action, and it saves progress in <profile>/career/tutorialState.json.",
+  "notes": [
+    "At career start (onCareerActive), the tutorial only starts if career_career.tutorialEnabled is true.",
+    "At the end of the tutorial: autosave re-enabled, save, default career recovery, player state reset, raw POIs cleared and return to the \"career\" game state.",
+    "An invalid saved step is ignored (back to the first step).",
+    "The control functions return the runtime's boolean and resynchronize progress on success.",
+    "sharedTutorialData is captured at the end of module loading (copy of the runtime's reference)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_tutorial_runtime, _setup, _markers, _damageTracker, _bounds."
+    },
+    "sharedTutorialData": {
+      "type": "table",
+      "desc": "Data shared between steps, from gameplay_tutorial_runtime."
+    }
+  },
+  "functions": {
+    "isActive": {
+      "desc": "Indicates whether the tutorial is in progress.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Runtime result."
+        }
+      ],
+      "internal": false
+    },
+    "getCurrentStep": {
+      "desc": "Returns the id of the current step.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "E.g. \"03basicManeuvers\"."
+        }
+      ],
+      "internal": false
+    },
+    "getStepOrder": {
+      "desc": "Returns the ordered list of step ids.",
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "The 9 steps."
+        }
+      ],
+      "internal": false
+    },
+    "getStepIdByIndex": {
+      "desc": "Returns the step id at a given index (starting from 1).",
+      "params": {
+        "index": {
+          "type": "integer",
+          "desc": "Index in the step order."
+        }
+      },
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "Step id."
+        }
+      ],
+      "internal": false
+    },
+    "start": {
+      "desc": "Starts the tutorial via the runtime.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "activateStep": {
+      "desc": "Directly activates a step.",
+      "params": {
+        "stepId": {
+          "type": "string",
+          "desc": "Step id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "completeStep": {
+      "desc": "Marks a step as completed.",
+      "params": {
+        "stepId": {
+          "type": "string",
+          "desc": "Step id."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "advanceToNextStep": {
+      "desc": "Moves to the next step.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "endTutorial": {
+      "desc": "Ends the tutorial (triggers the configured end action).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        }
+      ],
+      "internal": false
+    },
+    "getCompletedSteps": {
+      "desc": "Returns the completed steps.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "completedSteps from the runtime (empty if none)."
+        }
+      ],
+      "internal": false
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook: configures the runtime, reads tutorialState.json of the current profile and sends the progress to the runtime.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Unload hook: stops the runtime.",
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Profile save hook: writes the progress to tutorialState.json.",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Profile save folder."
+        }
+      },
+      "internal": true
+    },
+    "onCareerActive": {
+      "desc": "Hook called when the career becomes active; starts the tutorial if enabled.",
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "false if the tutorial is disabled."
+        }
+      ],
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Update hook: relays to the runtime.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Pre-render hook: relays to the runtime.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw delta (s)."
+        }
+      },
+      "internal": true
+    },
+    "onGetRawPoiListForTutorial": {
+      "desc": "During the tutorial, adds the \"garage\" point (tutorial_apm_parking) to the POI list on the garageExteriorPark parking spot, with icon, name and big map thumbnail.",
+      "params": {
+        "elements": {
+          "type": "table",
+          "desc": "POI list to fill (table.insert)."
+        }
+      },
+      "internal": true
+    }
+  }
+}

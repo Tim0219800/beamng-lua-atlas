@@ -1,0 +1,24 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/ui/imgui/elemental/imButton.lua",
+  "module": "Flowgraph node \"im Button\" (category repeat_instant, tag imgui): full-width imgui button in the current window. Input \"text\". Outputs: \"down\" (pulse on click), \"hold\" (held, hidden), \"up\" (released, hidden).",
+  "notes": [
+    "States are detected only while the mouse hovers over the button."
+  ],
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)).",
+      "functions": {
+        "_executionStarted": {
+          "desc": "Outputs to false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Draws the button and updates down/hold/up according to the mouse.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

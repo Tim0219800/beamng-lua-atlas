@@ -1,0 +1,187 @@
+{
+  "path": "lua/ge/extensions/editor/inspector.lua",
+  "module": "World Editor Inspector window: displays and edits the fields (static, dynamic, arrays) of the selected object or objects, with specialized editors (vehicle metallic paint, GroundCover billboard UVs, light color/intensity/cookie, DecalData labels) and undo/redo via editor.history. Several instances can coexist, including instances locked to a selection. A modder uses it to register handlers per selection type or field modifiers.",
+  "usage": "editor.registerInspectorTypeHandler(\"my_type\", function(inspectorInfo) ui_imgui.Text(\"My panel\") end)\n-- then: editor.selection = {}; editor.selection.my_type = {1}",
+  "notes": [
+    "The default selection type is \"object\" (handler objectInspectorGui).",
+    "onEditorGui emits the hook onEditorInspectorHeaderGui(inspectorInfo) at the top of the window (used e.g. by editor_lightClassConverter).",
+    "Instance indices are strings (JSON keys), not numbers.",
+    "The class's editor.* functions are installed by onEditorRegisterApi / onExtensionLoaded (registerApi)."
+  ],
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called at load: initializes the collapsible groups and installs the editor.* API (addInspectorInstance, registerInspectorTypeHandler...).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorRegisterApi": {
+      "desc": "Defines editor.checkEditorDirtyFlag and editor.requestInspectorScrollToTopOnceForSelection(selectionId).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorInitialized": {
+      "desc": "Initializes the valueInspector, registers the \"object\" handler, the Window > Inspector menu entry and the custom field editors/labels (BeamNGVehicle.metallicPaintData, GroundCover.billboardUVs, DecalData.texRows/texCols, PointLight/SpotLight color, intensity, cookie).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorActivated": {
+      "desc": "Called when the editor is activated: resets the valueInspector tables and the shared context, then refreshes the selection.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorDeactivated": {
+      "desc": "Called when the editor is deactivated. Empty body.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorGui": {
+      "desc": "Draws each inspector window every frame (closes the instances whose window is no longer visible) and handles the pending night lighting refresh.",
+      "params": {},
+      "internal": true
+    },
+    "onEditorLoadGuiInstancerState": {
+      "desc": "Restores the inspector instances from the editor's saved state.",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "Editor state."
+        }
+      },
+      "internal": true
+    },
+    "onEditorSaveGuiInstancerState": {
+      "desc": "Writes the inspector instances into the editor state (key \"inspectorInstances\").",
+      "params": {
+        "state": {
+          "type": "table",
+          "desc": "State to complete."
+        }
+      },
+      "internal": true
+    },
+    "onEditorObjectSelectionChanged": {
+      "desc": "Called when the selection changes: ends a possible \"pickingLinkTo\" or rebuilds the list of fields common to the selected objects (with usage counter).",
+      "params": {},
+      "internal": true
+    },
+    "onEditorAfterOpenLevel": {
+      "desc": "Called after a level is opened: reloads the datablock lists of the dropdown menus.",
+      "params": {},
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Methods added to the global `editor` table by this module.",
+      "functions": {
+        "checkEditorDirtyFlag": {
+          "desc": "For each selected object, calls inspectUpdate(); if the object is modified (or isEditorDirty), marks the editor as modified (editor.setDirty). Does nothing if already dirty.",
+          "params": {}
+        },
+        "addInspectorInstance": {
+          "desc": "Creates a new inspector window. With a selection, the instance is locked to it (own context); without, it follows the current selection.",
+          "params": {
+            "selection": {
+              "type": "table|nil",
+              "desc": "Selection to lock to (deep copied)."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Index (string key) of the instance."
+            }
+          ]
+        },
+        "closeInspectorInstance": {
+          "desc": "Closes an inspector instance and unregisters its window.",
+          "params": {
+            "idx": {
+              "type": "string",
+              "desc": "Index returned by addInspectorInstance."
+            }
+          }
+        },
+        "getInspectorInstances": {
+          "desc": "Returns the open inspector instances.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "Table index -> instance info."
+            }
+          ]
+        },
+        "getInspectorTypeHandlers": {
+          "desc": "Returns the handlers registered per selection type.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table<string, table>",
+              "desc": "typeName -> {typeName, guiCallback}."
+            }
+          ]
+        },
+        "registerInspectorTypeHandler": {
+          "desc": "Registers the inspector rendering of a selection type (key of editor.selection).",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Type name, e.g. \"object\"."
+            },
+            "guiCallback": {
+              "type": "function",
+              "desc": "ImGui drawing function called with the inspector instance (inferred from the calling code of levelSettings)."
+            }
+          }
+        },
+        "unregisterInspectorTypeHandler": {
+          "desc": "Removes a type handler.",
+          "params": {
+            "typeName": {
+              "type": "string",
+              "desc": "Type name."
+            }
+          }
+        },
+        "registerInspectorFieldModifier": {
+          "desc": "Registers a field modification callback, identified by a unique name.",
+          "params": {
+            "uniqueName": {
+              "type": "string",
+              "desc": "Unique identifier."
+            },
+            "callback": {
+              "type": "function",
+              "desc": "Modification function (signature not detailed here)."
+            }
+          }
+        },
+        "unregisterInspectorFieldModifier": {
+          "desc": "Removes a field modifier.",
+          "params": {
+            "uniqueName": {
+              "type": "string",
+              "desc": "Identifier used at registration."
+            }
+          }
+        },
+        "inspectorHasField": {
+          "desc": "Indicates whether the shared inspector currently displays a field of this name.",
+          "params": {
+            "fieldName": {
+              "type": "string",
+              "desc": "Field name."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the field is present."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

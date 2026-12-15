@@ -1,0 +1,64 @@
+{
+  "path": "lua/ge/extensions/scenario/raceUI.lua",
+  "module": "Bridge between the scenario race and the interface: sends the UI the waypoint progress (WayPointChange), lap progress (RaceLapChange) and time comparisons with the previous lap (RaceCheckpointComparison, RaceTimeComparison). Only reacts to events of player 0's vehicle.",
+  "notes": [
+    "UI events emitted by guihooks.trigger: WayPointChange {current, count} or nil, RaceLapChange {current, count} or nil, RaceCheckpointComparison {timeOut = 5000, time}, RaceTimeComparison {timeOut = 5000, time}.",
+    "The comparisons are only emitted from the second lap (lastTimeId > 1), and are ignored if scenario.disableWaypointTimes is true.",
+    "On each completed lap, a ui_message 'lap N time: X.XXXs' is displayed for 2 s.",
+    "M.initialise is not a hook: it must be called explicitly by the scenario code."
+  ],
+  "fields": {},
+  "functions": {
+    "initialise": {
+      "desc": "Clears the stored waypoint times and clears the waypoint and lap displays on the UI side.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Scenario (unused)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onRaceStart": {
+      "desc": "Race start hook: sends WayPointChange {current = 0, count = N} if the lap configuration has more than one waypoint, and RaceLapChange {current = 1, count = lapCount} if lapCount > 1.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioChange": {
+      "desc": "Scenario state change hook: clears the waypoint display when the scenario is absent or in 'pre-start'.",
+      "params": {
+        "scenario": {
+          "type": "table|nil",
+          "desc": "Current scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceWaypointReached": {
+      "desc": "Hook called on each waypoint reached. For the player's vehicle, stores the time, emits the time comparisons with the previous lap and updates the waypoint progress.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Waypoint data: vehicleId, time, cur, currentLapConfig."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onRaceLap": {
+      "desc": "Hook called on each completed lap. For the player's vehicle, updates the lap number (capped at lapCount), resets the waypoint progress to full and displays the lap time.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Lap data: vehicleId, lap, time (seconds)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

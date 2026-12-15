@@ -1,0 +1,74 @@
+{
+  "path": "lua/ge/extensions/gameplay/missions/unlocks/conditions/missionConditions.lua",
+  "module": "Mission unlock condition types based on the progress of other missions: missionPassed (passed) and missionCompleted (completed). They read mission.saveData.progress[key].aggregate. The progress key can be 'default' (or empty), 'any' (any of them) or a specific key.",
+  "notes": [
+    "If the referenced mission does not exist, an error log is emitted and the condition is false.",
+    "The local function F is not exported: checkAggregateWithKey and getTargetLabel are not accessible from outside.",
+    "The missionFunction block is commented out in the code (inactive)."
+  ],
+  "fields": {
+    "missionPassed": {
+      "type": "table",
+      "desc": "Condition {type='missionPassed', missionId, progressKey}: true if aggregate.passed is true. editorFunction 'displayMissionCondition'."
+    },
+    "missionCompleted": {
+      "type": "table",
+      "desc": "Condition {type='missionCompleted', missionId, progressKey}: true if aggregate.completed is true. editorFunction 'displayMissionConditionWithProgressKey'."
+    }
+  },
+  "classes": {
+    "F": {
+      "desc": "Local helper table (not exported) used by missionPassed and missionCompleted.",
+      "functions": {
+        "checkAggregateWithKey": {
+          "desc": "Checks whether, for the given mission, at least one of the progress keys has the aggregate[field] field true.",
+          "params": {
+            "id": {
+              "type": "string",
+              "desc": "Mission id."
+            },
+            "progressKey": {
+              "type": "string|nil",
+              "desc": "'default'/nil/'' = defaultProgressKey, 'any' = all keys, otherwise a specific key."
+            },
+            "field": {
+              "type": "string",
+              "desc": "Field of aggregate to test (passed, completed...)."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if a key satisfies the field."
+            }
+          ],
+          "internal": true
+        },
+        "getTargetLabel": {
+          "desc": "Builds the condition's translatable label (keys missions.missions.unlock.<verb>.default|any|custom).",
+          "params": {
+            "id": {
+              "type": "string",
+              "desc": "Mission id."
+            },
+            "progressKey": {
+              "type": "string|nil",
+              "desc": "Progress key."
+            },
+            "verb": {
+              "type": "string",
+              "desc": "'pass' or 'complete'."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|string",
+              "desc": "{txt, context} or error text 'Missing Mission: ...'."
+            }
+          ],
+          "internal": true
+        }
+      }
+    }
+  }
+}

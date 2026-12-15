@@ -1,0 +1,42 @@
+{
+  "path": "lua/ge/extensions/telemetry/trackers/performance.lua",
+  "module": "Performance telemetry tracker: reports players' framerate from what the engine already measures for the overlay cycled by Ctrl+F ($fps::avg, min, p99, cpuTime, gpuTime). One \"performance\" event per reading, with no averaging or judgment: the server decides which framerate is too low. The interval (sampleIntervalSeconds, 300 s by default, clamped between 5 and 3600) comes from the server config.",
+  "notes": [
+    "Readings are taken everywhere, menus included; each one says where it comes from: level is nil in menus and paused is set when the simulation is stopped.",
+    "The reading is ignored if $fps::avg is missing or <= 0.",
+    "The event contains fpsAvg, fpsMin, fpsP99, cpuMs, gpuMs and limitedBy (limiting factor according to performanceMetrics)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "telemetry_core."
+    }
+  },
+  "functions": {
+    "onUpdate": {
+      "desc": "Hook called every frame: a single clock call and one comparison; takes a reading when the interval has elapsed.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulated delta time (s); <= 0 marks the reading as paused."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called on load: reads sampleIntervalSeconds from the \"performance\" module config and switches to manual unload.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

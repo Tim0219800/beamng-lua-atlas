@@ -1,0 +1,16 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/environment/getGravity.lua",
+  "module": "Flowgraph node \"Get Gravity\" (category provider, tag environment). Outputs the current global gravity in m/s² (core_environment.getGravity) on the \"gravity\" pin.",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Every frame, writes the gravity to the output pin."
+        }
+      }
+    }
+  }
+}

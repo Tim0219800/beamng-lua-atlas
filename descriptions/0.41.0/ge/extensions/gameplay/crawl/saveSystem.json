@@ -1,0 +1,456 @@
+{
+  "path": "lua/ge/extensions/gameplay/crawl/saveSystem.lua",
+  "module": "File system of the crawl mode. It reads and writes the four types of JSON files of a level, in /levels/<level>/crawls/: *.trail.json (trail), *.boundary.json (boundary zone, gameplay/sites/zone object), *.path.json (path nodes) and *.startingPosition.json (starting position). Each object is loaded on demand then cached, with _filePath, _fileName, _dir and _ext added; an object's id is its file path. It also manages the player's scores per trail (best time, best penalty points, attempts), stored in settings/cloud/crawlTrails/ in freeroam or in the career profile (/career/crawlTrails/).",
+  "usage": "local trails = gameplay_crawl_saveSystem.getAllTrails()\nlocal stats = gameplay_crawl_saveSystem.getPlayerTrailStats(trails[1]._filePath)",
+  "notes": [
+    "A trail/boundary/path/startingPosition id is the full file path; its extension must be .trail.json, .boundary.json, .path.json or .startingPosition.json, otherwise loadFromFile refuses.",
+    "In a path, positions are {x,y,z} arrays in the JSON (position field) and vec3 in memory (pos field); rotations are {x,y,z,w} quaternions.",
+    "Smaller = better: bestPenaltyPoints and bestTime equal math.huge as long as no score is recorded (test with < math.huge).",
+    "The functions getAllBoundaries, getAllPaths and getAllStartingPositions take no levelPath and always list the current level; getAllTrails accepts a levelPath.",
+    "getStartingPositionById(id, trail) returns nil if trail.isFromMission is true or if the id is empty.",
+    "In career, scores are saved by onSaveCurrentProfile (if marked _dirty); outside career they are written immediately.",
+    "Inconsistency: saveCrawlData only saves trails that have an id field, whereas loaded trails use _filePath as their identifier (the id field is not set by deserializeTrail).",
+    "The cache is never automatically invalidated by a file change; use clearCache.",
+    "The constants savePathFreeroam/savePathCareer at the top of the file are commented out (reserved for future use)."
+  ],
+  "functions": {
+    "getCurrentLevelCrawlPath": {
+      "desc": "Returns the folder of the crawl files of the current level.",
+      "returns": [
+        {
+          "type": "string|nil",
+          "desc": "'/levels/<level>/crawls/', or nil if no level is loaded."
+        }
+      ],
+      "internal": false
+    },
+    "clearCache": {
+      "desc": "Empties the cache of one type ('trails', 'boundaries', 'paths' or 'startingPositions') or of all.",
+      "params": {
+        "type": {
+          "type": "string|nil",
+          "desc": "Cache key; all caches if nil."
+        }
+      },
+      "internal": false
+    },
+    "saveTrail": {
+      "desc": "Serializes a trail and writes it as JSON (creating the folder if needed), then caches it.",
+      "params": {
+        "trail": {
+          "type": "table",
+          "desc": "Trail (name, description, pathId, boundaryId, startingPositionId, rules, prefabs...)."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Path of the .trail.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "saveBoundary": {
+      "desc": "Writes a boundary zone as JSON (via boundary:onSerialize()) and caches it.",
+      "params": {
+        "boundary": {
+          "type": "table",
+          "desc": "Zone (gameplay/sites/zone object)."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Path of the .boundary.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "savePath": {
+      "desc": "Writes a path (list of nodes: name, position, rotation, radius 4.0 by default, flags) as JSON and caches it.",
+      "params": {
+        "path": {
+          "type": "table",
+          "desc": "Path {name, description, nodes}."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Path of the .path.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "saveStartingPosition": {
+      "desc": "Writes a starting position (transform position/rotation/radius 10.0 by default, iconPosition, metadata) as JSON and caches it.",
+      "params": {
+        "startingPosition": {
+          "type": "table",
+          "desc": "Start position."
+        },
+        "filePath": {
+          "type": "string",
+          "desc": "Path of the .startingPosition.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "loadCrawlData": {
+      "desc": "Loads a crawl data file (name, description, icon, metadata, list of trail ids) and resolves each trail via getTrailById.",
+      "params": {
+        "filename": {
+          "type": "string",
+          "desc": "JSON file to read."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{name, description, icon ('rockCrawling01' by default), metadata, trails}."
+        }
+      ],
+      "internal": false
+    },
+    "saveCrawlData": {
+      "desc": "Writes a crawl data file: metadata and trail ids (see notes on the id field).",
+      "params": {
+        "saveData": {
+          "type": "table",
+          "desc": "{name, description, icon, metadata, trails}."
+        },
+        "filepath": {
+          "type": "string",
+          "desc": "Output file."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if written."
+        }
+      ],
+      "internal": false
+    },
+    "getTrailById": {
+      "desc": "Loads (with cache) a trail from its file path.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Path of the .trail.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Trail, with _filePath, _fileName, _dir, _ext."
+        }
+      ],
+      "internal": false
+    },
+    "getBoundaryById": {
+      "desc": "Loads (with cache) a boundary zone, created as a zone object then deserialized.",
+      "params": {
+        "boundaryId": {
+          "type": "string",
+          "desc": "Path of the .boundary.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Zone."
+        }
+      ],
+      "internal": false
+    },
+    "getPathById": {
+      "desc": "Loads (with cache) a path; the nodes have pos (vec3), rotation (quat), radius, flags, name.",
+      "params": {
+        "pathId": {
+          "type": "string",
+          "desc": "Path of the .path.json file."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Path {name, description, nodes, id}."
+        }
+      ],
+      "internal": false
+    },
+    "getStartingPositionById": {
+      "desc": "Loads (with cache) a starting position. Returns nil for a trail from a mission or an empty id.",
+      "params": {
+        "startingPositionId": {
+          "type": "string|nil",
+          "desc": "Path of the .startingPosition.json file."
+        },
+        "trail": {
+          "type": "table|nil",
+          "desc": "Trail; ignored if isFromMission."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Starting position {transform, iconPosition, ...}."
+        }
+      ],
+      "internal": false
+    },
+    "getAllTrailFiles": {
+      "desc": "Lists the paths of the *.trail.json files in a folder (non-recursive).",
+      "params": {
+        "levelPath": {
+          "type": "string|nil",
+          "desc": "Folder; crawl folder of the current level if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File paths."
+        }
+      ],
+      "internal": false
+    },
+    "getAllBoundaryFiles": {
+      "desc": "Lists the *.boundary.json files.",
+      "params": {
+        "levelPath": {
+          "type": "string|nil",
+          "desc": "Folder; current level if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File paths."
+        }
+      ],
+      "internal": false
+    },
+    "getAllPathFiles": {
+      "desc": "Lists the *.path.json files.",
+      "params": {
+        "levelPath": {
+          "type": "string|nil",
+          "desc": "Folder; current level if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File paths."
+        }
+      ],
+      "internal": false
+    },
+    "getAllStartingPositionFiles": {
+      "desc": "Lists the *.startingPosition.json files.",
+      "params": {
+        "levelPath": {
+          "type": "string|nil",
+          "desc": "Folder; current level if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "string[]",
+          "desc": "File paths."
+        }
+      ],
+      "internal": false
+    },
+    "getAllTrails": {
+      "desc": "Loads all the trails of a folder.",
+      "params": {
+        "levelPath": {
+          "type": "string|nil",
+          "desc": "Folder; current level if nil."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Trails."
+        }
+      ],
+      "internal": false
+    },
+    "getAllBoundaries": {
+      "desc": "Loads all the boundary zones of the current level.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Zones."
+        }
+      ],
+      "internal": false
+    },
+    "getAllPaths": {
+      "desc": "Loads all the paths of the current level.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Paths."
+        }
+      ],
+      "internal": false
+    },
+    "getAllStartingPositions": {
+      "desc": "Loads all the starting positions of the current level.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Start positions."
+        }
+      ],
+      "internal": false
+    },
+    "ensurePlayerSaveDirectories": {
+      "desc": "Creates the freeroam save folder settings/cloud/crawlTrails/ if it does not exist.",
+      "internal": false
+    },
+    "onCareerActive": {
+      "desc": "Hook called when career changes state: forgets the loaded scores so they are re-read from the right folder.",
+      "internal": true
+    },
+    "onSaveCurrentProfile": {
+      "desc": "Hook called when saving the career profile: writes the modified trail scores (_dirty).",
+      "params": {
+        "currentSavePath": {
+          "type": "string",
+          "desc": "Current profile folder."
+        }
+      },
+      "internal": true
+    },
+    "getPlayerCrawlTrailsById": {
+      "desc": "Loads (once) the player's scores for all trails of the current level, from the freeroam folder or the career profile.",
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Dictionary id -> {id, trail, saveData{bestTime, bestPenaltyPoints, bestTimeDate, bestPenaltyPointsDate, attempts}}."
+        }
+      ],
+      "internal": false
+    },
+    "getPlayerCrawlTrailById": {
+      "desc": "Returns the score data of a trail.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Id (file path) of the trail."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{id, trail, saveData}."
+        }
+      ],
+      "internal": false
+    },
+    "savePlayerCrawlTrailScoresForTrailById": {
+      "desc": "Marks the trail's scores as modified; outside career, writes them immediately to settings/cloud/crawlTrails/.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Trail id."
+        }
+      },
+      "internal": false
+    },
+    "addNewPlayerScore": {
+      "desc": "Records an attempt: updates the best time (if > 0 and better), the best penalty points (if >= 0 and lower) and increments the attempt count, then saves.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Trail id."
+        },
+        "time": {
+          "type": "number|nil",
+          "desc": "Time in seconds."
+        },
+        "penaltyPoints": {
+          "type": "number|nil",
+          "desc": "Penalty points."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{isNewBestTime, isNewBestPenaltyPoints, bestTime, bestPenaltyPoints}; nil if the trail is unknown (mission trail)."
+        }
+      ],
+      "internal": false
+    },
+    "resetPlayerTrailScores": {
+      "desc": "Resets (math.huge, dates 0, attempts 0) a trail's scores and saves them.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Trail id."
+        }
+      },
+      "internal": false
+    },
+    "getPlayerTrailStats": {
+      "desc": "Returns the player's statistics on a trail.",
+      "params": {
+        "trailId": {
+          "type": "string",
+          "desc": "Trail id."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{bestTime, bestPenaltyPoints, attempts}; nil if unknown."
+        }
+      ],
+      "internal": false
+    },
+    "cleanup": {
+      "desc": "Empties all caches.",
+      "internal": false
+    },
+    "isTrailFromMission": {
+      "desc": "Indicates whether a trail comes from a mission (isFromMission).",
+      "params": {
+        "trail": {
+          "type": "table|nil",
+          "desc": "Trails."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if isFromMission is true."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

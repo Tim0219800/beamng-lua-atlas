@@ -1,0 +1,74 @@
+{
+  "path": "lua/ge/extensions/gameplay/missions/missionTypes/baseMission.lua",
+  "module": "Base class of mission types (non-flowgraph). The module returns a factory `function(derivedClass, ...)`: it creates an object from the options table, gives it the metatable C, calls init(), copies into the object all keys of the derived class (which therefore overwrite the base methods), then calls init() again. Provides empty onStart / onUpdate / onStop methods that mission types override, and the translation of progress keys.",
+  "usage": "-- in a mission type: local C = {}\n-- ... define C:init(), C:onStart() ...\n-- return require('/lua/ge/extensions/gameplay/missions/missionTypes/baseMission')(C, ...)",
+  "notes": [
+    "init() is called TWICE by the factory: once with the base version (before the derived keys are copied), once after (derived version if it exists). A derived init must therefore tolerate being run on an already initialized object; only the return value of the second call is returned (2nd return value of the factory).",
+    "The derived class's keys are copied into the object itself (o[k] = v), not into a metatable: they mask the methods of C.",
+    "C.__index = C is reassigned on every object creation (harmless)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Base class of a mission. The object carries the mission data (missionType, etc.) provided via the options table.",
+      "functions": {
+        "init": {
+          "desc": "Called when a mission of this type is created. Sets self.missionTypeLabel = \"bigMap.missionLabels.\"..self.missionType and self.progressKeyTranslations = {default, custom} (translation keys missions.progressKeyLabels.*).",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "getProgressKeyTranslation": {
+          "desc": "Returns the translation key of a progress key (\"default\", \"custom\"); if unknown, returns the key as is.",
+          "params": {
+            "progressKey": {
+              "type": "string",
+              "desc": "Progress key."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Translation key or progressKey."
+            }
+          ]
+        },
+        "onStart": {
+          "desc": "Called when the mission starts. Empty in the base, to be overridden.",
+          "params": {},
+          "returns": [],
+          "internal": true
+        },
+        "onUpdate": {
+          "desc": "Called every frame during the mission. Empty in the base, to be overridden.",
+          "params": {
+            "dtReal": {
+              "type": "number",
+              "desc": "Elapsed real time (s)."
+            },
+            "dtSim": {
+              "type": "number",
+              "desc": "Simulation elapsed time (s)."
+            },
+            "dtRaw": {
+              "type": "number",
+              "desc": "Raw elapsed time (s)."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "onStop": {
+          "desc": "Called when the mission stops. `data` (the attempt) can be nil. Empty in the base.",
+          "params": {
+            "data": {
+              "type": "table|nil",
+              "desc": "End of mission / attempt data."
+            }
+          },
+          "returns": [],
+          "internal": true
+        }
+      }
+    }
+  }
+}

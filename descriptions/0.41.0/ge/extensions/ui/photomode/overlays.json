@@ -1,0 +1,189 @@
+{
+  "path": "lua/ge/extensions/ui/photomode/overlays.lua",
+  "module": "Management of photo mode \"overlays\": image overlays (frames, watermarks, UI apps) described by a folder containing overlay.json, an optional overlay.png thumbnail and images. The module discovers overlays under /ui/ui-vue/src/modules/pause/views/photomode/overlays, caches them, lets you create, clone, rename, save and delete them (only those in the user folder) and broadcasts the UI event PhotomodeOverlaysChanged on each change. It also provides the list of UI apps and livery textures usable as layers.",
+  "usage": "local res = ui_photomode_overlays.createOverlay(\"my_frame\", {name = \"My frame\", author = \"me\", layers = {}})\nif not res.ok then log('W', 'x', res.reason) end",
+  "notes": [
+    "The write functions always return a table {ok = boolean, reason = string, id = string}. Possible reasons: invalid_id, invalid_payload, invalid_source_id, invalid_dest_id, dest_id_exists, not_found, source_not_found, not_editable, write_failed, copy_overlay_json_failed, copy_asset_failed:<image>, clone_failed, rename_failed.",
+    "A valid overlay identifier contains only letters, digits, hyphen and underscore (^[%w%-_]+$): it becomes the folder name.",
+    "An overlay is editable (editable = true) only if it does not come from an archive (zip) and its real path is in the user folder; overlays provided by the game are therefore neither editable nor deletable, but can be cloned.",
+    "overlay.json must contain a numeric version and a non-empty name, otherwise the overlay is ignored with a warning; layers becomes {} if absent. name is passed to _tr when read.",
+    "The cache is invalidated by onFilesChanged as soon as a file under the overlays folder changes. Each entry carries a ts field (cache timestamp) and hasThumbnail added on read.",
+    "saveOverlay removes id, images, editable and folderPath from the payload before writing, but not hasThumbnail or ts: if the UI sends back a full entry, these two fields are written into overlay.json (renameOverlay, for its part, removes them).",
+    "renameOverlay with a new identifier copies the folder, rewrites overlay.json then deletes the old folder; if the identifier is unchanged, only the name is rewritten."
+  ],
+  "functions": {
+    "discover": {
+      "desc": "Forces a new discovery of the overlays (recursive search for overlay.json), replaces the cache and returns the list sorted by name. Each entry contains the overlay.json fields plus id, images, editable, folderPath, hasThumbnail, ts.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of overlays"
+        }
+      ],
+      "internal": false
+    },
+    "getOverlays": {
+      "desc": "Returns the cached overlays, starting discovery if the cache is empty.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of overlays"
+        }
+      ],
+      "internal": false
+    },
+    "saveOverlay": {
+      "desc": "Writes the payload into the overlay.json of an existing, editable overlay, then invalidates the cache and broadcasts PhotomodeOverlaysChanged.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Identifier (folder name) of the overlay"
+        },
+        "payload": {
+          "type": "table",
+          "desc": "New content of overlay.json (version, name, author, layers...)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true} or {ok = false, reason = ...}"
+        }
+      ],
+      "internal": false
+    },
+    "createOverlay": {
+      "desc": "Creates a new overlay folder with an overlay.json (version 1, name = destId, empty author, empty layers by default, overridden by the payload's version, name, author and layers).",
+      "params": {
+        "destId": {
+          "type": "string",
+          "desc": "Identifier of the new overlay (must be valid and not exist)"
+        },
+        "payload": {
+          "type": "table|nil",
+          "desc": "Optional initial values"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true, id = destId} or {ok = false, reason = ...}"
+        }
+      ],
+      "internal": false
+    },
+    "cloneOverlay": {
+      "desc": "Copies an overlay (overlay.json, thumbnail and images) to a new folder. Also works for non-editable overlays.",
+      "params": {
+        "sourceId": {
+          "type": "string",
+          "desc": "Identifier of the overlay to copy"
+        },
+        "destId": {
+          "type": "string",
+          "desc": "Identifier of the copy (valid and not existing)"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true, id = destId} or {ok = false, reason = ...}"
+        }
+      ],
+      "internal": false
+    },
+    "renameOverlay": {
+      "desc": "Renames an editable overlay: changes its display name and/or its identifier (hence its folder). With a new identifier, copies the files, updates name in the new overlay.json and deletes the old folder.",
+      "params": {
+        "sourceId": {
+          "type": "string",
+          "desc": "Current identifier"
+        },
+        "destId": {
+          "type": "string",
+          "desc": "New identifier (may be identical to sourceId)"
+        },
+        "newName": {
+          "type": "string|nil",
+          "desc": "New display name; ignored if empty, the old name is then kept"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true, id = ...} or {ok = false, reason = ...}"
+        }
+      ],
+      "internal": false
+    },
+    "listUiApps": {
+      "desc": "Lists the UI apps available as layers via ui_apps.getUIAppsData(): appName, displayName, description, category, first preview, photomode (boolean) and css (left, top, width, height as strings, default values 0px, 0px, 320px, 48px). Photo mode compatible apps come first, then sorted by name. Returns an empty list if ui_apps is unavailable.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Sorted apps"
+        }
+      ],
+      "internal": false
+    },
+    "listLiveryGraphics": {
+      "desc": "Scans /art/dynamicDecals/textures (png, jpg, jpeg) and groups the images by tags read from the companion file <image>.dynDecalTexture.json. Images without a tag go into the \"others\" category. Categories and images are sorted case-insensitively.",
+      "params": {},
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Categories {value, label, items = {{name, label, path}}}"
+        }
+      ],
+      "internal": false
+    },
+    "deleteOverlay": {
+      "desc": "Deletes an editable overlay's folder (overlay.json, thumbnail, images) then invalidates the cache and broadcasts PhotomodeOverlaysChanged.",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Overlay identifier"
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{ok = true} or {ok = false, reason = ...}"
+        }
+      ],
+      "internal": false
+    },
+    "onFilesChanged": {
+      "desc": "Hook called by the engine when files change. If one of the paths is under the overlays folder, invalidates the cache and broadcasts PhotomodeOverlaysChanged.",
+      "params": {
+        "files": {
+          "type": "table",
+          "desc": "List of items {filename = ...}"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension is loaded: empties the cache and re-arms the initial discovery.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called on unload: empties the cache.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onUiReady": {
+      "desc": "Hook called when the UI is ready: runs the overlay discovery once to prefill the cache.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

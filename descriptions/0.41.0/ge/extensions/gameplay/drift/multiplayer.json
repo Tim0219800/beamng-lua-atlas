@@ -1,0 +1,62 @@
+{
+  "path": "lua/ge/extensions/gameplay/drift/multiplayer.lua",
+  "module": "Bridge between the drift gameplay and the multiplayer scoreboard (multiplayer_multiplayerScoreboard). When a drift spot starts, creates a scoreboard with the columns potentialScore, driftLevel and score; then pushes the player's score, drift level, status (finishLine / disqualified) and pulses red on a crash. Does nothing if multiplayer_multiplayerScoreboard does not exist.",
+  "notes": [
+    "Score updates are only sent if the drift context is \"inFreeroamChallenge\".",
+    "The drift level (driftLevel) is sent every frame only when the value of gameplay_drift_scoring.getDriftPerformanceFactor() changes.",
+    "functionDriftSpotEnded (badly formed local name) sets driftLevel back to 0 and hasDriftSpotStarted to false; scoreboardHandle is never set back to nil."
+  ],
+  "functions": {
+    "onDriftScoreChanged": {
+      "desc": "Hook: pushes to the scoreboard the current potential score, score and drift level, in the inFreeroamChallenge context.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Score change data (unused here: the score is re-read via gameplay_drift_scoring.getScore())."
+        }
+      },
+      "internal": true
+    },
+    "onDriftSpotStarted": {
+      "desc": "Hook: when entering a drift spot, creates a new multiplayer scoreboard sorted by descending score.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Contains lineId, passed to startNewScoreboard."
+        }
+      },
+      "internal": true
+    },
+    "onDriftSpotFinishLineCrossed": {
+      "desc": "Hook: finish line crossed, pushes the \"finishLine\" status to the scoreboard.",
+      "internal": true
+    },
+    "onDriftSpotFailed": {
+      "desc": "Hook: spot failed, pushes the \"disqualified\" status to the scoreboard.",
+      "internal": true
+    },
+    "onDriftCrash": {
+      "desc": "Hook: crash during a challenge, makes the player's color pulse red in the scoreboard.",
+      "internal": true
+    },
+    "getDriftDebugInfo": {
+      "desc": "Returns the table {default=false, canBeChanged=false} describing this module's debug setting (used by the drift debug window).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{default = false, canBeChanged = false}"
+        }
+      ]
+    },
+    "onUpdate": {
+      "desc": "Called every frame: sends the drift level to the scoreboard if it changed since the last frame.",
+      "internal": true
+    }
+  },
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "gameplay_drift_general, loaded beforehand."
+    }
+  }
+}

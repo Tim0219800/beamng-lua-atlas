@@ -1,0 +1,29 @@
+{
+  "path": "lua/ge/extensions/util/compileMeshes.lua",
+  "module": "Offline build tool: compiles .dae (Collada) meshes into .cdae (faster loading) for the art/, assets/, vehicles/, levels/, content/ and /core/art/ folders. Each subfolder is processed in isolation (temporary materials and objects in ObjectsTempGroup). A cache in collada_cache/ (key = SHA1 of the .dae) avoids recompiling. At the end, the game exits with an exit code (0 = everything compiled, 1 = missed files). It starts as soon as the extension loads.",
+  "notes": [
+    "Existing .cdae files are reused: delete them first to start from scratch.",
+    "Recognized command line arguments: -compileMeshesNoCache (disables collada_cache), -compileMeshesCustomPaths \"a/;b/\" (replaces the folder list, separated by ;), -compileMeshesScanPathBaseDirs (also processes files at the root of each base folder), -compileMeshesNoCompileOnlyCheck (does not compile: only checks that the .cdae exist), -compileMeshesNoCheck (skips the final check for missed files).",
+    "Paths ignored for the final check: starting with /DevTools/ or /projects/.",
+    "Writes cdae_compilation_hardlink_todo.json: list of {cacheName.cdae, destination} pairs to hard-link after compilation.",
+    "An empty .dae file is considered already covered in -compileMeshesNoCompileOnlyCheck mode.",
+    "Minor bug: the final summary divides by (cacheHits + cacheMisses); without cache (-compileMeshesNoCache) this total is zero and the displayed percentage is undefined (floating-point division by zero).",
+    "The extension runs in a job (core_jobsystem.create(work, 1)) that yields at each file."
+  ],
+  "functions": {
+    "work": {
+      "desc": "Main compilation loop, run as a job: finds all .dae files, compiles or fetches from the cache, writes the hard-link list, checks for missed files, then calls shutdown(code).",
+      "params": {
+        "job": {
+          "type": "table",
+          "desc": "core_jobsystem job (job.yield is called at each file)."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Load hook: creates the work job (core_jobsystem.create(work, 1)).",
+      "internal": true
+    }
+  }
+}

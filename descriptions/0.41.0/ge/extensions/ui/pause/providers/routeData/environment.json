@@ -1,0 +1,98 @@
+{
+  "path": "lua/ge/extensions/ui/pause/providers/routeData/environment.lua",
+  "module": "Pause menu data provider for the Environment page: summary (weather, traffic, others), weather/time page, simulation page (gravity, speed) and traffic page. It decides whether editing is allowed (freeroam, multiplayer, freeroamTutorial, or if the restrictScenarios setting is disabled) and takes the First Drive session's capabilities into account. Mods can add buttons to the page via the hook onEnvironmentGetOtherButtons.",
+  "usage": "function M.onEnvironmentGetOtherButtons(buttons, actionState)\n  table.insert(buttons, {id = \"monBouton\", label = \"Mon outil\", icon = \"wrench\", callback = function() return true end})\nend",
+  "notes": [
+    "The hook onEnvironmentGetOtherButtons(candidates, actionState) is only emitted if showOther is true (so not during a First Drive session). Each candidate button must have id, label and callback, otherwise an error is logged and it is ignored; icon and routeTarget are optional.",
+    "The \"other\" buttons are sorted by label (string comparison); the Simulation button is one of them.",
+    "getEnvironmentWeatherData and getEnvironmentTrafficData call core_environment without a nil check (getTimeOfDayOptions, getInitState)."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "{\"ui_pause_providers_trafficControls\"}"
+    }
+  },
+  "functions": {
+    "getEnvironmentData": {
+      "desc": "Returns the Environment summary page: PauseEnvironmentDigest component with weather, traffic and other buttons (simulation included), action states, time of day options, the level's initial values and the current level name.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause context (field read: mode)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{editable, mainPanelContent, actions, timeOfDayOptions, levelDefaults, currentLevelName}"
+        }
+      ],
+      "internal": false
+    },
+    "getEnvironmentWeatherData": {
+      "desc": "Returns the weather/time page (PauseEnvironmentWeather component) with gravityPresets, simSpeedPresets, timeOfDayOptions and levelDefaults from core_environment.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause context."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{editable, disabledReason, mainCardClass, mainPanelContent, gravityPresets, simSpeedPresets, timeOfDayOptions, levelDefaults}"
+        }
+      ],
+      "internal": false
+    },
+    "getEnvironmentSimulationData": {
+      "desc": "Returns the simulation page (PauseEnvironmentSimulation component). During a First Drive session, returns an empty non-editable page.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause context."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{editable, disabledReason, mainPanelContent}"
+        }
+      ],
+      "internal": false
+    },
+    "getEnvironmentTrafficData": {
+      "desc": "Returns the traffic page (PauseEnvironmentTraffic component) with the data from ui_pause_providers_trafficControls.getData({editable = ...}).",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Pause context."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{editable, disabledReason, traffic, mainPanelContent}"
+        }
+      ],
+      "internal": false
+    },
+    "requestEnvironmentTrafficPayload": {
+      "desc": "Redirects to ui_pause_providers_trafficControls.getData(payload), to refresh only the traffic data.",
+      "params": {
+        "payload": {
+          "type": "table",
+          "desc": "Payload passed (field read: editable)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Traffic data."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/timetrials/onRaceConfig.lua",
+  "module": "Node \"Race Config\" (provider, tag input). Gives the configuration chosen by the player for the race, read once from scenario_scenarios.getScenario(): laps (scenario.lapCount), reverse (scenario.isReverse), rollingStart (scenario.rollingStart).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "done = false, clearOutPinsOnStart = false.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "_executionStarted": {
+          "desc": "done = false.",
+          "internal": true
+        },
+        "work": {
+          "desc": "As long as not done and a scenario exists, copies its settings to the pins.",
+          "internal": false
+        },
+        "onScenarioRestarted": {
+          "desc": "Restart hook: reads the configuration again.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

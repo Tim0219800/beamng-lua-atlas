@@ -1,0 +1,66 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/sites/locationsByTag.lua",
+  "module": "Flowgraph node \"Locations by Tags\" (category once_instant). Finds at most `count` locations with a given tag, optionally between minDist and maxDist of a position pos. Results are shuffled (math.random), then sorted by distance to pos if provided. Outputs: count, found_i (flow) and loc_i (locationData) for i=1..N (N adjustable). Inputs: sitesData, tag, pos, minDist/maxDist (-1 = no limit), amount (-1 = maximum).",
+  "notes": [
+    "`reason` is a global variable in drawCustomProperties (not declared local)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_onDeserialized": {
+          "desc": "Restores the node's own settings from the saved data.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "serialization table to fill"
+            }
+          }
+        },
+        "_onSerialize": {
+          "desc": "Adds the node's own settings to the `res` table when saving the graph.",
+          "internal": true,
+          "params": {
+            "res": {
+              "type": "table",
+              "desc": "serialization table to fill"
+            }
+          }
+        },
+        "drawCustomProperties": {
+          "desc": "Draws the node's custom properties in the flowgraph editor panel (ImGui).",
+          "internal": true
+        },
+        "init": {
+          "desc": "Initializes the node's internal state at creation (called by the flowgraph engine).",
+          "internal": true,
+          "params": {
+            "mgr": {
+              "type": "table",
+              "desc": "flowgraph manager"
+            }
+          }
+        },
+        "updatePins": {
+          "desc": "Adds or removes the found_i / loc_i pin pairs.",
+          "internal": true,
+          "params": {
+            "old": {
+              "type": "integer",
+              "desc": "old number of pins"
+            },
+            "new": {
+              "type": "integer",
+              "desc": "new number of pins"
+            }
+          }
+        },
+        "workOnce": {
+          "desc": "Builds the list of locations (by tag or by radius), shuffles it, keeps the first ones, sorts them by distance, then fills found_i, loc_i and count.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

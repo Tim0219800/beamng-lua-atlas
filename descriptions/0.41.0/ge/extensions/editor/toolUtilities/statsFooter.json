@@ -1,0 +1,54 @@
+{
+  "path": "lua/ge/extensions/editor/toolUtilities/statsFooter.lua",
+  "module": "Statistics footer shared by the editor's \"kit\" tools: displays \"Label N\" stats in ImGui and the dynamic row of drawn triangles, distance and number of displayed pieces (computed by triLive). Uses the 'crystal' palette from style.lua.",
+  "notes": [
+    "To be called inside an ImGui window; the functions draw directly with im.TextColored and im.SameLine.",
+    "As long as triLive has shapes to measure (toScan > 0), liveRow only displays \"Drawn tris : scanning N shapes\"."
+  ],
+  "functions": {
+    "item": {
+      "desc": "Draws a \"Label N\" stat: dim label, colored number, dimmed \"|\" bar in front (except at the start of a line).",
+      "params": {
+        "label": {
+          "type": "string",
+          "desc": "Label."
+        },
+        "val": {
+          "type": "any",
+          "desc": "Value displayed via tostring; 0 if nil/false."
+        },
+        "col": {
+          "type": "ImVec4",
+          "desc": "Number color."
+        },
+        "lead": {
+          "type": "boolean|nil",
+          "desc": "True: start of line, no bar."
+        },
+        "tip": {
+          "type": "string|nil",
+          "desc": "Tooltip."
+        }
+      },
+      "returns": []
+    },
+    "liveRow": {
+      "desc": "Displays drawn triangles (\"Drawn tris\"), range (\"Range\", in meters) and drawn pieces out of placed ones (\"Drawing\"). `unique` is added as is to the triangles because it has no LOD. Updates triLive (note if fresh, scanStep, update).",
+      "params": {
+        "instances": {
+          "type": "table",
+          "desc": "triLive entries."
+        },
+        "unique": {
+          "type": "number",
+          "desc": "Triangles of the unique geometry, added in full."
+        },
+        "fresh": {
+          "type": "boolean|nil",
+          "desc": "The list has changed since last time (may contain a shape never measured)."
+        }
+      },
+      "returns": []
+    }
+  }
+}

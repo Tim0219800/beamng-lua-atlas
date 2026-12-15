@@ -1,0 +1,490 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/compositors/helpers/textCompositor.lua",
+  "module": "Rally note text compositor: loads a style (file compositors/styles/<name>.lua), copies it, applies the mission's calibrations, validates it, then exposes phrase composition for a structured note, the list of system notes (with their audio files according to the mission or voice pack), the enumeration of all phrases to record, and the rules for converting distances to spoken text. The module returns a constructor: require(...)(compositorName, missionDir); load() must be called before any use.",
+  "usage": "local tc = require('/lua/ge/extensions/gameplay/rally/compositors/helpers/textCompositor')('english/casual', missionDir)\nif tc:load() then\n  local text = tc:compositeText(structured, 120, 40)\nend",
+  "notes": [
+    "All composition methods return nil (or {} / false depending on the method) until load() has succeeded.",
+    "Distances are in meters; distanceToString rounds according to the style's distance.rounding and switches to the 'large' unit (km) with 'point' for the decimal point, e.g. '1 point 5 km' (each decimal digit is spoken separately).",
+    "enumerateAll raises an error (error) if two identical phrases exist in the style (distances, notes, system).",
+    "getSystemPacenote reads sys[name][i] without checking: errors if the name does not exist or the style is not loaded.",
+    "The result of getSystemPacenotes is cached per mission notes folder; changing the voice pack (setVoicepackEntry with a different id) clears the cache."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Text compositor. Attributes: compositorName, missionDir, compositor (table of the loaded style or nil), cachedSystemPacenotes, voicepackEntry.",
+      "functions": {
+        "init": {
+          "desc": "Stores the style name and the mission folder (logs an error if the name is nil). Loads nothing.",
+          "params": {
+            "compositorName": {
+              "type": "string",
+              "desc": "Style name relative to compositors/styles/ (e.g. 'english/casual')."
+            },
+            "missionDir": {
+              "type": "string|nil",
+              "desc": "Mission folder, for calibrations."
+            }
+          },
+          "returns": [],
+          "internal": true
+        },
+        "load": {
+          "desc": "Loads the style: require + deepcopy, applies calibrationOverrides.applyToConfig, validates with styleValidator. If the file is missing or validation fails, logs an error and leaves the style nil.",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if the style is loaded and valid."
+            }
+          ],
+          "internal": false
+        },
+        "setVoicepackEntry": {
+          "desc": "Sets the active voice pack entry; clears the system notes cache if its identifier (id, dir or dirname) changes.",
+          "params": {
+            "entry": {
+              "type": "table|nil",
+              "desc": "Voicepack entry."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "compositorPath": {
+          "desc": "Style module path: '/lua/ge/extensions/gameplay/rally/compositors/styles/<name>'.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Path without extension."
+            }
+          ],
+          "internal": false
+        },
+        "_requireCompositor": {
+          "desc": "Requires the style file (nil if no name).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Style module (shared: load makes a copy of it)."
+            }
+          ],
+          "internal": true
+        },
+        "compositeText": {
+          "desc": "Composes a note's text by calling style.composite(config, structured, distBefore, distAfter).",
+          "params": {
+            "structured": {
+              "type": "table",
+              "desc": "Structured note."
+            },
+            "distBefore": {
+              "type": "number|nil",
+              "desc": "Distance from the previous note (m)."
+            },
+            "distAfter": {
+              "type": "number|nil",
+              "desc": "Distance to the next note (m)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Style result (list of phrases) or nil if the style is not loaded."
+            }
+          ],
+          "internal": false
+        },
+        "compositeTextEscaped": {
+          "desc": "Like compositeText, but with escapeVars=true: distances are replaced by the substitution variables (rallyUtil.var_db / var_da) instead of their value.",
+          "params": {
+            "structured": {
+              "type": "table",
+              "desc": "Structured note."
+            },
+            "distBefore": {
+              "type": "number|nil",
+              "desc": "Distance before (m)."
+            },
+            "distAfter": {
+              "type": "number|nil",
+              "desc": "Distance after (m)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "List of phrases or nil."
+            }
+          ],
+          "internal": false
+        },
+        "compositePhraseEntries": {
+          "desc": "Calls compositorUtil.compositePhraseEntries with the style's config: returns entries {text, category, variant, audioFname}.",
+          "params": {
+            "structured": {
+              "type": "table",
+              "desc": "Structured note."
+            },
+            "distBefore": {
+              "type": "number|nil",
+              "desc": "Distance before (m)."
+            },
+            "distAfter": {
+              "type": "number|nil",
+              "desc": "Distance after (m)."
+            },
+            "opts": {
+              "type": "table|nil",
+              "desc": "Options: escapeVars, variantResolver, distanceAfterBeforePostModifier."
+            }
+          },
+          "returns": [
+            {
+              "type": "table[]|nil",
+              "desc": "Phrase entries."
+            }
+          ],
+          "internal": false
+        },
+        "getConfig": {
+          "desc": "Returns the loaded style's table.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Style config."
+            }
+          ],
+          "internal": false
+        },
+        "distanceCallsEnabled": {
+          "desc": "Indicates whether distance calls are enabled in the style (false if not loaded).",
+          "params": {},
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "State."
+            }
+          ],
+          "internal": false
+        },
+        "getSystemPacenotesOrdered": {
+          "desc": "Returns the ordered array {name, variants} of system notes as written by the style author.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Ordered list (empty if not loaded)."
+            }
+          ],
+          "internal": false
+        },
+        "getSystemPacenotes": {
+          "desc": "Returns a table {name -> variants[]} where each variant receives audioFname (file in the mission's notes folder, or file of the active or resolved voice pack) and audioBasename. The pairs() order is undefined: use getSystemPacenotesOrdered when order matters. Result is cached.",
+          "params": {
+            "missionPacenotesDirname": {
+              "type": "string|nil",
+              "desc": "Mission audio notes folder; nil = use the voice pack."
+            },
+            "voicepackEntry": {
+              "type": "table|nil",
+              "desc": "Voice pack entry to activate (via setVoicepackEntry)."
+            }
+          },
+          "returns": [
+            {
+              "type": "table<string, table[]>|nil",
+              "desc": "System notes by name; nil if style not loaded."
+            }
+          ],
+          "internal": false
+        },
+        "getSystemPacenote": {
+          "desc": "Returns the i-th variant (1 by default) of the system note 'name'.",
+          "params": {
+            "name": {
+              "type": "string",
+              "desc": "System note name."
+            },
+            "i": {
+              "type": "integer|nil",
+              "desc": "Variant index."
+            }
+          },
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Variant {text, audioFname, audioBasename...}."
+            }
+          ],
+          "internal": false
+        },
+        "enumerateDistanceEntries": {
+          "desc": "Enumerates the speakable distance calls: from the links' max distance up to distance.max, in steps of rounding.small, deduplicated by text. Empty if distance calls are disabled.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Sorted list of {phrase, distance}."
+            }
+          ],
+          "internal": false
+        },
+        "enumerateDistances": {
+          "desc": "Same as enumerateDistanceEntries but keeps only the phrases.",
+          "params": {},
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Sorted distance phrases."
+            }
+          ],
+          "internal": false
+        },
+        "enumeratePacenotes": {
+          "desc": "Enumerates the note phrases via style.enumerate(self, config).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string[]",
+              "desc": "Phrases (empty if not loaded)."
+            }
+          ],
+          "internal": false
+        },
+        "enumerateScriptEntries": {
+          "desc": "Enumerates the script player entries with category and variants: system notes, distances, then those from compositorUtil.enumerateScriptEntries. Fills in hash, audioFname and recordingSlug.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Entries {phrase, hash, audioFname, recordingSlug, category, subcategory, sourceContext, variant, sortGroup, sortSubgroup}."
+            }
+          ],
+          "internal": false
+        },
+        "enumerateAll": {
+          "desc": "Enumerates all phrases (distances, notes, system) with hash, group and statistics (totalChars, totalPhrases...). Raises an error if a phrase is duplicated.",
+          "params": {},
+          "returns": [
+            {
+              "type": "table",
+              "desc": "{stats, phrases, groups = {distances, pacenotes, system}}."
+            }
+          ],
+          "internal": false
+        },
+        "writeEnumerated": {
+          "desc": "Writes the result of an enumeration to an indented JSON file.",
+          "params": {
+            "fname": {
+              "type": "string",
+              "desc": "Output file."
+            },
+            "enumerated": {
+              "type": "table",
+              "desc": "Data to write."
+            }
+          },
+          "returns": [],
+          "internal": false
+        },
+        "roundDistance": {
+          "desc": "Rounds a distance according to the style's rules: beyond largeThreshold, value in the 'large' unit (km); between mediumThreshold and largeThreshold, medium step (switches to 'large' if the result reaches largeThreshold); otherwise small step.",
+          "params": {
+            "dist": {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          },
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Rounded value."
+            },
+            {
+              "type": "string",
+              "desc": "Unit (base or large)."
+            }
+          ],
+          "internal": false
+        },
+        "distanceToString": {
+          "desc": "Converts a distance to spoken text (integer part then rounding); in the 'large' unit, the decimal point is replaced by the style's word 'point' and the digits are separated, then the unit is appended.",
+          "params": {
+            "dist": {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          },
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Distance text."
+            }
+          ],
+          "internal": false
+        },
+        "getDistanceCallShorthand": {
+          "desc": "Returns the text of the first distance link whose threshold is greater than dist (e.g. 'into', 'and').",
+          "params": {
+            "dist": {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Link text."
+            },
+            {
+              "type": "boolean",
+              "desc": "true if a link was found."
+            }
+          ],
+          "internal": false
+        },
+        "getDistanceLinks": {
+          "desc": "List of the style's distance links (distance.links).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table[]",
+              "desc": "Links {threshold, text}."
+            }
+          ],
+          "internal": false
+        },
+        "getMaxLinkDistance": {
+          "desc": "Threshold of the last distance link (0 if there are none).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Distance in meters."
+            }
+          ],
+          "internal": false
+        },
+        "getBaseUnit": {
+          "desc": "Base unit of distances (distance.units.base).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Unit."
+            }
+          ],
+          "internal": false
+        },
+        "getLargeUnit": {
+          "desc": "Large unit of distances (distance.units.large).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Unit."
+            }
+          ],
+          "internal": false
+        },
+        "getPointTranslation": {
+          "desc": "Spoken word for the decimal point (distance.units.point).",
+          "params": {},
+          "returns": [
+            {
+              "type": "string",
+              "desc": "Word."
+            }
+          ],
+          "internal": false
+        },
+        "getRoundingSmall": {
+          "desc": "Rounding step for small distances (distance.rounding.small).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Step in m."
+            }
+          ],
+          "internal": false
+        },
+        "getRoundingMedium": {
+          "desc": "Rounding step for medium distances (distance.rounding.medium).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Step in m."
+            }
+          ],
+          "internal": false
+        },
+        "getRoundingMediumThreshold": {
+          "desc": "Distance from which the medium step is used (distance.rounding.mediumThreshold).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Threshold in m."
+            }
+          ],
+          "internal": false
+        },
+        "getRoundingLarge": {
+          "desc": "Rounding step for large distances (distance.rounding.large).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Step in m."
+            }
+          ],
+          "internal": false
+        },
+        "getRoundingLargeThreshold": {
+          "desc": "Distance from which the large unit is used (distance.rounding.largeThreshold).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Threshold in m."
+            }
+          ],
+          "internal": false
+        },
+        "getMaxDistance": {
+          "desc": "Maximum spoken distance (distance.max).",
+          "params": {},
+          "returns": [
+            {
+              "type": "number",
+              "desc": "Distance in m."
+            }
+          ],
+          "internal": false
+        },
+        "pacenoteHash": {
+          "desc": "Text hash of a phrase (see compositorUtil.pacenoteHash).",
+          "params": {
+            "text": {
+              "type": "string",
+              "desc": "Phrase."
+            }
+          },
+          "returns": [
+            {
+              "type": "string|nil",
+              "desc": "Hash."
+            }
+          ],
+          "internal": false
+        }
+      }
+    }
+  }
+}

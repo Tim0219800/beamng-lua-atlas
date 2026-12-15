@@ -1,0 +1,836 @@
+{
+  "path": "lua/ge/extensions/ui/multiseat/multiseatVehicles.lua",
+  "module": "Manages the vehicles and profiles (personas) of players in multi-seat: choice of suggested vehicles, automatic colors close to the player's color, \"staged\" state of the settings (vehicle, icon, driving preferences), spawning, replacing, gathering and deleting vehicles, vehicle selectors and summary (digest) data. It is the engine behind ui_multiseat_multiseatSettings and ui_multiseat_freeroam. It tracks the vehicles owned per persona (ownedByPersona) and survives a Lua reload via onSerialize/onDeserialized.",
+  "notes": [
+    "Fallback vehicles (fallbackVehicles): covet, pessima, pickup, roamer, vivace. A suggestion is only valid if {model, config} are strings and the file /<config> exists.",
+    "Priority order of getSuggestedVehicles: mainLevel.getMultiseatSuggestedVehicles(playerCount) (at least one valid vehicle per player is needed), then the gamemode pool (gameplay_multiseat_gamemodeManager.getVehiclePool), then level.multiseat.suggestedVehicles from info.json, then the fallback vehicles.",
+    "Automatic color: among the model's paints, those whose main color is close to the player's color (squared RGB distance <= 0.04); the choice among the 3 closest is stable (hash of persona|model|config). Without automatic color: paint chosen in the selector, otherwise the factory paint with the closest hue, otherwise the default paint.",
+    "A player's driving preferences: gearbox (\"arcade\" or \"realistic\"), clutchAssist, throttleAssist, ignitionLevel (integer 0 to 3), characterFace.",
+    "Reason codes returned: player_unavailable, invalid_vehicle_selection, persona_update_failed, vehicle_replace_failed, vehicle_spawn_failed, no_players, player_limit_exceeded, vehicles_not_prepared, prepared_vehicle_missing.",
+    "Settings application in three steps: prepareStagedChanges (spawns the new vehicles), configuration commitCore, then finalizeStagedChanges (deletes surplus vehicles, assigns the players, applies the preferences).",
+    "Probable BUG: getAutomaticColorEnabled uses the \"a == nil and b or c\" idiom; when nothing is staged and the multiseatAutomaticColor setting is false, the expression returns nil instead of false (harmless effect since nil is treated as false).",
+    "UI event emitted: app:waiting (true/false) while replacing a vehicle from the quick selector; the replacement itself is executed in the onUiWaitingState hook.",
+    "Routes used: pause.multiseatSettings, pause.multiseatSettings.vehicleSelector, pause.multiseatVehicleSelector."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: core_locales, core_playerPersonas, core_vehicle_configTarget, ui_gridSelectorRouteLifecycleCallbacks, ui_vehicleSelector_general."
+    }
+  },
+  "functions": {
+    "getSuggestedVehiclesForLevel": {
+      "desc": "Picks one vehicle per player from the level's multiseat.suggestedVehicles pool (info.json), otherwise from the fallback vehicles; the pool is shuffled then looped over.",
+      "params": {
+        "levelName": {
+          "type": "string|nil",
+          "desc": "Level name."
+        },
+        "playerCount": {
+          "type": "integer",
+          "desc": "Number of players; < 1 returns {}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of {model, config}, one entry per player."
+        }
+      ]
+    },
+    "getSuggestedVehicles": {
+      "desc": "Returns one suggested vehicle per player by trying, in order: the level function mainLevel.getMultiseatSuggestedVehicles, the gamemode pool, then getSuggestedVehiclesForLevel.",
+      "params": {
+        "levelName": {
+          "type": "string|nil",
+          "desc": "Level name."
+        },
+        "playerCount": {
+          "type": "integer",
+          "desc": "Number of players; < 1 returns {}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "List of {model, config}."
+        }
+      ]
+    },
+    "getAutomaticColorEnabled": {
+      "desc": "Returns whether automatic color is enabled (staged value if it exists, otherwise the multiseatAutomaticColor setting). See the note on the nil case.",
+      "returns": [
+        {
+          "type": "boolean|nil",
+          "desc": "true if enabled."
+        }
+      ]
+    },
+    "setCustomSplitPlayers": {
+      "desc": "Sets the list of players displayed in split screen (copy) and passes it to render_splitScreen.setCustomPlayers.",
+      "params": {
+        "players": {
+          "type": "integer[]",
+          "desc": "Player indices."
+        }
+      }
+    },
+    "clearCustomSplitPlayers": {
+      "desc": "Clears the custom list and goes back to the registered players (render_splitScreen.clearCustomPlayers if available)."
+    },
+    "getStagedChanges": {
+      "desc": "Compares the active state to the staged state and returns {dirty, requiresRestart, rosterChanged, vehicleChanged, colorChanged, iconChanged, preferencesChanged}. A change of players or of model/config requires a restart; a simple color is repainted on the vehicle in place.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Table of flags."
+        }
+      ]
+    },
+    "hasUserChanges": {
+      "desc": "Returns whether the staged state differs from the initial state taken when the screen was opened.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the user modified something."
+        }
+      ]
+    },
+    "getStagedPlayers": {
+      "desc": "Sorted list of the indices of players registered in the staged state.",
+      "returns": [
+        {
+          "type": "integer[]",
+          "desc": "Player indices."
+        }
+      ]
+    },
+    "getPersonaSelectorData": {
+      "desc": "Data of the \"personas\" component of the settings screen: the multiseatConfiguration preview with playerLimit recomputed for the level (playerLimits.getCurrentLevelState).",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Enriched preview."
+        }
+      ]
+    },
+    "getSettingsData": {
+      "desc": "Data of the \"vehicles\" component: for each staged player, personaId, label, icon and selectable icons, color, connection state, device label, vehicle {model, config, label, paints} and preferences; plus characterFaceOptions.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{players, characterFaceOptions}."
+        }
+      ]
+    },
+    "getDigestData": {
+      "desc": "Data of the vehicle summary for each registered player (label, device, vehicle, actions \"changeVehicle\" and \"configureVehicle\" with their buttonId). First assigns default vehicles to personas that have none.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{players = {...}}."
+        }
+      ]
+    },
+    "executeDigestAction": {
+      "desc": "Executes the summary button identified by buttonId.",
+      "params": {
+        "buttonId": {
+          "type": "any",
+          "desc": "Identifier given by getDigestData."
+        },
+        "payload": {
+          "type": "any",
+          "desc": "Data passed to the button."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if buttonId is nil, otherwise the button's result."
+        }
+      ]
+    },
+    "configurePlayerVehicle": {
+      "desc": "Opens a player's vehicle parts configuration screen: starts core_vehicle_configTarget, switches to solo view (render_splitScreen.beginSoloView) then navigates to \"pause.vehicle.configurationcombined\". Cancels everything if a step fails.",
+      "params": {
+        "vehicle": {
+          "type": "userdata",
+          "desc": "Vehicle object; must be the one owned by the player."
+        },
+        "playerId": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the screen is open."
+        }
+      ]
+    },
+    "stagePlayerOptIn": {
+      "desc": "Stages a player's exit (only optedIn = false is accepted; true returns false).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "optedIn": {
+          "type": "boolean",
+          "desc": "Must be false."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the player was removed."
+        }
+      ]
+    },
+    "cycleDevicePlayer": {
+      "desc": "Delegates to multiseatConfiguration.cycleDevicePlayer then resynchronizes the staged state.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "toggleDevicePlayer": {
+      "desc": "Delegates to multiseatConfiguration.toggleDevicePlayer then resynchronizes the staged state.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "moveDevicePlayer": {
+      "desc": "Delegates to multiseatConfiguration.moveDevicePlayer then resynchronizes the staged state.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        },
+        "direction": {
+          "type": "integer",
+          "desc": "-1 or 1."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "setDevicePlayer": {
+      "desc": "Delegates to multiseatConfiguration.setDevicePlayer then resynchronizes the staged state.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        },
+        "personaNumber": {
+          "type": "integer|nil",
+          "desc": "Persona number, nil or 0 to unassign."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "removeDevice": {
+      "desc": "Delegates to multiseatConfiguration.removeDevice (disconnected device) then resynchronizes.",
+      "params": {
+        "deviceId": {
+          "type": "string",
+          "desc": "Device identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "joinDeviceGroup": {
+      "desc": "Delegates to multiseatConfiguration.joinDeviceGroup then resynchronizes.",
+      "params": {
+        "groupId": {
+          "type": "integer",
+          "desc": "Group identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "leaveDeviceGroup": {
+      "desc": "Removes a player via multiseatConfiguration.leavePlayer then resynchronizes.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "stagePlayerVehiclePreferences": {
+      "desc": "Stages a player's driving preferences after validation (gearbox arcade/realistic, ignitionLevel integer 0 to 3, valid characterFace).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "preferences": {
+          "type": "table",
+          "desc": "{gearbox, clutchAssist, throttleAssist, ignitionLevel, characterFace}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player is absent or a value is invalid."
+        }
+      ]
+    },
+    "stagePlayerIcon": {
+      "desc": "Stages a player's icon; refused if it is not a persona icon, if it is unchanged or already taken by another player.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "icon": {
+          "type": "string",
+          "desc": "Icon identifier."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if modified."
+        }
+      ]
+    },
+    "stageAutomaticColorForAllPlayers": {
+      "desc": "Stages the automatic color mode for all players and recomputes the paint of their staged vehicle.",
+      "params": {
+        "automaticColor": {
+          "type": "boolean",
+          "desc": "true for automatic color."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one vehicle changed."
+        }
+      ]
+    },
+    "getSharedVehicleOptions": {
+      "desc": "Options of the \"same vehicle for everyone\" field: distinct vehicles already staged (value = player index), then up to 8 recent vehicles (value \"recent:model/config\") after a separator. Returns nil if fewer than 2 players are staged.",
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Options {value, label, disabled?}."
+        },
+        {
+          "type": "integer|nil",
+          "desc": "Currently shared value, nil if the vehicles differ."
+        }
+      ]
+    },
+    "stageSameVehicleForAllPlayers": {
+      "desc": "Stages the same vehicle for all players, from \"recent:model/config\" or from the index of a player whose vehicle is copied.",
+      "params": {
+        "source": {
+          "type": "string|integer",
+          "desc": "Vehicle source."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one vehicle changed."
+        }
+      ]
+    },
+    "getGatherVehicleOptions": {
+      "desc": "Options of the \"gather vehicles\" field: a player as gathering point, then the level's spawn points (value \"spawnPoint:objectName\"). Returns nil if fewer than 2 vehicles are owned.",
+      "returns": [
+        {
+          "type": "table[]|nil",
+          "desc": "Options {value, label, disabled?}."
+        }
+      ]
+    },
+    "gatherVehicles": {
+      "desc": "Gathers the owned vehicles: next to a player's vehicle (index) or at a spawn point (\"spawnPoint:objectName\"), lining them up one after another on the right side.",
+      "params": {
+        "target": {
+          "type": "integer|string",
+          "desc": "Player index or \"spawnPoint:objectName\"."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one vehicle was moved."
+        }
+      ]
+    },
+    "reseatAllPlayers": {
+      "desc": "Puts each player back in their owned vehicle if they are no longer in it.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if at least one player was reseated."
+        }
+      ]
+    },
+    "openVehicleSelectorForPlayer": {
+      "desc": "Opens the vehicle selector for a staged player (route pause.multiseatSettings.vehicleSelector). On selection, the vehicle is staged and it returns to the settings screen.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player is not registered."
+        }
+      ]
+    },
+    "openVehicleSelectorForAllPlayers": {
+      "desc": "Opens the vehicle selector and applies the choice to all staged players (at least 2 required).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if there are fewer than 2 players."
+        }
+      ]
+    },
+    "onVehicleSelectorLeave": {
+      "desc": "Called by multiseatSettings when leaving the selector route; cancels the pending selection if this route is really being left.",
+      "params": {
+        "toRoute": {
+          "type": "table|nil",
+          "desc": "Destination route."
+        }
+      },
+      "internal": true
+    },
+    "replacePlayerVehicle": {
+      "desc": "Live-replaces the vehicle of an active multiseat player (updates the persona, replaces or spawns the vehicle, assigns the player and resets the camera). Restores the old persona on failure.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "model": {
+          "type": "string",
+          "desc": "Template."
+        },
+        "config": {
+          "type": "string",
+          "desc": "Configuration."
+        },
+        "additionalData": {
+          "type": "table|nil",
+          "desc": "Selector data; paint, paint2, paint3 give the chosen paints."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success = true} or {success = false, reason}."
+        }
+      ]
+    },
+    "openQuickVehicleSelectorForPlayer": {
+      "desc": "Opens the quick selector (route pause.multiseatVehicleSelector) from the pause menu; on selection, returns to \"pause\" then replaces the vehicle after the onUiWaitingState event.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if multiseat is inactive or the player is absent."
+        }
+      ]
+    },
+    "onQuickVehicleSelectorEnter": {
+      "desc": "Entry callback of the quick selector route; delegates to ui_gridSelectorRouteLifecycleCallbacks.onRouteEnter.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onQuickVehicleSelectorMount": {
+      "desc": "Mount callback of the quick selector route; delegates to ui_gridSelectorRouteLifecycleCallbacks.onRouteMount.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "onQuickVehicleSelectorLeave": {
+      "desc": "Exit callback of the quick selector route; delegates to gridSelector then forgets the pending player if the route is left.",
+      "params": {
+        "context": {
+          "type": "table",
+          "desc": "Route context."
+        },
+        "toRoute": {
+          "type": "table",
+          "desc": "Destination route."
+        },
+        "fromRoute": {
+          "type": "table",
+          "desc": "Origin route."
+        },
+        "data": {
+          "type": "any",
+          "desc": "Navigation data."
+        }
+      },
+      "internal": true
+    },
+    "adoptFreeroamVehicle": {
+      "desc": "Makes a player adopt an existing vehicle: records {model, config} in its persona and tracks the vehicle as owned.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "veh": {
+          "type": "userdata",
+          "desc": "Vehicle object."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if the player or the vehicle is invalid."
+        }
+      ]
+    },
+    "setPlayerVehicleSelection": {
+      "desc": "Records {model, config} as the vehicle of a player's persona (without spawning a vehicle).",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        },
+        "vehicle": {
+          "type": "table",
+          "desc": "{model, config}."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if the persona was updated."
+        }
+      ]
+    },
+    "reconcileFreeroamVehicles": {
+      "desc": "Brings the owned vehicles in line with the registered players: deletes those of players who left, replaces vehicles that differ from the selection (except options.preserveOwned) and spawns missing ones behind an existing vehicle on the road (core_multiSpawn \"roadBehind\"), otherwise next to it. Then assigns each player and resynchronizes the split screen.",
+      "params": {
+        "options": {
+          "type": "table|nil",
+          "desc": "preserveOwned = true keeps the existing vehicles as they are."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Success."
+        },
+        {
+          "type": "string|nil",
+          "desc": "vehicle_replace_failed or vehicle_spawn_failed."
+        }
+      ]
+    },
+    "prepareStagedChanges": {
+      "desc": "First application step: checks players and limit, writes the staged data into the personas and spawns new or different vehicles (the others are repainted). The created vehicles are kept in a plan until finalizeStagedChanges or cancelPreparedChanges.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success = true, changes} or {success = false, reason}."
+        }
+      ]
+    },
+    "finalizeStagedChanges": {
+      "desc": "Last step: deletes vehicles that became unnecessary, records the session selections, assigns each player to their vehicle, applies the preferences and deletes pre-existing unowned vehicles (if multiseat is starting). Resets the staged state.",
+      "params": {
+        "changes": {
+          "type": "table|nil",
+          "desc": "Result of getStagedChanges, returned as is."
+        },
+        "committedConfig": {
+          "type": "table",
+          "desc": "Applied configuration (not used directly)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success = true, changes} or {success = false, reason}."
+        }
+      ]
+    },
+    "applyStagedChanges": {
+      "desc": "Chains prepareStagedChanges, multiseatConfiguration.commitCore, finalizeStagedChanges and completeCommit, with rollback on failure.",
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{success, reason?, changes?}."
+        }
+      ]
+    },
+    "cancelPreparedChanges": {
+      "desc": "Deletes the vehicles created by prepareStagedChanges and forgets the plan."
+    },
+    "discardStagedChanges": {
+      "desc": "Abandons the staged state and forces its rebuild on the next access.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always true."
+        }
+      ]
+    },
+    "resetSettingsSnapshots": {
+      "desc": "Resets the settings screen snapshots (called when it closes)."
+    },
+    "getVehicleForPlayer": {
+      "desc": "Returns a copy of the vehicle {model, config, ...} of a player's persona.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "Vehicle, nil if the player is absent."
+        }
+      ]
+    },
+    "spawnAll": {
+      "desc": "Deletes all owned vehicles then spawns each plan player's vehicle at its position (parking spot or pos/rot), assigns the player and tracks the vehicle.",
+      "params": {
+        "spawnPlan": {
+          "type": "table[]",
+          "desc": "List of {player, parkingSpot} or {player, pos, rot}."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Created vehicle entries."
+        }
+      ]
+    },
+    "reconcileSpawnPlan": {
+      "desc": "Matches the vehicles to a spawn plan by reusing or replacing them if needed, and deletes the others unless options.removeMissing == false. options.customPlayers sets the list of split screen players.",
+      "params": {
+        "spawnPlan": {
+          "type": "table[]",
+          "desc": "List of {player, parkingSpot|pos+rot}."
+        },
+        "options": {
+          "type": "table|nil",
+          "desc": "removeMissing, customPlayers."
+        }
+      },
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Reconciled entries."
+        },
+        {
+          "type": "string|nil",
+          "desc": "Reason for stopping (player_unavailable, vehicle_replace_failed, vehicle_spawn_failed)."
+        }
+      ]
+    },
+    "removeAll": {
+      "desc": "Deletes all owned vehicles (players leave them first)."
+    },
+    "clearSession": {
+      "desc": "Clears all session data (selections, active and staged states, reload preferences)."
+    },
+    "abandonPlayerVehicle": {
+      "desc": "Stops tracking a player's vehicle without deleting it, so that it survives removeAll when leaving multiseat.",
+      "params": {
+        "player": {
+          "type": "integer",
+          "desc": "Player index."
+        }
+      },
+      "returns": [
+        {
+          "type": "userdata|nil",
+          "desc": "Vehicle object, nil if none."
+        }
+      ]
+    },
+    "getOwnedVehicles": {
+      "desc": "List, sorted by player, of owned vehicle entries still present in the scene.",
+      "returns": [
+        {
+          "type": "table[]",
+          "desc": "Entries {veh, vehId, player, personaId}."
+        }
+      ]
+    },
+    "setFrozen": {
+      "desc": "Freezes or unfreezes vehicles via core_vehicleBridge (action setFreeze).",
+      "params": {
+        "spawned": {
+          "type": "table[]|nil",
+          "desc": "Vehicle entries; all owned vehicles if nil."
+        },
+        "frozen": {
+          "type": "boolean",
+          "desc": "true to freeze."
+        }
+      }
+    },
+    "repaintOwnedVehicles": {
+      "desc": "Repaints the owned vehicles with their persona's paints (live color update)."
+    },
+    "areVehiclesReady": {
+      "desc": "Returns whether all the given (or owned) vehicles exist and are ready (veh:isReady).",
+      "params": {
+        "spawned": {
+          "type": "table[]|nil",
+          "desc": "Vehicle entries."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if all are ready."
+        }
+      ]
+    },
+    "isSynchronizing": {
+      "desc": "Returns whether a snapshot is being built, changes are being applied or a preparation is pending.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if in progress."
+        }
+      ]
+    },
+    "onSerialize": {
+      "desc": "Hook called before a Lua reload; if multiseat is active, returns the owned vehicles, the session selections and the preferences, and prevents the vehicles from being deleted on unload.",
+      "params": {
+        "reason": {
+          "type": "string",
+          "desc": "Reason (log)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table|nil",
+          "desc": "{ownedVehicles, sessionByPersona, preferencesByPersona}."
+        }
+      ],
+      "internal": true
+    },
+    "onDeserialized": {
+      "desc": "Hook called after a Lua reload; relinks the serialized vehicles to the players and schedules a reconciliation.",
+      "params": {
+        "data": {
+          "type": "table",
+          "desc": "Data returned by onSerialize."
+        }
+      },
+      "internal": true
+    },
+    "onUpdate": {
+      "desc": "Hook called every frame; after a reload, reconciles the vehicles (preserveOwned), restores the preferences and unfreezes the vehicles as soon as participants are present.",
+      "internal": true
+    },
+    "onUiWaitingState": {
+      "desc": "Hook called when the UI shows the waiting state; executes the vehicle replacement deferred by the quick selector.",
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "Hook called at the end of the level; clears all state (the vehicles leave with the level).",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension is unloaded; deletes the owned vehicles unless a Lua reload is in progress (preserveVehiclesOnUnload), then clears the state.",
+      "internal": true
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/career/onIntroPopupCareerClosed.lua",
+  "module": "Flowgraph node \"On introPopupCareerClosed\" (category repeat_instant, ui color/icon). Detects the closing of the career intro window. Outputs: closed (one-frame impulse) and id (any, id of the closed window, nil otherwise).",
+  "fields": {},
+  "functions": {},
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "init": {
+          "desc": "Creates the flag table.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Every frame: closed to false and id to nil, then applies and clears the flags.",
+          "params": {
+            "args": {
+              "type": "any",
+              "desc": "unused"
+            }
+          }
+        },
+        "onIntroPopupCareerClosed": {
+          "desc": "Hook: raises closed and stores the window id if provided.",
+          "params": {
+            "id": {
+              "type": "any",
+              "desc": "id of the closed window"
+            }
+          },
+          "internal": true
+        },
+        "_afterTrigger": {
+          "desc": "Clears the flags after the trigger.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

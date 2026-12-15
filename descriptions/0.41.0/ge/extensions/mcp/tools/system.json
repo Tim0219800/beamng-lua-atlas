@@ -1,0 +1,265 @@
+{
+  "path": "lua/ge/extensions/mcp/tools/system.lua",
+  "module": "MCP system tools: run Lua in the GE VM, read logs, reload the UI or Lua, render info, screenshots, file info, loading Lua files and extensions, reading/writing VariableRegistry variables.",
+  "notes": [
+    "Security warning: run_lua and load_file run arbitrary code in the game; set_var modifies engine variables.",
+    "get_logs: the first call returns the last N lines of beamng.log (default 200, max 5000), subsequent ones only the new lines since the previous call (stored offset).",
+    "screenshot saves to <user folder>/screenshots/mcp/ (PNG or JPG) asynchronously; the path is returned immediately, the file may appear a few frames later.",
+    "screenshot_image: asynchronous in two calls; the result is a table {data=<base64 JPEG>, mimeType='image/jpeg'} that mcp_server converts into image content.",
+    "unload_extension refuses to unload mcp_server and mcp_tools.",
+    "reload_lua: the reload is deferred to the next frame; the MCP server restarts (onSerialize/onDeserialize) but the connection may drop."
+  ],
+  "fields": {
+    "schemas": {
+      "type": "table<string, table>",
+      "desc": "Schemas of the system tools."
+    }
+  },
+  "functions": {
+    "run_lua": {
+      "desc": "Compiles (loadstring) and runs Lua code in the GE VM, returns tostring of the chunk's result.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{code: string}. The code must `return …` to return a value."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Result or \"compile error / error: …\"."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "get_logs": {
+      "desc": "Reads beamng.log (see notes for the first call / subsequent calls logic).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{lines?: integer}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Log lines."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the file is unreadable."
+        }
+      ],
+      "internal": false
+    },
+    "reload_ui": {
+      "desc": "Fully reloads the UI (CEF) ignoring the cache, via reloadUI().",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if reloadUI is absent."
+        }
+      ],
+      "internal": false
+    },
+    "reload_lua": {
+      "desc": "Requests a reload of the GE Lua VM (like Ctrl+L) via Lua:requestReload; deferred to the next frame.",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if unavailable."
+        }
+      ],
+      "internal": false
+    },
+    "get_render_info": {
+      "desc": "Render info as JSON: adapterType, available, vulkanEnabled, gpu (Engine.Render / Engine.Platform).",
+      "params": {},
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "false."
+        }
+      ],
+      "internal": false
+    },
+    "screenshot": {
+      "desc": "Takes a screenshot (module `screenshot`, createScreenshotTracked) and returns its absolute path.",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{jpg?: boolean} (default PNG)."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "File path."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the capture fails."
+        }
+      ],
+      "internal": false
+    },
+    "screenshot_image": {
+      "desc": "Captures a downscaled JPG and returns it as base64 (asynchronous in two calls).",
+      "params": {
+        "args": {
+          "type": "table|nil",
+          "desc": "{scale?: number 0..1 (default 0.4)}"
+        }
+      },
+      "returns": [
+        {
+          "type": "table|string",
+          "desc": "{data, mimeType} once ready, otherwise \"capturing…\" message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if the capture fails."
+        }
+      ],
+      "internal": false
+    },
+    "file_info": {
+      "desc": "Information about a path: exists, isDir, realPath (VFS to disk), virtualPath, expanded and stat.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string} VFS or real path."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "JSON."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if path is missing."
+        }
+      ],
+      "internal": false
+    },
+    "load_file": {
+      "desc": "Loads and runs a Lua file in the GE VM (the VFS path is resolved to the real path).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{path: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"loaded …\" or error."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on error."
+        }
+      ],
+      "internal": false
+    },
+    "load_extension": {
+      "desc": "Loads a GE extension by its name (underscore form).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{name: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"loaded\" or \"load failed for\"."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if name is missing."
+        }
+      ],
+      "internal": false
+    },
+    "unload_extension": {
+      "desc": "Unloads a GE extension (mcp_server and mcp_tools are protected).",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{name: string}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Message."
+        },
+        {
+          "type": "boolean",
+          "desc": "true on refusal or error."
+        }
+      ],
+      "internal": false
+    },
+    "get_var": {
+      "desc": "Reads an engine variable/preference (VariableRegistry.get), e.g. $pref::Video::gpu.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{name: string, default?: any}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Value."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if name is missing."
+        }
+      ],
+      "internal": false
+    },
+    "set_var": {
+      "desc": "Writes an engine variable (VariableRegistry.set) and returns the re-read value.",
+      "params": {
+        "args": {
+          "type": "table",
+          "desc": "{name: string, value: any}"
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "\"name = value\"."
+        },
+        {
+          "type": "boolean",
+          "desc": "true if a parameter is missing."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

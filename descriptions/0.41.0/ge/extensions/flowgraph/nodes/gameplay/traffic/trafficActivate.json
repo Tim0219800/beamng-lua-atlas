@@ -1,0 +1,31 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/trafficActivate.lua",
+  "module": "Flowgraph node \"Activate Traffic\" (once_instant). Activates traffic mode for a list of ids (vehicleIds, typically from the Spawn Vehicle Group node) via traffic:activateTraffic. Outputs: activated (pulse), vehicleIds (gameplay_traffic.getTrafficList()), total (hidden). On reset or stop: traffic:deactivateTraffic(). Legacy pin \"data\" renamed vehicleIds (legacyPins).",
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls onNodeReset().",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Deactivates traffic and resets the flags.",
+          "internal": true
+        },
+        "work": {
+          "desc": "Publishes the total number of AI vehicles and the activated pulse.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Activates traffic for vehicleIds (if defined) and publishes the validated traffic list.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

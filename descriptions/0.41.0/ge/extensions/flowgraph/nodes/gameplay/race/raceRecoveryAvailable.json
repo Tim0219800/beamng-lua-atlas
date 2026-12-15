@@ -1,0 +1,18 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/race/raceRecoveryAvailable.lua",
+  "module": "Flowgraph node \"Race Recovery Available\" (category logic). Tests whether a vehicle has a recovery point (race:hasRecoveryPosition(vehId)). Flow outputs 'true' (recovery available) and 'false' (otherwise).",
+  "notes": [
+    "The code assigns C.tags twice; the second (empty table) overwrites {'scenario'}."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Node class.",
+      "functions": {
+        "work": {
+          "desc": "Updates the 'true' and 'false' outputs according to hasRecoveryPosition.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

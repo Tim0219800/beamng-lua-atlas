@@ -1,0 +1,273 @@
+{
+  "path": "lua/ge/extensions/editor/api/roadRiver.lua",
+  "module": "Editor API for creating, modifying and deleting roads (DecalRoad) and node-based meshes such as rivers (River, via createMesh). It also keeps a local list of the level's roads (allRoads) and, if the roadTemplates.general.loadTemplates preference is enabled, their midpoints (roadSplines). initialize(editor) adds all these functions to the editor object. Each modification calls editor.setDirty().",
+  "usage": "local id = editor.createRoad({{pos = vec3(0,0,0), width = 4}, {pos = vec3(20,0,0), width = 4}}, {overObjects = true})\neditor.addRoadNode(id, {pos = vec3(40,5,0), width = 4, index = 2})",
+  "notes": [
+    "addRoadNode reads nodeInfo.pos while its doc comment says \"position\": the actual key is pos (width and index too).",
+    "createRoad reads roadInfo.overObjects before testing roadInfo: crashes if roadInfo is nil and a terrain exists.",
+    "In deleteRoad, the loop over decorationIDs does not check that scenetree.findObjectById returns an object (decoration already deleted: possible error).",
+    "updateRoadVertices and removeRoadFromList (local) are not all exposed: only updateRoadVertices is."
+  ],
+  "functions": {
+    "initialize": {
+      "desc": "Registers all the module's functions on the editor object. Called when the editor API is loaded.",
+      "params": {
+        "editorInstance": {
+          "type": "table",
+          "desc": "Global editor object."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {
+    "editor": {
+      "desc": "Functions added to the editor object by initialize.",
+      "functions": {
+        "updateRoadVertices": {
+          "desc": "Registers the road in allRoads and, if road templates are enabled, remembers the midpoint positions of its edges (roadSplines). Logs an error if road is nil.",
+          "params": {
+            "road": {
+              "type": "table",
+              "desc": "DecalRoad object."
+            }
+          },
+          "returns": []
+        },
+        "resetRoadList": {
+          "desc": "Empties the local lists allRoads and roadSplines.",
+          "params": {},
+          "returns": []
+        },
+        "addRoadNode": {
+          "desc": "Inserts a node into a road and updates its vertices.",
+          "params": {
+            "roadObjectId": {
+              "type": "integer",
+              "desc": "Road id."
+            },
+            "nodeInfo": {
+              "type": "table",
+              "desc": "{pos = vec3, width = number, index = integer}; index U32_MAX to insert at the end."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Id of the new node (value returned by insertNode)."
+            }
+          ]
+        },
+        "setNodeWidth": {
+          "desc": "Changes the width of a road or mesh node.",
+          "params": {
+            "object": {
+              "type": "table",
+              "desc": "Road/mesh object."
+            },
+            "nodeID": {
+              "type": "integer",
+              "desc": "Node index."
+            },
+            "width": {
+              "type": "number",
+              "desc": "Width."
+            }
+          },
+          "returns": []
+        },
+        "setNodeDepth": {
+          "desc": "Changes the depth of a node (river-type meshes).",
+          "params": {
+            "object": {
+              "type": "table",
+              "desc": "Mesh object."
+            },
+            "nodeID": {
+              "type": "integer",
+              "desc": "Node index."
+            },
+            "depth": {
+              "type": "number",
+              "desc": "Depth."
+            }
+          },
+          "returns": []
+        },
+        "setNodePosition": {
+          "desc": "Moves a node.",
+          "params": {
+            "object": {
+              "type": "table",
+              "desc": "Road/mesh object."
+            },
+            "nodeID": {
+              "type": "integer",
+              "desc": "Node index."
+            },
+            "position": {
+              "type": "vec3",
+              "desc": "New position."
+            }
+          },
+          "returns": []
+        },
+        "createRoad": {
+          "desc": "Creates a DecalRoad (improvedSpline, BlankWhite material), registers it, applies roadInfo via editor.pasteFields, adds it to MissionGroup then adds the nodes. Without a terrain in the level, overObjects is forced to true.",
+          "params": {
+            "nodes": {
+              "type": "table",
+              "desc": "List of {pos = vec3, width = number}."
+            },
+            "roadInfo": {
+              "type": "table",
+              "desc": "Fields to apply to the road (e.g. overObjects)."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Id of the created road."
+            }
+          ]
+        },
+        "deleteRoad": {
+          "desc": "Deletes a road, recursively its child roads (childRoads field) and its decorations (decorationIDs), removes it from the lists and marks the editor as modified.",
+          "params": {
+            "roadObjectId": {
+              "type": "integer",
+              "desc": "Road id."
+            }
+          },
+          "returns": []
+        },
+        "deleteRoadNode": {
+          "desc": "Deletes a road node and updates its vertices.",
+          "params": {
+            "roadObjectId": {
+              "type": "integer",
+              "desc": "Road id."
+            },
+            "nodeID": {
+              "type": "integer",
+              "desc": "Node index."
+            }
+          },
+          "returns": []
+        },
+        "getNodes": {
+          "desc": "Reads all the nodes of an object: pos, width, and depth/normal if the object provides getNodeDepth/getNodeNormal.",
+          "params": {
+            "object": {
+              "type": "table",
+              "desc": "Road/mesh object."
+            }
+          },
+          "returns": [
+            {
+              "type": "table",
+              "desc": "List of {pos, width, depth?, normal?}."
+            }
+          ]
+        },
+        "addMeshNode": {
+          "desc": "Inserts a node into a mesh (river, etc.).",
+          "params": {
+            "meshObjectId": {
+              "type": "integer",
+              "desc": "Mesh id."
+            },
+            "nodeInfo": {
+              "type": "table",
+              "desc": "{pos, width, depth, normal, index}."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Result of insertNode (node id)."
+            }
+          ]
+        },
+        "deleteMeshNode": {
+          "desc": "Deletes a node from a mesh.",
+          "params": {
+            "mesh": {
+              "type": "table",
+              "desc": "Mesh object."
+            },
+            "nodeID": {
+              "type": "integer",
+              "desc": "Node index."
+            }
+          },
+          "returns": []
+        },
+        "createMesh": {
+          "desc": "Creates a node-based mesh of the given type. For 'River', sets default values (waves, speeds, base color 45 108 171 255, water textures). Applies fields via editor.pasteFields, registers it under a unique name \"New<type>\", adds it to MissionGroup, positions the object on the first node and adds the nodes.",
+          "params": {
+            "type": {
+              "type": "string",
+              "desc": "Object class, e.g. 'River'."
+            },
+            "nodes": {
+              "type": "table",
+              "desc": "List of {pos, width, depth, normal}."
+            },
+            "fields": {
+              "type": "table",
+              "desc": "Fields to apply."
+            }
+          },
+          "returns": [
+            {
+              "type": "integer",
+              "desc": "Mesh id."
+            }
+          ]
+        },
+        "deleteMesh": {
+          "desc": "Deletes a mesh via editor.deleteObject.",
+          "params": {
+            "meshObjectId": {
+              "type": "integer",
+              "desc": "Mesh id."
+            }
+          },
+          "returns": []
+        },
+        "getAllRoads": {
+          "desc": "Returns the table of known roads (key = id, value true).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table<integer, boolean>",
+              "desc": "allRoads."
+            }
+          ]
+        },
+        "getAllSplines": {
+          "desc": "Returns the midpoints remembered per road (only filled if roadTemplates.general.loadTemplates is enabled).",
+          "params": {},
+          "returns": [
+            {
+              "type": "table<integer, table>",
+              "desc": "roadSplines."
+            }
+          ]
+        },
+        "initializeLevelRoadsVertices": {
+          "desc": "Resets the lists then walks all the level's DecalRoads to register them. Logs an error for an invalid name (starting with digits).",
+          "params": {},
+          "returns": []
+        },
+        "regenerateAllDecalRoads": {
+          "desc": "Calls regenerate() on all known roads.",
+          "params": {},
+          "returns": []
+        }
+      }
+    }
+  }
+}

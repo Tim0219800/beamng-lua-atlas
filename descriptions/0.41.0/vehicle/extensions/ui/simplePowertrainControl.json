@@ -1,0 +1,70 @@
+{
+  "path": "lua/vehicle/extensions/ui/simplePowertrainControl.lua",
+  "module": "Bridge between the vehicle and the simplified powertrain control buttons shown in the UI. setButton sends the UI event `ChangePowerTrainButtons` (create, update or remove a button); updateButtons asks powertrain and the controllers to republish their buttons. The powertrain/controller modules use it, a modder can add their own buttons to it.",
+  "usage": "ui_simplePowertrainControl.setButton('myBtn', 'Mon bouton', 'iconId', '#ff8800', 0.5, 'controller.getController(\"x\").toggle()', false, true)",
+  "notes": [
+    "The `players` field sent to the UI is the sorted list of seated player indices (playerInfo.seatedPlayers).",
+    "The color is normalized: if it is a non-empty string without a leading '#', a '#' is added; otherwise (nil or other type) it becomes nil.",
+    "onClickCallback is passed as is to the UI (onClick field); it is a value the UI will send back, presumably a Lua code string (inferred from code, not verified here)."
+  ],
+  "fields": {},
+  "functions": {
+    "setButton": {
+      "desc": "Publishes a simplified control button to the UI via guihooks.trigger('ChangePowerTrainButtons', {...}).",
+      "params": {
+        "id": {
+          "type": "string",
+          "desc": "Button identifier."
+        },
+        "uiName": {
+          "type": "string",
+          "desc": "Tooltip text (tooltip field)."
+        },
+        "icon": {
+          "type": "string",
+          "desc": "Icon identifier."
+        },
+        "color": {
+          "type": "string|nil",
+          "desc": "Hexadecimal color; '#' added if missing."
+        },
+        "ringValue": {
+          "type": "number|any",
+          "desc": "Value of the button's progress ring (passed as is)."
+        },
+        "onClickCallback": {
+          "type": "string|any",
+          "desc": "Callback passed to the UI (onClick field)."
+        },
+        "remove": {
+          "type": "boolean|nil",
+          "desc": "true to remove the button."
+        },
+        "active": {
+          "type": "boolean|nil",
+          "desc": "Active state of the button."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "updateButtons": {
+      "desc": "Calls powertrain.updateSimpleControlButtons() then controller.updateSimpleControlButtons() so that each module republishes its buttons.",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onInit": {
+      "desc": "Vehicle initialization hook; empty body.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onReset": {
+      "desc": "Vehicle reset hook; empty body.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    }
+  }
+}

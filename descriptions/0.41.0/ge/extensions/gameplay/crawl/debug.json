@@ -1,0 +1,99 @@
+{
+  "path": "lua/ge/extensions/gameplay/crawl/debug.lua",
+  "module": "ImGui debug window \"Crawl Debug Window\" of crawl mode, reserved for developers (disabled by default). Once enabled, it displays for the first active crawler: trail info, vehicle position and speed, status in the zone, penalty points (DNF threshold 50), infraction cooldowns, recovery point, zone exit point (DNF at 10 m), list of nodes with times, log of the last 20 events and trail status. The data comes from gameplay_crawl_utils.getCrawlState.",
+  "usage": "gameplay_crawl_debug.setEnableDebugWindow(true)",
+  "notes": [
+    "The window opens on onCrawlStarted only if enableDebugWindow is true.",
+    "In drawDebugWindow, im.Begin receives a new im.BoolPtr(debugWindowOpen) every frame: the window's close button therefore does not modify debugWindowOpen (closing is only detected through the return value).",
+    "getBoundaryStatus reads gameplay_crawl_general.activeTrail.boundary and calls boundary:containsPoint2D.",
+    "Only the first active crawler found is displayed."
+  ],
+  "functions": {
+    "setEnableDebugWindow": {
+      "desc": "Enables or disables the debug window; disabling it closes it and empties the data.",
+      "params": {
+        "enabled": {
+          "type": "boolean",
+          "desc": "true to enable."
+        }
+      },
+      "internal": false
+    },
+    "getEnableDebugWindow": {
+      "desc": "Tells whether the debug window is enabled.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "State."
+        }
+      ],
+      "internal": false
+    },
+    "clearDebugData": {
+      "desc": "Empties the displayed data.",
+      "internal": false
+    },
+    "onCrawlStarted": {
+      "desc": "Hook called at the start of a crawl: opens the window if debug is enabled.",
+      "params": {
+        "eventData": {
+          "type": "table",
+          "desc": "Event data (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onCrawlComplete": {
+      "desc": "Hook called at the end of a crawl: marks the data as finished (isFinished).",
+      "params": {
+        "eventData": {
+          "type": "table",
+          "desc": "Event data (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onCrawlDisqualified": {
+      "desc": "Hook called on disqualification: marks the data as finished and disqualified.",
+      "params": {
+        "eventData": {
+          "type": "table",
+          "desc": "Event data (unused)."
+        }
+      },
+      "internal": true
+    },
+    "onExtensionLoaded": {
+      "desc": "Hook called when the extension loads: resets the window state.",
+      "internal": true
+    },
+    "onExtensionUnloaded": {
+      "desc": "Hook called when the extension unloads: resets the window state.",
+      "internal": true
+    },
+    "onPreRender": {
+      "desc": "Hook called before rendering: updates the data from the first active crawler and draws the window.",
+      "params": {
+        "dtReal": {
+          "type": "number",
+          "desc": "Real time delta (s)."
+        },
+        "dtSim": {
+          "type": "number",
+          "desc": "Simulation time delta (s)."
+        },
+        "dtRaw": {
+          "type": "number",
+          "desc": "Raw time delta (s)."
+        }
+      },
+      "internal": true
+    }
+  },
+  "fields": {
+    "dependencies": {
+      "type": "table<integer, string>",
+      "desc": "Extensions loaded before: {'ui_imgui'}."
+    }
+  }
+}

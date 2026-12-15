@@ -1,0 +1,59 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/scene/spawnTSStatic.lua",
+  "module": "Flowgraph node \"Spawn TSStatic\" (once_instant, author BeamNG). Creates a TSStatic object with shapeName, position, rotation and scale. Inputs: flow, reset, shapeName, position, rotation, scale. Outputs: flow, created (one-frame impulse), lastId. The object is deleted on stop, at the end of the mission or on destruction.",
+  "notes": [
+    "The code for an offset (pin offset) is commented out in createObject and has no effect.",
+    "maxObjectCount is not used."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (returned by _flowgraph_createNode(C)). The methods are called by the flowgraph manager or the editor.",
+      "functions": {
+        "init": {
+          "desc": "Initializes the object list and data.maxObjectCount = 1.",
+          "params": {
+            "mgr": {
+              "type": "any",
+              "desc": "flowgraph manager"
+            }
+          },
+          "internal": true
+        },
+        "createObject": {
+          "desc": "Creates the TSStatic (canSave = false), registers it under spawnedObj_<time>_<id>_<n>, writes lastId and notifies the editor.",
+          "params": {
+            "objectName": {
+              "type": "any",
+              "desc": "unused"
+            }
+          },
+          "internal": true
+        },
+        "_executionStopped": {
+          "desc": "Calls onNodeReset.",
+          "internal": true
+        },
+        "onNodeReset": {
+          "desc": "Deletes all created objects.",
+          "internal": true
+        },
+        "workOnce": {
+          "desc": "Creates the object and raises created.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Drops created back to false on the next frame.",
+          "internal": false
+        },
+        "onClientEndMission": {
+          "desc": "End-of-mission hook: cleans up the objects created by the node.",
+          "internal": true
+        },
+        "destroy": {
+          "desc": "Called when the node is destroyed: cleans up the created objects.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

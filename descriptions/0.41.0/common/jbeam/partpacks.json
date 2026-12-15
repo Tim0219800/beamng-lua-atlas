@@ -1,0 +1,106 @@
+{
+  "path": "lua/common/jbeam/partpacks.lua",
+  "module": "Management of \"part packs\": predefined sets of parts described in *.partpacks.json files in the vehicle folders (array of objects {path, filters, ...}). The module collects them (cached by folder list), gathers what is installed in the parts tree (slots, empty slots, part names, paths) and keeps only the packs whose filters match the current vehicle. Used by the customization UI to offer only the relevant packs.",
+  "usage": "local pp = require('jbeam/partpacks')\nlocal visible = pp.process({'/vehicles/wl40/', '/vehicles/common/'}, config.partsTree, 'wl40')\n-- visible[path] = pack definition (without the path field)",
+  "notes": [
+    "Format of a .partpacks.json file: array of objects, each with path (mandatory string, catalog key) and optionally filters. The path field is removed from the object once used as a key; a duplicate path produces a warning and overwrites the previous entry.",
+    "Filters (all optional, tables): slotWhitelist/slotBlacklist (table slotName -> true|'present'|'empty'|'nonempty'), vehicleWhitelist/vehicleBlacklist (list of vehicle names), partNameWhitelist/partNameBlacklist (chosen part names), pathWhitelist/pathBlacklist (part.path values). The wildcard '*' is allowed in keys/entries (converted to a Lua pattern).",
+    "Rules: whitelist = all entries must match; blacklist = a single match hides the pack. An invalid filter format hides the pack (counted as invalid) and is logged.",
+    "Slot states: 'present' (or true) = the slot exists in the tree; 'empty' = exists with no part chosen; 'nonempty' = exists with a part.",
+    "The catalog is cached by concatenation of the folders; invalidateCollectCache() is necessary if the files change.",
+    "process logs the timings (collect, collectInstalled, filter) and the counters at level 'I'.",
+    "Uses FS:findFiles and jsonReadFile: available on the GE side."
+  ],
+  "fields": {},
+  "functions": {
+    "collectAllPartPacks": {
+      "desc": "Reads all the *.partpacks.json files (recursive search) of the given folders and returns the catalog path -> definition. Result cached by folder list.",
+      "params": {
+        "vehicleDirectories": {
+          "type": "string[]|nil",
+          "desc": "Vehicle folders (e.g. {'/vehicles/pickup/', '/vehicles/common/'})."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Catalog of packs by path."
+        }
+      ],
+      "internal": false
+    },
+    "invalidateCollectCache": {
+      "desc": "Empties the pack catalog cache.",
+      "params": {},
+      "internal": false
+    },
+    "collectInstalled": {
+      "desc": "Recursively walks the parts tree (id, chosenPartName, path, children) and gathers what is installed.",
+      "params": {
+        "partsTree": {
+          "type": "table",
+          "desc": "Parts tree of the vehicle config (config.partsTree)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "{slots, emptySlots, partNames, partNamesList, paths, pathsList}: sets (name=true) and ordered lists."
+        }
+      ],
+      "internal": false
+    },
+    "filter": {
+      "desc": "Applies the filters of each pack of the catalog to the installed data and to the vehicle model.",
+      "params": {
+        "partPacksCatalog": {
+          "type": "table<string, table>",
+          "desc": "Catalog returned by collectAllPartPacks."
+        },
+        "installedData": {
+          "type": "table",
+          "desc": "Data returned by collectInstalled."
+        },
+        "vehicleModel": {
+          "type": "string|nil",
+          "desc": "Vehicle model name (for vehicleWhitelist/Blacklist)."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Visible packs."
+        },
+        {
+          "type": "table",
+          "desc": "Statistics {total, shown, hidden, invalid}."
+        }
+      ],
+      "internal": false
+    },
+    "process": {
+      "desc": "Chains collectAllPartPacks, collectInstalled and filter, with timing logs.",
+      "params": {
+        "vehicleDirectories": {
+          "type": "string[]",
+          "desc": "Vehicle folders."
+        },
+        "partsTree": {
+          "type": "table",
+          "desc": "Installed parts tree."
+        },
+        "vehicleModel": {
+          "type": "string|nil",
+          "desc": "Model name."
+        }
+      },
+      "returns": [
+        {
+          "type": "table<string, table>",
+          "desc": "Visible packs."
+        }
+      ],
+      "internal": false
+    }
+  }
+}

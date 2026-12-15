@@ -1,0 +1,40 @@
+{
+  "path": "lua/vehicle/extensions/gameplayInterfaceModules/interactAI.lua",
+  "module": "gameplayInterface module for AI: reads or sets the current vehicle's AI mode and can command the AI of all other vehicles by making them flee, follow, chase, move randomly or stop. Declares its actions and lookups to gameplayInterface at load (requestRegistration).",
+  "usage": "-- from the vehicle VM\ngameplayInterface.executeAction(0, 1, 'setAIMode', 'span')\ngameplayInterface.getSystemData(0, 2, 'aiMode')",
+  "notes": [
+    "Action 'setAIMode'(mode:string): calls ai.setMode(mode) of the current vehicle.",
+    "Action 'setOtherVehiclesAIMode'(mode:string): mode among 'stop', 'random', 'flee', 'chase', 'follow'; any other mode writes a warning. For 'random', 'flee', 'chase', 'follow': all other vehicles (except this one) receive ai.setSpeedMode('off'), ai.driveInLane('off'), ai.setState({mode, targetObjectID = this vehicle}) and ai.setRacing(false). 'stop' sets ai.setMode('stop') on ALL vehicles (this one included), disables gameplay_traffic and ai.setRacing(false) on the others.",
+    "Lookup 'aiMode'(): returns {aiMode = ai.mode}.",
+    "Each request validates its parameters with checkTableDataTypes and returns {failReason = ...} if the type is incorrect."
+  ],
+  "fields": {
+    "moduleActions": {
+      "type": "table<string, function>",
+      "desc": "Exposed actions: setAIMode, setOtherVehiclesAIMode (filled at onExtensionLoaded)."
+    },
+    "moduleLookups": {
+      "type": "table<string, function>",
+      "desc": "Exposed lookups: aiMode."
+    }
+  },
+  "functions": {
+    "onExtensionLoaded": {
+      "desc": "Called when the extension loads: fills moduleActions and moduleLookups.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "requestRegistration": {
+      "desc": "Called by gameplayInterface at startup: registers the module's actions and lookups.",
+      "params": {
+        "gi": {
+          "type": "table",
+          "desc": "The gameplayInterface module."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  }
+}

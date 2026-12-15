@@ -1,0 +1,48 @@
+{
+  "path": "lua/ge/extensions/flowgraph/nodes/gameplay/traffic/pursuitInformation.lua",
+  "module": "Flowgraph node \"Pursuit Information\" (repeat_instant). Gives the police pursuit state of a vehicle (vehId, otherwise the player) via gameplay_police.getPursuitData: active, arrest/evade (pulses), mode (0 off, 1-3 pursuit, -1 arrested), score, sightValue, arrestValue, evadeValue, timeElapsed, roadblocks, collisions, policeWrecks, offenses, uniqueOffenses, offensesList.",
+  "notes": [
+    "The values are kept one more frame after an arrest/evade (flags) before being refreshed."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Flowgraph node class (created via `_flowgraph_createNode(C)`).",
+      "functions": {
+        "_executionStopped": {
+          "desc": "Calls reset().",
+          "internal": true
+        },
+        "init": {
+          "desc": "Calls reset().",
+          "internal": true
+        },
+        "onPursuitAction": {
+          "desc": "Hook called by the police system; remembers 'arrest' or 'evade' if id matches the tracked vehicle.",
+          "internal": false,
+          "params": {
+            "id": {
+              "type": "any",
+              "desc": "id of the vehicle concerned"
+            },
+            "action": {
+              "type": "any",
+              "desc": "pursuit action ('arrest' or 'evade')"
+            },
+            "data": {
+              "type": "table",
+              "desc": "data associated with the action"
+            }
+          }
+        },
+        "reset": {
+          "desc": "Resets the vehicle, the flow outputs and the flags.",
+          "internal": false
+        },
+        "work": {
+          "desc": "Reads the pursuit data and updates the outputs; emits arrest/evade for one frame.",
+          "internal": true
+        }
+      }
+    }
+  }
+}

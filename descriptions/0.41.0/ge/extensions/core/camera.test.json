@@ -1,0 +1,68 @@
+{
+  "path": "lua/ge/extensions/core/camera.test.lua",
+  "module": "Unit tests of the camera system, for the game's test framework. Run from the GE Lua console: extensions.testFramework_TestManager:runTestFiles('camera'). Each testXxx function receives a context ctx (assert, assertEqual). Among other things it checks the camera group ring, the membership of free cameras in the 'world' group, the Drone Chase camera, the 'occupant' driver camera and the presence of the free camera configuration API. Useful as a usage example of core_camera.",
+  "usage": "extensions.testFramework_TestManager:runTestFiles('camera')",
+  "notes": [
+    "Loads core_camera on demand (extensions.load) if it is not loaded.",
+    "The tests document behaviors: nextCameraGroup({'world'}, nil) -> 'world', ('world') -> nil, (false) -> nil; free, smoothFree and steadycam are in the 'world' group; the droneChase mode is vehicle-bound, visible in the options and disabled by default; a legacy 'driver' camera becomes an 'occupant' mode with seatSide 'right' if rightHandCamera."
+  ],
+  "fields": {},
+  "functions": {
+    "testCameraGroupRing": {
+      "desc": "Tests core_camera.nextCameraGroup: game cameras to free cameras to game cameras.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context (assert, assertEqual)"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testFreeCameraModes": {
+      "desc": "Checks that the free, smoothFree and steadycam cameras belong to the 'world' group.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testDroneIsRegularCamera": {
+      "desc": "Checks the core/cameraModes/droneChase mode: not global, not hidden, disabled by default.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testLegacyDriverIsOccupant": {
+      "desc": "Checks the conversion of a legacy 'driver' camera into an occupant mode (node 5, 'right' side, right shoulder at 0.6 m).",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context"
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "testFreeCameraConfigurationApi": {
+      "desc": "Checks that core_camera exposes getFreeCameraConfigurationReadOnly, changeFreeCameraOrder, toggleFreeCameraEnabledById and setCameraByNameFromOptions.",
+      "params": {
+        "ctx": {
+          "type": "table",
+          "desc": "Test context"
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

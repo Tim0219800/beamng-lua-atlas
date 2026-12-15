@@ -1,0 +1,194 @@
+{
+  "path": "lua/ge/extensions/scenario/quickRace.lua",
+  "module": "Quick race (quickrace) logic: loads the track's prefabs and flowgraph, creates the player's vehicle at the start position, converts the race path (raceFile file) into nodes and lap configuration (lapConfig) for the scenario system, then records times and highscores. It only activates for scenarios built by scenario_quickRaceLoader (scenario.isQuickRace).",
+  "notes": [
+    "The onRaceWaypointReached and onRaceResult hooks exit immediately if the current scenario does not have isQuickRace.",
+    "M.addCheckPoint and M.loadCheckpoints are exported but are nil (local variables never defined): do not use.",
+    "In onRaceWaypointReached, each lap's time is obtained by subtracting the previous cumulative times; single-lap highscores use the key getConfigKey(false, nil, 0).",
+    "In onRaceWaypointReached, the loop that increments scenario.highscores.singleRound uses the index k instead of v: questionable behavior."
+  ],
+  "fields": {
+    "timeTrialOpen": {
+      "type": "boolean|nil",
+      "desc": "Updated by changeTimeTrialConfig: true when the quickrace menu is opened from the race."
+    }
+  },
+  "functions": {
+    "onLoadCustomPrefabs": {
+      "desc": "Hook called by the scenario loader. If the track (sc.track) defines a flowgraph, loads it and runs it in transient mode; if it defines raceFile, reads the JSON, builds a gameplay/race/path in sc.path and computes sc.track.startTransform according to rollingStart and reverse. Ends with loadVehicle(sc).",
+      "params": {
+        "sc": {
+          "type": "table",
+          "desc": "Quickrace scenario (sc.track, sc.vehicle)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getNodesOnBranch": {
+      "desc": "Recursively walks the segments of a race path and returns the list of generated node names (_generatedName); at forks, adds a sub-list of '__b<id>' markers and fills config.branches.",
+      "params": {
+        "segment": {
+          "type": "table",
+          "desc": "Start segment (object of path.segments)."
+        },
+        "config": {
+          "type": "table",
+          "desc": "Configuration table modified: receives config.branches."
+        }
+      },
+      "returns": [
+        {
+          "type": "table",
+          "desc": "Ordered list of node names (may contain sub-lists for forks)."
+        }
+      ],
+      "internal": true
+    },
+    "onCustomWaypoints": {
+      "desc": "Hook called by the scenario loader. Reverses the path if track.reverse, runs path:autoConfig(), generates sc.generatedNodes (nodes named '__generated_from_path__<id>' with pos, radius, rot), sc.startTimerCheckpoint, sc.lapConfig, sc.initialLapConfig, and optionally sc.BranchLapConfig and sc.lapConfigBranches, then merges them into sc.nodes.",
+      "params": {
+        "sc": {
+          "type": "table",
+          "desc": "Quickrace scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "onClientEndMission": {
+      "desc": "End-of-mission hook: stops and deletes the track's flowgraph if it exists.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "onScenarioLoaded": {
+      "desc": "Hook called when the scenario is loaded. Turns on the fog lights and lights of the player vehicle if track.tod is 0, 1 or 8 (night), and reverses the direction (rot) of the nodes if track.reverse.",
+      "params": {
+        "sc": {
+          "type": "table",
+          "desc": "Quickrace scenario."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "loadVehicle": {
+      "desc": "Creates the player's vehicle (scenario.vehicle) named 'scenario_player0' with core_vehicles.spawnNewVehicle, at the computed start position (startTransform of the raceFile, or failing that the track's standing/rolling[/Reverse] spawnSphere), then adds it to the ScenarioObjectsGroup group. If the spawnSphere is not found, uses 0/0/0 with an error in the log.",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Quickrace scenario (scenario.vehicle, scenario.track)."
+        }
+      },
+      "returns": [],
+      "internal": false
+    },
+    "onCountdownEnded": {
+      "desc": "Hook called by the UI at the end of the countdown: unfreezes the player vehicle (controller.setFreeze(0)) and clears the times list.",
+      "params": {},
+      "returns": [],
+      "internal": true
+    },
+    "getConfigKey": {
+      "desc": "Builds the configuration key used for highscores: 'standing' or 'rolling', suffix 'Reverse' if reverse, then the lap count. nil arguments fall back to scenario.rollingStart, scenario.isReverse and scenario.lapCount.",
+      "params": {
+        "rolling": {
+          "type": "boolean|nil",
+          "desc": "Rolling start."
+        },
+        "reverse": {
+          "type": "boolean|nil",
+          "desc": "Reverse direction."
+        },
+        "laps": {
+          "type": "integer|nil",
+          "desc": "Number of laps."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "For example 'rollingReverse3'."
+        }
+      ],
+      "internal": false
+    },
+    "onRaceWaypointReached": {
+      "desc": "Hook called by the race system at each waypoint. At the last waypoint (or return to the first), computes the lap time, records it in the highscores (core_highscores.setScenarioHighscoresCustom) and updates scenario.highscores.singleRound.",
+      "params": {
+        "wpInfo": {
+          "type": "table",
+          "desc": "Waypoint information: next, time (cumulative time)."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "getVehicleBrand": {
+      "desc": "Returns the make of the scenario's vehicle (scenario.vehicle.file.Brand).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Quickrace scenario."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Make."
+        }
+      ],
+      "internal": false
+    },
+    "getVehicleName": {
+      "desc": "Returns the name of the scenario's vehicle (scenario.vehicle.file.Name).",
+      "params": {
+        "scenario": {
+          "type": "table",
+          "desc": "Quickrace scenario."
+        }
+      },
+      "returns": [
+        {
+          "type": "string",
+          "desc": "Name."
+        }
+      ],
+      "internal": false
+    },
+    "onRaceResult": {
+      "desc": "Hook called at the end of the race. Records the final time (final.finalTime in seconds, converted to ms) in the highscores, fills scenario.highscores (scores, place, singleScores) and scenario.detailedRecord for the results screen.",
+      "params": {
+        "final": {
+          "type": "table",
+          "desc": "Final result, with finalTime in seconds."
+        }
+      },
+      "returns": [],
+      "internal": true
+    },
+    "changeTimeTrialConfig": {
+      "desc": "Toggles the quickrace configuration screen during a race: opens the 'menu.quickrace' menu while pausing the simulation, or closes it and resumes (simTimeAuthority.pause).",
+      "params": {},
+      "returns": [],
+      "internal": false
+    },
+    "onUiChangedState": {
+      "desc": "Hook called when the UI state changes: if returning from 'menu.quickrace' to 'menu' while timeTrialOpen is true, closes the configuration again.",
+      "params": {
+        "curUIState": {
+          "type": "string",
+          "desc": "New UI state."
+        },
+        "prevUIState": {
+          "type": "string",
+          "desc": "Previous state."
+        }
+      },
+      "returns": [],
+      "internal": true
+    }
+  },
+  "classes": {}
+}

@@ -1,0 +1,106 @@
+{
+  "path": "lua/ge/extensions/util/screenshotCreator/lightingSetup.lua",
+  "module": "Sets up the studio lighting for vehicle thumbnails and restores it afterwards. It finds in the scene (scenetree) the objects marked by the dynamic field thumbnailRole: SpotLights (roles key, fill, rim, top, groundFill, horizonFill) and \"lightplane\" TSStatics serving as reflection cards (horizonCard, shoulderCard, topCard, cameraCard). adjust() places them around the vehicle based on the camera and the bounding box, sets their intensity in lux, applies an exposure correction, adjusts the SSAO, shows or hides the parking markup (field thumbnailLayer = parkingMarkup) and hides the vehicle's occupants. restore() undoes everything (transforms, light fields, visibility).",
+  "notes": [
+    "adjust() starts with restore(); it returns false (and restores) on the slightest error. Calling restore() after the capture is therefore mandatory (job.lua does it).",
+    "The settings come from util_screenshotCreator_settings.getLightingRig(): enabled, roles, exposureCorrection, ssaoMode, parkingMarkup.",
+    "If the rig is disabled, only the existing spotlights near the vehicle are adjusted (spot planes), plus the cards, the SSAO, the markup and the occupants.",
+    "An exposure correction targets 850 lx in total on the visible faces of the vehicle, with a gain clamped between 0.5 and 2; only key, fill, rim and top are modified.",
+    "Each role can be taken by only one object: duplicates or objects of the wrong class are ignored with a warning in the log (tag screenshotCreatorLighting).",
+    "selfCheck() runs once at the first adjust; a failed assertion would raise a Lua error."
+  ],
+  "fields": {
+    "dependencies": {
+      "type": "string[]",
+      "desc": "Extensions loaded before: util_screenshotCreator_settings and util_screenshotCreator_vehicleSetup."
+    },
+    "onClientEndMission": {
+      "type": "function",
+      "desc": "Alias of M.restore: restores the lighting at the end of the level."
+    },
+    "onExit": {
+      "type": "function",
+      "desc": "Alias of M.restore: restores the lighting when the game closes."
+    },
+    "onExtensionUnloaded": {
+      "type": "function",
+      "desc": "Alias of M.restore: restores the lighting when the extension is unloaded."
+    }
+  },
+  "functions": {
+    "adjust": {
+      "desc": "Sets up the capture lighting for this vehicle and this camera: rig spotlights, reflection cards, SSAO, parking markup, occupant hiding, and enabling the cards' render mask on the main view.",
+      "params": {
+        "vehicle": {
+          "type": "table",
+          "desc": "Vehicle object to photograph."
+        },
+        "camera": {
+          "type": "table",
+          "desc": "Resolved camera: {pos = vec3, rot = quat, ...} (framing result)."
+        }
+      },
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if everything was applied, false on failure (the state is then restored)."
+        }
+      ]
+    },
+    "restore": {
+      "desc": "Undoes all the changes made by adjust: view mask, SSAO, markup, occupants, reflection cards and lights (transform and fields intensity, innerAngle, outerAngle, range, castShadows). Unrestored states are kept for a new attempt.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if everything was restored exactly."
+        }
+      ]
+    },
+    "hideReflectionCardsForTechCapture": {
+      "desc": "Temporarily hides the active reflection cards (setHidden and setRenderEnabled(false)) for a \"Tech\" capture. To be followed by restoreReflectionCardsAfterTechCapture.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "false if a hide is already in progress (nested call) or on error (visibility restored)."
+        }
+      ]
+    },
+    "restoreReflectionCardsAfterTechCapture": {
+      "desc": "Restores the original visibility of the cards hidden by hideReflectionCardsForTechCapture.",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "true if all cards have recovered their state."
+        }
+      ]
+    },
+    "getMarkupCount": {
+      "desc": "Counts the scene objects marked thumbnailLayer = parkingMarkup.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of markup objects."
+        }
+      ]
+    },
+    "clearMarkupTags": {
+      "desc": "Clears the thumbnailLayer field of all parking markup objects.",
+      "returns": [
+        {
+          "type": "integer",
+          "desc": "Number of objects whose tag was cleared."
+        }
+      ]
+    },
+    "selfCheck": {
+      "desc": "Internal assertion-based test on the card geometry (direction, transform, rear side, rotation around the vertical axis).",
+      "returns": [
+        {
+          "type": "boolean",
+          "desc": "Always true (otherwise an assertion fails)."
+        }
+      ],
+      "internal": true
+    }
+  }
+}

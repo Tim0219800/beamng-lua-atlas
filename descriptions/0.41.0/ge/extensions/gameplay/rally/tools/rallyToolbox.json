@@ -1,0 +1,172 @@
+{
+  "path": "lua/ge/extensions/gameplay/rally/tools/rallyToolbox.lua",
+  "module": "RallyManager (gameplay_rally) debug imgui window: displays the current mission and the driveline distance, offers Warm Reload (resyncs the runtime state without reloading), Cold Reload (clears the voicepack caches, reloads route, notebook, driveline and resyncs the vehicle) and opening the recce window. It contains collapsible sections: Rally Loop (load/unload the extension, open the Loop Toolbox window), Recovery (test route recovery), Vehicle (place the vehicle with a click in the 3D view), Prefabs (spawn the mission's or loop's prefabs), Voicepack (selector and timing info), Visual Pacenotes, and many visualization checkboxes (driveline, race, low level, mouse as vehicle). The module returns a constructor: `require(...)()`; the 3D drawing is done in drawDebug.",
+  "notes": [
+    "The drawing options are in self.debug (drawRacePath, drawRaceSplits, drawRaceAiRoute, drawRaceCurrentSeg, drawStartFinishLines, drawStopZone, drawNotebookPacenotes, drawDrivelineRouteStatic, useMouseRayCast, drawRoutePacenotes, drawRoutePacenoteText, drawRoutePathnodes, drawRoutePointI, drawRoutePointMetadata, drawRouteHiddenPathnodes, drawRouteShort, drawReccePacenotes, drawDynamicTriggerPoint, drawStageNextPathnode, drawRouteCompletion, drawStageTimingFootprints, drawVehicleTracker…).",
+    "Vehicle placement: left click = teleports the player vehicle (spawn.safeTeleport) keeping its orientation; right click = cancels. The RallyManager keeps the recovery tracking during this reset.",
+    "Prefab files searched in the mission folder: <name>.prefab then <name>.prefab.json; the created objects are added to MissionGroup and named '<missionId> - <name>'.",
+    "The voicepack selector caches its entries per mission (self._vpCache); \"Refresh\" clears the voicepack.lua caches.",
+    "getRace colors the race path segments alternately orange and yellow for debug (_rallyDebugColor field).",
+    "The init constructor contains the same assignment of nextPacenoteIdxForAudioTriggerTesting twice (duplicate with no effect)."
+  ],
+  "classes": {
+    "C": {
+      "desc": "Rally debug tools. Fields: rallyManager, race, recce, debugLogging, debug (drawing options), vehiclePlacementActive, vehiclePlacementMessage, selectedPrefabId, _vpCache, as well as imgui IntPtrs for the audio delays (cornerGapMsPtr, phraseGapMsPtr, linkWordGapMsPtr, pacenoteGapMsPtr) and for recovery (rallyRecoveryCorridorWidthPtr = 8, rallyRecoveryBackoffDistancePtr = 3).",
+      "functions": {
+        "init": {
+          "desc": "Constructor: initializes all the state fields and the default drawing options.",
+          "internal": true
+        },
+        "setRallyManager": {
+          "desc": "Binds the window to a RallyManager and invalidates the voicepack selector cache.",
+          "params": {
+            "rallyManager": {
+              "type": "table|nil",
+              "desc": "RallyManager."
+            }
+          }
+        },
+        "getRallyManager": {
+          "desc": "Bound manager, otherwise that of gameplay_rally.getRallyManager().",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "RallyManager."
+            }
+          ]
+        },
+        "setDebugLogging": {
+          "desc": "Enables or disables debug logging.",
+          "params": {
+            "debugLogging": {
+              "type": "boolean",
+              "desc": "New value."
+            }
+          }
+        },
+        "getDebugLogging": {
+          "desc": "Debug log state.",
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "debugLogging."
+            }
+          ]
+        },
+        "_invalidateVoicepackCache": {
+          "desc": "Clears the local cache of the voicepack selector entries.",
+          "internal": true
+        },
+        "getRace": {
+          "desc": "Current race object of gameplay_rally (if the extension is loaded), coloring the path segments for debug.",
+          "returns": [
+            {
+              "type": "table|nil",
+              "desc": "Race."
+            }
+          ]
+        },
+        "setMouseAsVehicleEnabled": {
+          "desc": "Enables or disables the driveline route's \"mouse as vehicle\" mode (the position under the mouse is used as the vehicle position).",
+          "params": {
+            "enabled": {
+              "type": "boolean",
+              "desc": "true to enable."
+            }
+          }
+        },
+        "toggleMouseMovementCheckbox": {
+          "desc": "Toggles the \"mouse as vehicle\" mode."
+        },
+        "drawLoopTools": {
+          "desc": "\"Rally Loop\" section: state of the gameplay_rallyLoop extension, Load, Unload and Toggle Loop Debug Window buttons.",
+          "internal": true
+        },
+        "drawRallyRecoveryTools": {
+          "desc": "\"Recovery\" section: corridor width and backoff distance, checkboxes (repair the vehicle, tracking markers) and \"Run Recovery\" button.",
+          "params": {
+            "rm": {
+              "type": "table",
+              "desc": "RallyManager."
+            }
+          },
+          "internal": true
+        },
+        "_startVehiclePlacement": {
+          "desc": "Enables the vehicle placement mode.",
+          "internal": true
+        },
+        "_cancelVehiclePlacement": {
+          "desc": "Cancels the vehicle placement.",
+          "internal": true
+        },
+        "_placeVehicleAt": {
+          "desc": "Teleports player vehicle 0 to the given position keeping its orientation (spawn.safeTeleport, protected by pcall).",
+          "params": {
+            "pos": {
+              "type": "vec3",
+              "desc": "World position."
+            }
+          },
+          "returns": [
+            {
+              "type": "boolean",
+              "desc": "true if successful."
+            },
+            {
+              "type": "string|nil",
+              "desc": "Cause of the failure."
+            }
+          ],
+          "internal": true
+        },
+        "_updateVehiclePlacementMode": {
+          "desc": "Each frame in placement mode: draws a sphere at the point under the mouse (cameraMouseRayCast) and handles left click (place) and right click (cancel).",
+          "internal": true
+        },
+        "drawVehicleTools": {
+          "desc": "\"Vehicle\" section with a Place Vehicle / Cancel button.",
+          "internal": true
+        },
+        "_spawnPrefab": {
+          "desc": "Spawns a prefab in MissionGroup (position 0 0 0) and selects it.",
+          "params": {
+            "filepath": {
+              "type": "string",
+              "desc": "Path of the .prefab or .prefab.json file."
+            },
+            "ownerMissionId": {
+              "type": "string|nil",
+              "desc": "Mission id used to name the object; defaults to the manager's mission."
+            }
+          },
+          "internal": true
+        },
+        "drawPrefabTools": {
+          "desc": "\"Prefabs\" section: spawn buttons for the mission's prefabs and those of the loops that contain it, and deletion.",
+          "internal": true
+        },
+        "drawVoicepackPicker": {
+          "desc": "Voicepack dropdown with entry cache; changing the voicepack clears the recce points and calls rm:reloadVoicepackAssets(pick, {writeSettings = false}). Refresh button to invalidate the caches.",
+          "params": {
+            "rm": {
+              "type": "table",
+              "desc": "RallyManager."
+            }
+          },
+          "internal": true
+        },
+        "clearReccePoints": {
+          "desc": "Forgets the displayed recce points (self.recce = nil)."
+        },
+        "draw": {
+          "desc": "Draws the whole window (to be called inside an im.Begin/im.End): mission header, reload buttons and sections."
+        },
+        "drawDebug": {
+          "desc": "3D debug drawing according to self.debug: race path and segments, splits, start and finish lines, stop zone, pacenotes, driveline route, vehicle tracking, etc. Also handles the vehicle placement mode.",
+          "internal": true
+        }
+      }
+    }
+  }
+}
