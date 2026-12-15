@@ -1,6 +1,6 @@
 # Changements de l'API Lua : 0.40.5 → 0.41.0
 
-Page générée par `outils/comparer.py` à partir des extractions statiques des deux versions.
+Page générée par `outils/comparer.py` à partir des extractions statiques des deux versions et des relevés C++ en jeu.
 Une **rupture** (fonction ou module retiré, paramètres modifiés) peut casser un mod. Vérifier un mod : `python -I outils/verifier_mod.py <mod> --version 0.41.0`.
 
 | | Ajouts | Retraits | Modifiés |
@@ -8,8 +8,8 @@ Une **rupture** (fonction ou module retiré, paramètres modifiés) peut casser 
 | Modules | 0 | 2 | 0 déplacés |
 | Fonctions et champs | 1 | 0 | 2 signatures |
 | Hooks | 0 | 0 | |
-
-> ⚠ Côté C++ non comparé : le relevé en jeu n'a pas encore été refait pour la 0.41.0.
+| Classes C++ | 0 | 0 | 0 |
+| Modules C++ | 0 | 0 | 0 |
 
 ## Ruptures
 

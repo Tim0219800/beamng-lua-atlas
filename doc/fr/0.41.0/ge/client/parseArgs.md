@@ -19,6 +19,7 @@ Analyse les arguments de la ligne de commande du jeu ($Game::argc / $Game::argv0
 - Les options simples sont stockées dans M.args (vehicleConfig, useDefaultPc, translationScrambleDebug, enableAiRecordingForMissions) ; les autres passent par VariableRegistry ou par des fonctions du moteur.
 - Bug : dans la boucle for, « i = i + 1 » ne saute pas réellement l'argument suivant en Lua (la variable de boucle est locale à chaque itération) ; la valeur consommée est donc relue comme argument ensuite, sans effet tant qu'elle ne ressemble pas à une option.
 - Les fonctions locales pushFront/pushBack/popFront ne sont pas utilisées.
+- Bug en 0.41 : -windowed et -fullscreen appellent setFullScreen, une globale qui n'existe plus ; le jeu plante au démarrage.
 
 ## Fonctions
 

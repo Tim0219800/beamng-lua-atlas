@@ -19,6 +19,7 @@ Parses the game's command-line arguments ($Game::argc / $Game::argv0…) and app
 - Simple options are stored in M.args (vehicleConfig, useDefaultPc, translationScrambleDebug, enableAiRecordingForMissions); the others go through VariableRegistry or engine functions.
 - Bug: in the for loop, "i = i + 1" does not actually skip the next argument in Lua (the loop variable is local to each iteration); the consumed value is therefore re-read as an argument afterwards, with no effect as long as it does not look like an option.
 - The local functions pushFront/pushBack/popFront are not used.
+- Bug in 0.41: -windowed and -fullscreen call setFullScreen, a global that no longer exists; the game crashes at startup.
 
 ## Functions
 

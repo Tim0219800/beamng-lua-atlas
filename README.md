@@ -7,7 +7,6 @@ Everything is generated from the Lua code shipped with the game (read-only) and 
 
 **Game version covered: 0.41.0.0 (build 332972).** What changed: [0.40.5 → 0.41.0](doc/0.41.0/changements.md). The [0.40.5 pages](doc/0.40.5/index.md) are kept.
 
-> ⚠ The C++ side (`cpp.md`, `stubs/0.41.0/cpp/`) still comes from the 0.40.5 in-game scan; it will be redone for 0.41.
 
 > Unofficial project, not affiliated with or endorsed by BeamNG GmbH.
 > The written descriptions are in **English** (main language) and **French** (`descriptions/fr/`, `doc/fr/`, `stubs-<version>-fr.zip`).
@@ -41,7 +40,7 @@ Only a handful of functions (5 out of 20,555) keep just their original comment.
 Very large editor/UI files (groundCoverEditor, heroRoadEditor, layerStack…) are described from their exported API rather than line by line,
 and flowgraph nodes describe their generic methods (`work`, `init`…) in a standard way.
 
-C++ side (0.40.5 in-game scan): 103 instance classes in GE (including 76 scene object types such as `BeamNGVehicle` with 300 methods),
+C++ side (in-game scan): 103 instance classes in GE (including 76 scene object types such as `BeamNGVehicle` with 300 methods),
 39 C++ modules with sub-modules (`Engine.Render`, `Engine.Audio`, `Engine.imgui`…), and `obj` (`BeamObject`, 347 methods) in the vehicle VM.
 
 ## Using the stubs in VS Code
@@ -104,8 +103,7 @@ python -I outils/reporter_descriptions.py <old> <new>                    # carry
 
 ## Roadmap
 
-1. Redo the in-game C++ scan on 0.41.
-2. Review and enrich descriptions of the very large editor files, and restore accents in part of the French flowgraph node descriptions.
+1. Review and enrich descriptions of the very large editor files, and restore accents in part of the French flowgraph node descriptions.
 
 ## License
 

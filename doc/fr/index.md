@@ -5,7 +5,7 @@ Référence détaillée et non officielle de l'API Lua de BeamNG.drive, génér�
 
 | Version du jeu | Modules | Hooks | Objets C++ |
 |---|---|---|---|
-| **0.41.0** (build 332972), [changements](0.41.0/changements.md) | [Index](0.41.0/index.md) | [Hooks](0.41.0/hooks.md) | [C++](0.41.0/cpp.md) (relevé 0.40.5) |
+| **0.41.0** (build 332972), [changements](0.41.0/changements.md) | [Index](0.41.0/index.md) | [Hooks](0.41.0/hooks.md) | [C++](0.41.0/cpp.md) |
 | 0.40.5 (build 302427) | [Index](0.40.5/index.md) | [Hooks](0.40.5/hooks.md) | [C++](0.40.5/cpp.md) |
 
 - La recherche (en haut) trouve un module ou une fonction.

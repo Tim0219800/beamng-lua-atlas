@@ -5,7 +5,7 @@ Unofficial, detailed reference of the BeamNG.drive Lua API, generated from the g
 
 | Game version | Modules | Hooks | C++ objects |
 |---|---|---|---|
-| **0.41.0** (build 332972), [changes](0.41.0/changements.md) | [Index](0.41.0/index.md) | [Hooks](0.41.0/hooks.md) | [C++](0.41.0/cpp.md) (0.40.5 scan) |
+| **0.41.0** (build 332972), [changes](0.41.0/changements.md) | [Index](0.41.0/index.md) | [Hooks](0.41.0/hooks.md) | [C++](0.41.0/cpp.md) |
 | 0.40.5 (build 302427) | [Index](0.40.5/index.md) | [Hooks](0.40.5/hooks.md) | [C++](0.40.5/cpp.md) |
 
 - Use the search box (top) to find a module or a function.

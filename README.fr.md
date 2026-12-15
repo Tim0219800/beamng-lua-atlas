@@ -7,7 +7,6 @@ Tout est généré à partir du code Lua fourni avec le jeu (lecture seule) et d
 
 **Version couverte : 0.41.0.0 (build 332972).** Ce qui a changé : [0.40.5 → 0.41.0](doc/fr/0.41.0/changements.md). Les [pages 0.40.5](doc/fr/0.40.5/index.md) restent disponibles.
 
-> ⚠ La partie C++ (`cpp.md`, `stubs/0.41.0/cpp/`) vient encore du relevé en jeu de la 0.40.5 ; il sera refait pour la 0.41.
 
 > Projet non officiel, sans lien avec BeamNG GmbH.
 > Les descriptions existent en **anglais** (langue principale) et en **français** (`descriptions/fr/`, `doc/fr/`, `stubs-<version>-fr.zip`).
@@ -39,7 +38,7 @@ Les 2505 modules ont une description rédigée (✍) : rôle, paramètres, valeu
 Seules quelques fonctions (5 sur 20 555) n'ont que leur commentaire d'origine.
 Les très gros fichiers d'éditeur ou d'interface (groundCoverEditor, heroRoadEditor, layerStack…) sont décrits à partir de leur API exportée plutôt que ligne à ligne, et les nœuds flowgraph ont des méthodes génériques (`work`, `init`…) décrites de façon standard.
 
-Côté C++ (relevé en jeu de la 0.40.5) : 103 classes d'instance en GE (dont 76 types d'objets de scène, par exemple `BeamNGVehicle` et ses 300 méthodes),
+Côté C++ (relevé en jeu) : 103 classes d'instance en GE (dont 76 types d'objets de scène, par exemple `BeamNGVehicle` et ses 300 méthodes),
 39 modules C++ avec leurs sous-modules (`Engine.Render`, `Engine.Audio`, `Engine.imgui`…), et `obj` (`BeamObject`, 347 méthodes) dans la VM véhicule.
 
 ## Utiliser les stubs dans VS Code
@@ -106,8 +105,7 @@ python -I outils/reporter_descriptions.py <ancienne> <nouvelle>          # repor
 
 ## Suite prévue
 
-1. Refaire le relevé C++ en jeu sur la 0.41.
-2. Relire et enrichir les descriptions des très gros fichiers d'éditeur, et remettre les accents dans une partie des nœuds flowgraph.
+1. Relire et enrichir les descriptions des très gros fichiers d'éditeur, et remettre les accents dans une partie des nœuds flowgraph.
 
 ## Licence
 

@@ -1,7 +1,6 @@
 ---@meta
 -- tim19Atlas: C++ objects exposed to Lua (vehicle VM), BeamNG.drive 0.41.0 (buildbot 332972 on GitLab). Do not edit.
 -- Collected from the running game by the tim19_atlas mod. Contributor: Tim0219800 (tim19Atlas). See LICENSE.
--- WARNING: C++ data collected in BeamNG.drive 0.40.5.0, not yet rescanned for this version.
 
 ---@class BeamEngineClass
 ---@field __gc any

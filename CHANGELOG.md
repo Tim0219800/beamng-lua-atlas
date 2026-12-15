@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.41.0-2 (2026-12-15)
+
+- In-game C++ scan redone on 0.41.0.0 (West Coast USA, same map as the 0.40.5 scan): no C++ class, module or method added or removed. `cpp.md` and the `cpp/` stubs are now 0.41 data.
+- The `PostFxSSSR` instance class was not met during the scan (effect off in a fresh profile) but its static class still exists; its methods are carried over from 0.40.5.
+- Game bug found on the way: starting 0.41 with `-windowed` or `-fullscreen` crashes at startup. `lua/ge/client/parseArgs.lua` calls `setFullScreen`, which does not exist any more.
+
 ## 0.41.0-1 (2026-12-15)
 
 Move to BeamNG.drive 0.41.0.0 (build 332972). 0.41 is mostly a content update: the Lua API barely moves.
